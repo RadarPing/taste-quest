@@ -90,6 +90,18 @@ service cloud.firestore {
         && request.resource.data.type in ['join', 'place', 'visit', 'goal', 'achievement']
         && strLen(request.resource.data.text, 0, 200)
         && request.resource.data.at == request.time;
+
+      // Q15: one 🔥 per player per post. The doc id is the reacting player's uid, so
+      // nobody can add or remove someone else's. Only on posts that exist.
+      match /reactions/{rid} {
+        allow read: if signedIn();
+        allow create: if signedIn() && rid == request.auth.uid
+          && exists(/databases/$(database)/documents/activity/$(id))
+          && request.resource.data.keys().hasOnly(['uid', 'at'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.at == request.time;
+        allow delete: if signedIn() && rid == request.auth.uid;
+      }
     }
   }
 }

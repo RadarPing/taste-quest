@@ -1,5 +1,5 @@
 // Multiplayer: shared activity feed, leaderboard, and read-only player pages.
-import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, safeColor, own, clickable, openModal } from "./ui.js";
+import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, safeColor, own, clickable, openModal, toast } from "./ui.js";
 import { iconHTML } from "./fx.js";
 import { thumbsHTML, wireThumbs } from "./photos.js";
 import { CATEGORIES, STATUSES } from "./food.js";
@@ -41,6 +41,14 @@ export async function renderPlayers(view, ctx) {
     </div>`;
 
   let acts = [];
+  // Q15: { postId: [uid, ...] }, or null when reactions couldn't load (then no 🔥 buttons)
+  let rx = null;
+  const fireBtn = a => {
+    if (!rx) return "";
+    const who = rx[a.id] || [], mine = who.includes(ctx.user.uid);
+    return `<button type="button" class="react-btn${mine ? " on" : ""}" data-react="${esc(a.id)}" aria-pressed="${mine}"
+      aria-label="🔥 ${mine ? "Remove your" : "Give a"} fire (${who.length})">🔥${who.length ? ` <span>${who.length}</span>` : ""}</button>`;
+  };
   const drawFeed = () => {
     $$("[data-f]", view).forEach(b => b.classList.toggle("active", b.dataset.f === filter));
     const list = acts.filter(a => filter === "all" || a.type === filter);
@@ -50,12 +58,30 @@ export async function renderPlayers(view, ctx) {
         <span class="avatar-btn" data-player="${esc(a.uid)}" data-label="${esc(p.name)}" style="cursor:pointer">${avatar(p, "sm")}</span>
         <div class="txt"><b data-player="${esc(a.uid)}">${esc(p.name)}</b> ${esc(a.text)}</div>
         <span class="ico">${esc(a.icon || "")}</span>
+        ${fireBtn(a)}
         <span class="time">${timeAgo(a.at)}</span></li>`;
     }).join("") : `<li class="muted">Nothing here yet.</li>`;
     // B18: avatar and name are keyboard buttons; the avatar has no text, so it gets a label
     $$("#feed [data-player]", view).forEach(el => clickable(el, () => ctx.go(`#/player/${el.dataset.player}`),
       el.dataset.label ? `Open ${el.dataset.label}'s page` : undefined));
+    $$("#feed [data-react]", view).forEach(b => b.onclick = () => toggleFire(b.dataset.react));
   };
+  // Q15: the count changes at once; if saving fails it goes back and says so
+  const pending = new Set();
+  async function toggleFire(id) {
+    if (pending.has(id) || !rx) return;
+    pending.add(id);
+    const me = ctx.user.uid, before = rx[id] || [], on = !before.includes(me);
+    rx[id] = on ? [...before, me] : before.filter(u => u !== me);
+    drawFeed();
+    try { await store.react(id, on); }
+    catch (e) {
+      console.warn("Reaction failed", e);
+      if (rx) rx[id] = before;
+      if (view.isConnected) { drawFeed(); toast("Couldn't save your 🔥. Try again."); }
+    } finally { pending.delete(id); }
+    if (view.isConnected) $(`#feed [data-react="${CSS.escape(id)}"]`, view)?.focus();
+  }
   $$("[data-f]", view).forEach(b => b.onclick = () => { filter = b.dataset.f; drawFeed(); });
 
   async function load() {
@@ -64,6 +90,11 @@ export async function renderPlayers(view, ctx) {
     const [a, stats] = await Promise.all([store.listActivity(60), statsFor(store)]);
     if (!view.isConnected) return;
     acts = a;
+    // Q15: a reaction problem (e.g. rules not published yet) mustn't hide the feed
+    const r = await store.listReactions(a.map(x => x.id)).catch(e => { console.warn("Reactions failed to load", e); return null; });
+    if (!view.isConnected) return;
+    rx = r;
+    for (const id of pending) if (rx && !(id in rx)) rx[id] = [];
     drawFeed();
     const players = Object.values(ctx.profiles).map(p => ({ p, s: stats[p.id] || { places: 0, visits: 0, unlocked: 0, points: 0 } }))
       .sort((x, y) => y.s.points - x.s.points || y.s.places - x.s.places);

@@ -1,7 +1,7 @@
 // Data layer with one interface and two backends:
 //   LocalStore    – localStorage, works offline / with zero setup (demo)
 //   FirebaseStore – Firebase Auth + Firestore, real multiplayer
-// Collections: profiles, places, achievements, activity, photos + photoData (P01)
+// Collections: profiles, places, achievements, activity (+ reactions, Q15), photos + photoData (P01)
 
 import { FIREBASE_CONFIG } from "./config.js";
 import { localDate } from "./ui.js";
@@ -182,6 +182,21 @@ class LocalStore {
   async listActivityFor(uid, limit = 15) {
     return Object.values(this.db.activity).filter(a => a.uid === uid).sort((a, b) => b.at - a.at).slice(0, limit);
   }
+  // Q15: 🔥 reactions. { postId: [uid, ...] } for the posts asked about.
+  async listReactions(ids) {
+    const all = this.#col("reactions");
+    return Object.fromEntries(ids.map(id => [id, Object.keys(all[id] || {})]));
+  }
+  // Q15: add (on = true) or take back my own 🔥 on a post
+  async react(postId, on) {
+    const me = this.currentUser()?.uid;
+    if (!me) throw new Error("Log in first.");
+    this.#refresh(); // B10
+    const all = this.#col("reactions");
+    if (on) (all[postId] ||= {})[me] = { uid: me, at: Date.now() };
+    else if (all[postId]) { delete all[postId][me]; if (!Object.keys(all[postId]).length) delete all[postId]; }
+    this.#save();
+  }
   async addActivity(entry) {
     const id = uid();
     this.#refresh(); // B10
@@ -310,6 +325,22 @@ class FirebaseStore {
     const { collection, query, where, orderBy, limit, getDocs } = this.F;
     const snap = await getDocs(query(collection(this.db, "activity"), where("uid", "==", uid), orderBy("at", "desc"), limit(max)));
     return snap.docs.map(d => fromDoc(d.data(), d.id));
+  }
+  // Q15: reactions live in activity/{post}/reactions/{uid}; the doc id is the reacting
+  // user, so each player can only have one 🔥 per post and only write their own (rules).
+  // One small read per post shown, so no extra index is needed.
+  async listReactions(ids) {
+    const { collection, getDocs } = this.F;
+    const lists = await Promise.all(ids.map(id =>
+      getDocs(collection(this.db, "activity", id, "reactions")).then(s => s.docs.map(d => d.id))));
+    return Object.fromEntries(ids.map((id, i) => [id, lists[i]]));
+  }
+  async react(postId, on) {
+    const me = this.currentUser()?.uid;
+    if (!me) throw new Error("Log in first.");
+    const ref = this.F.doc(this.db, "activity", postId, "reactions", me);
+    if (on) await this.F.setDoc(ref, { uid: me, at: this.F.serverTimestamp() });
+    else await this.F.deleteDoc(ref);
   }
   async listActivity(max = 50) {
     const { collection, query, orderBy, limit, getDocs } = this.F;

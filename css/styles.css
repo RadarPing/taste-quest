@@ -361,6 +361,10 @@ input[type="checkbox"] { width: auto; accent-color: var(--pink); }
 .feed .txt b { cursor: pointer; }
 .feed .time { color: var(--ink-2); font-size: .78rem; font-weight: 700; white-space: nowrap; }
 .feed .ico { font-size: 1.4rem; }
+/* Q15: 🔥 reaction toggle on feed posts */
+.react-btn { border: 2px solid transparent; background: var(--bg-2); border-radius: 999px; padding: 4px 10px; font: inherit; font-weight: 800; font-size: .9rem; cursor: pointer; white-space: nowrap; min-height: 36px; filter: grayscale(.8); opacity: .75; }
+.react-btn.on { filter: none; opacity: 1; border-color: var(--orange); background: #fff1e6; color: #b3410c; }
+.react-btn:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 .players-layout { display: grid; gap: 18px; }
 @media (min-width: 900px) { .players-layout { grid-template-columns: 1.4fr 1fr; align-items: start; } }
 .player-row { display: flex; gap: 12px; align-items: center; cursor: pointer; padding: 10px; border-radius: var(--radius-sm); }

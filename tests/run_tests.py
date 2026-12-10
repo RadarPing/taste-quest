@@ -505,6 +505,11 @@ def rule_violations(db: dict) -> list[str]:
     for pid, d in db.get("photoData", {}).items():
         if not (set(d) <= {"uid", "data"} and jpeg(d.get("data"), 900000)):
             bad.append(f"photoData {pid}: keys={sorted(d)} data={len(d.get('data') or '')} chars")
+    # Q15: activity/{post}/reactions/{uid}: {uid, at}, doc id = the reacting player, post exists
+    for post, who in db.get("reactions", {}).items():
+        for rid, d in who.items():
+            if not (post in db["activity"] and set(d) <= {"uid", "at"} and d.get("uid") == rid):
+                bad.append(f"reaction on {post} by {rid}: keys={sorted(d)} post exists={post in db['activity']}")
     return bad
 
 
@@ -2503,6 +2508,76 @@ def _(h: Harness):
     eli = p.evaluate("tq.user.uid")
     check(p.get_attribute(".nav-link[data-route=me]", "href") == f"#/player/{eli}", "menu link still points at the last user")
     check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+def fire(p: Page, text: str):
+    """The 🔥 button on the feed post whose text contains `text`."""
+    return p.locator(f"#feed li:has-text('{text}') .react-btn")
+
+
+def fire_state(p: Page, text: str):
+    b = fire(p, text)
+    return b.get_attribute("aria-pressed"), b.inner_text().replace("🔥", "").strip()
+
+
+@test("Q15 a 🔥 on a feed post toggles, counts every player, and survives a reload")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Ana")
+    add_place(p, "Fire Tacos")
+    p.evaluate("tq.store.addActivity({ uid: tq.user.uid, type: 'place', icon: '📍', text: 'added Fire Tacos' })")
+    before = len(h.errors)
+    go(p, "#/players"); p.wait_for_selector("#feed li:has-text('added Fire Tacos') .react-btn")
+    check(fire_state(p, "added Fire Tacos") == ("false", ""), f"start: {fire_state(p, 'added Fire Tacos')}")
+    fire(p, "added Fire Tacos").click()
+    p.wait_for_function("() => document.querySelector('#feed .react-btn.on')")
+    check(fire_state(p, "added Fire Tacos") == ("true", "1"), f"after tap: {fire_state(p, 'added Fire Tacos')}")
+    check(fire(p, "added Fire Tacos").evaluate("b => b === document.activeElement"), "focus left the button")
+    reload(p); p.wait_for_selector("#feed li:has-text('added Fire Tacos') .react-btn.on")
+    # A second player adds theirs: 2. Then takes it back: 1, and Ana's stays.
+    p.evaluate("tq.store.signOut()"); p.wait_for_selector("#auth-screen:not([hidden])")
+    h.signup(p, name="Ben")
+    go(p, "#/players"); p.wait_for_selector("#feed li:has-text('added Fire Tacos') .react-btn")
+    check(fire_state(p, "added Fire Tacos") == ("false", "1"), f"Ben sees: {fire_state(p, 'added Fire Tacos')}")
+    fire(p, "added Fire Tacos").press("Enter")
+    p.wait_for_function("() => document.querySelector('#feed .react-btn.on')")
+    check(fire_state(p, "added Fire Tacos") == ("true", "2"), f"Ben's fire: {fire_state(p, 'added Fire Tacos')}")
+    fire(p, "added Fire Tacos").click()
+    p.wait_for_function("() => !document.querySelector('#feed .react-btn.on')")
+    check(fire_state(p, "added Fire Tacos") == ("false", "1"), f"Ben took it back: {fire_state(p, 'added Fire Tacos')}")
+    # Fast double tap counts once (the second is ignored while the first saves), and filters keep the state.
+    p.evaluate("""() => { const r = tq.store.react.bind(tq.store);
+        tq.store.react = (...a) => new Promise(ok => setTimeout(() => ok(r(...a)), 300)); }""")
+    fire(p, "added Fire Tacos").click(); fire(p, "added Fire Tacos").click()
+    p.wait_for_timeout(600)
+    check(fire_state(p, "added Fire Tacos") == ("true", "2"), f"double tap: {fire_state(p, 'added Fire Tacos')}")
+    p.click("[data-f=place]"); check(fire_state(p, "added Fire Tacos") == ("true", "2"), "filter lost the state")
+    # Only the reactions (demo seed profiles never reach Firestore)
+    db = p.evaluate("(() => { const d = JSON.parse(localStorage.getItem('tq-db-v1')); return { profiles: {}, places: {}, achievements: {}, activity: d.activity, reactions: d.reactions }; })()")
+    check(len(db["reactions"]) == 1, f"reactions stored: {db['reactions']}")
+    check(rule_violations(db) == [], f"rules: {rule_violations(db)}")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("Q15 a 🔥 that can't be saved goes back and says so; a reactions failure keeps the feed")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Cy")
+    p.evaluate("tq.store.addActivity({ uid: tq.user.uid, type: 'place', icon: '📍', text: 'added Rule Cafe' })")
+    go(p, "#/players"); p.wait_for_selector("#feed li:has-text('added Rule Cafe') .react-btn")
+    p.evaluate("""() => { tq.store.react = () => new Promise((_, no) => setTimeout(() => no(Object.assign(
+        new Error('Missing or insufficient permissions.'), { code: 'permission-denied' })), 200)); }""")
+    fire(p, "added Rule Cafe").click()
+    check(fire_state(p, "added Rule Cafe") == ("true", "1"), "no instant feedback")
+    p.wait_for_selector(".toast:has-text('Couldn')")
+    check(fire_state(p, "added Rule Cafe") == ("false", ""), f"not undone: {fire_state(p, 'added Rule Cafe')}")
+    # Reactions can't be read at all (rules not published yet): the feed still shows, without buttons.
+    p.evaluate("""() => { tq.store.listReactions = async () => { throw Object.assign(
+        new Error('Missing or insufficient permissions.'), { code: 'permission-denied' }); }; }""")
+    go(p, "#/food"); go(p, "#/players")
+    p.wait_for_selector("#feed li:has-text('added Rule Cafe')")
+    check(p.locator("#feed .react-btn").count() == 0, "buttons shown without reactions")
+    check(p.locator("#board [data-player]").count() >= 1, "leaderboard missing")
 
 
 # --------------------------------------------------------------------------- #
