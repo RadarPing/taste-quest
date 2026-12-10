@@ -244,7 +244,9 @@ export function defaultProfile(id, name) {
   const avatars = ["🐻", "🐼", "🦄", "🐸", "🐯", "🐧", "🦁", "🐨", "🐵", "🦖"];
   const colors = ["#ff4f8b", "#ff8a3d", "#2ec4a0", "#3d8bff", "#8b5cf6", "#ffc93c"];
   return {
-    id, name,
+    id,
+    // S01: the rules allow 1–30 characters; an email's first part can be longer.
+    name: [...String(name || "Player")].slice(0, 30).join("").trim() || "Player",
     avatar: avatars[Math.floor(Math.random() * avatars.length)],
     color: colors[Math.floor(Math.random() * colors.length)],
     bio: "",

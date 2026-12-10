@@ -309,7 +309,7 @@ export async function renderFood(view, ctx) {
               <label class="field">Website<input name="website" type="url" value="${esc(p.website || "")}" placeholder="https://" /></label>
               <label class="field">Phone<input name="phone" value="${esc(p.phone || "")}" /></label>
             </div>
-            <label class="field">Notes<textarea name="notes" placeholder="Must-order dishes, parking tips, secret menu…">${esc(p.notes)}</textarea></label>
+            <label class="field">Notes<textarea name="notes" maxlength="2000" placeholder="Must-order dishes, parking tips, secret menu…">${esc(p.notes)}</textarea></label>
             <label class="field" style="display:flex;flex-direction:row;gap:.5rem;align-items:center"><input type="checkbox" name="favorite" ${p.favorite ? "checked" : ""} /> 💖 Favorite</label>
             <div class="modal-foot"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn btn-primary" type="submit">${existing ? "Save" : "Add place"}</button></div>
           </form>`;

@@ -1,32 +1,69 @@
 rules_version = '2';
+// Taste Quest: Firestore security rules (S01).
+// Paste this whole file into Firebase console → Firestore Database → Rules → Publish.
+// Limits match what the app's forms allow, so normal use is never blocked.
 service cloud.firestore {
   match /databases/{db}/documents {
     function signedIn() { return request.auth != null; }
     function owns()     { return signedIn() && resource.data.uid == request.auth.uid; }
     function creating() { return signedIn() && request.resource.data.uid == request.auth.uid; }
 
+    function strLen(v, lo, hi) { return v is string && v.size() >= lo && v.size() <= hi; }
+    function intIn(v, lo, hi)  { return v is int && v >= lo && v <= hi; }
+    function hexColor(v)       { return v is string && v.matches('^#[0-9a-fA-F]{6}$'); }
+
     // Profiles: anyone logged in can view; you can only write your own.
+    function validProfile(d, userId) {
+      return d.keys().hasOnly(['id', 'name', 'avatar', 'color', 'bio', 'joinedAt', 'welcomed'])
+        && d.id == userId
+        && strLen(d.name, 1, 30)
+        && strLen(d.get('bio', ''), 0, 160)
+        && hexColor(d.color)
+        && strLen(d.get('avatar', ''), 0, 16);
+    }
     match /profiles/{userId} {
       allow read: if signedIn();
-      allow write: if signedIn() && request.auth.uid == userId;
+      allow create, update: if signedIn() && request.auth.uid == userId
+                            && validProfile(request.resource.data, userId);
     }
-    // Places & achievements: viewable by players; only the owner edits.
+
+    // Places: viewable by players; only the owner edits, and can't change uid.
+    function validPlace(d) {
+      return strLen(d.name, 1, 80)
+        && strLen(d.get('notes', ''), 0, 2000)
+        && hexColor(d.color)
+        && intIn(d.get('price', 0), 0, 4)
+        && intIn(d.get('rating', 0), 0, 5)
+        && d.get('visits', []) is list && d.get('visits', []).size() <= 500;
+    }
     match /places/{id} {
       allow read: if signedIn();
-      allow create: if creating();
-      allow update: if owns() && request.resource.data.uid == request.auth.uid;
+      allow create: if creating() && validPlace(request.resource.data);
+      allow update: if owns() && request.resource.data.uid == request.auth.uid
+                    && validPlace(request.resource.data);
       allow delete: if owns();
+    }
+
+    // Achievements: same ownership; title length and points are checked.
+    function validAchievement(d) {
+      return strLen(d.title, 1, 60) && intIn(d.get('points', 0), 0, 1000);
     }
     match /achievements/{id} {
       allow read: if signedIn();
-      allow create: if creating();
-      allow update: if owns() && request.resource.data.uid == request.auth.uid;
+      allow create: if creating() && validAchievement(request.resource.data);
+      allow update: if owns() && request.resource.data.uid == request.auth.uid
+                    && validAchievement(request.resource.data);
       allow delete: if owns();
     }
-    // Activity feed: append-only, posts only as yourself.
+
+    // Activity feed: append-only, posts only as yourself, stamped with the server time.
     match /activity/{id} {
       allow read: if signedIn();
-      allow create: if creating();
+      allow create: if creating()
+        && request.resource.data.keys().hasOnly(['uid', 'type', 'icon', 'text', 'at'])
+        && request.resource.data.type in ['join', 'place', 'visit', 'goal', 'achievement']
+        && strLen(request.resource.data.text, 0, 200)
+        && request.resource.data.at == request.time;
     }
   }
 }

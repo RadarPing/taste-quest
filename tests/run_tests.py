@@ -462,6 +462,110 @@ def _(h: Harness):
     check(out == {"at": 1765400000000, "createdAt": 5, "updatedAt": 7, "text": "hi", "id": "abc"}, f"got {out}")
 
 
+HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+PROFILE_KEYS = {"id", "name", "avatar", "color", "bio", "joinedAt", "welcomed"}
+ACTIVITY_KEYS = {"uid", "type", "icon", "text", "at"}
+ACTIVITY_TYPES = {"join", "place", "visit", "goal", "achievement"}
+
+
+def rule_violations(db: dict) -> list[str]:
+    """Python mirror of the field checks in firestore.rules (S01). Rules count characters
+    (code points), like Python's len(). Returns one line per document that would be denied."""
+    def strlen(v, lo, hi): return isinstance(v, str) and lo <= len(v) <= hi
+    def intin(v, lo, hi): return isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
+    bad = []
+    for pid, d in db["profiles"].items():
+        if not (set(d) <= PROFILE_KEYS and d.get("id") == pid and strlen(d.get("name"), 1, 30)
+                and strlen(d.get("bio", ""), 0, 160) and HEX.match(d.get("color") or "")
+                and strlen(d.get("avatar", ""), 0, 16)):
+            bad.append(f"profile {pid}: {d}")
+    for d in db["places"].values():
+        if not (strlen(d.get("name"), 1, 80) and strlen(d.get("notes", ""), 0, 2000)
+                and HEX.match(d.get("color") or "") and intin(d.get("price", 0), 0, 4)
+                and intin(d.get("rating", 0), 0, 5)
+                and isinstance(d.get("visits", []), list) and len(d.get("visits", [])) <= 500):
+            bad.append(f"place {d.get('name')!r}: price={d.get('price')!r} rating={d.get('rating')!r} "
+                       f"color={d.get('color')!r} notes={len(d.get('notes') or '')} chars")
+    for d in db["achievements"].values():
+        if not (strlen(d.get("title"), 1, 60) and intin(d.get("points", 0), 0, 1000)):
+            bad.append(f"achievement {d.get('title')!r}: points={d.get('points')!r}")
+    for d in db["activity"].values():
+        keys = set(d) - {"id"}  # LocalStore adds id; Firestore keeps it as the document name
+        if not (keys <= ACTIVITY_KEYS and d.get("type") in ACTIVITY_TYPES and strlen(d.get("text"), 0, 200)):
+            bad.append(f"activity {d.get('type')!r}: keys={sorted(keys)} text={len(d.get('text') or '')} chars")
+    return bad
+
+
+@test("S01 long email with no display name gets a name the rules accept")
+def _(h: Harness):
+    p = h.page()
+    h.open(p)
+    p.click("[data-auth-tab=signup]")
+    p.fill("#auth-form [name=email]", "a" * 50 + "@example.test")
+    p.fill("#auth-form [name=password]", "testpass123")
+    p.click("#auth-submit")
+    wait_ready(p)
+    n = my_profile(p)["name"]
+    check(1 <= len(n) <= 30, f"default name is {len(n)} characters")
+
+
+@test("S01 everything the app writes fits the new rules")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, "Rules")
+    list_mode(p); reload(p)
+    # place with every field filled, and notes longer than the 2000-char limit
+    open_add_place(p)
+    p.fill("#place-form [name=name]", "N" * 80)
+    p.fill("#place-form [name=category]", "Ramen")
+    p.fill("#place-form [name=tags]", "late night, cheap")
+    p.fill("#place-form [name=website]", "https://example.test")
+    p.fill("#place-form [name=phone]", "512-555-0100")
+    p.click("#pe-price button[data-v='4']")
+    p.click("#pe-rating button[data-v='5']")
+    p.click("#place-form [name=notes]")
+    p.keyboard.insert_text("x" * 2100)
+    p.click("#place-form [name=favorite]")
+    p.click("#place-form button[type=submit]")
+    p.wait_for_selector(".place-card")
+    open_place(p, "N" * 20)
+    p.fill("#visit-form [name=dish]", "Tonkotsu")
+    p.fill("#visit-form [name=spent]", "18.5")
+    p.click("#visit-rating button[data-v='4']")
+    p.click("#visit-form button[type=submit]")
+    p.wait_for_selector(".visit:has-text('Tonkotsu')")
+    p.keyboard.press("Escape")
+    # achievement from the form, with steps, then completed
+    go(p, "#/achievements")
+    p.click("#a-new")
+    p.fill("#ach-form [name=title]", "T" * 60)
+    p.fill("#ach-form [name=points]", "1000")
+    p.fill("#ach-form [name=steps]", "one\ntwo")
+    p.click("#ach-form button[type=submit]")
+    p.wait_for_selector(".ach-card")
+    p.click(".check")
+    p.wait_for_function("() => Object.values(tq.store.db.achievements).some(a => a.done && a.uid === tq.user.uid)")
+    # profile edit with the longest allowed values
+    go(p, "#/me")
+    p.fill("#me-form [name=name]", "P" * 30)
+    p.fill("#me-form [name=bio]", "b" * 160)
+    p.click("#me-form [data-av='🦊']")
+    p.click("#me-form button[type=submit]")
+    p.wait_for_function("() => tq.store.db.profiles[tq.user.uid].name.length === 30")
+    # Only what this user wrote: the demo players (Maya, Leo) are LocalStore seed data
+    # and never reach Firestore.
+    db = p.evaluate("""(() => {
+        const me = tq.user.uid, db = tq.store.db, mine = o => Object.fromEntries(Object.entries(o).filter(([, d]) => d.uid === me));
+        return { profiles: { [me]: db.profiles[me] }, places: mine(db.places), achievements: mine(db.achievements), activity: mine(db.activity) };
+    })()""")
+    check(len(db["places"]) == 1 and len(db["achievements"]) == 1 and len(db["activity"]) >= 4,
+          f"precondition: expected the flow's writes, got {[len(v) for v in db.values()]}")
+    bad = rule_violations(db)
+    check(not bad, f"{len(bad)} write(s) the rules would deny: {bad[:3]}")
+    notes = my_places(p)[0]["notes"]
+    check(len(notes) <= 2000, f"notes saved with {len(notes)} characters")
+
+
 @test("B07 complete, re-lock, complete again posts one unlock")
 def _(h: Harness):
     p = h.page()

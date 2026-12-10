@@ -67,7 +67,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 | T00 | Baseline and test harness | 0 Setup | none | Done | 2026-12-10 | 010db0b |
 | B02 | Safe colors in `style=` attributes | 1 Shared data | T00 | Done | 2026-12-10 | 935aec5 |
 | B03 | Server timestamps and feed limits | 1 Shared data | T00 | Done | 2026-12-10 | 4e7b2eb |
-| S01 | Tighten `firestore.rules` | 1 Shared data | B02, B03 | Not started | | |
+| S01 | Tighten `firestore.rules` | 1 Shared data | B02, B03 | In progress | 2026-12-10 | |
 | B07 | Unlock posts once, points capped | 1 Shared data | S01 | Not started | | |
 | B01 | Navigation race in `route()` | 2 Navigation | T00 | Not started | | |
 | B11 | First login renders twice | 2 Navigation | B01 | Not started | | |
@@ -184,7 +184,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 3. Write the exact console steps for Dan: Firestore → Rules → paste → Publish.
 
 **Done when**
-- [ ] Rules are written and each case is listed in the log as allowed or denied
+- [x] Rules are written and each case is listed in the log as allowed or denied
 - [ ] Dan has published them and confirmed signup, add place, log visit and the feed still work online → then `Done` (until then: `Needs Dan`)
 
 #### B07 · Unlock posts once, points capped

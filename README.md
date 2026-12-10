@@ -47,7 +47,7 @@ GitHub Pages only serves static files, so real accounts and a shared feed need a
 1. Go to <https://console.firebase.google.com>, click **Add project** and follow the steps (Analytics is optional).
 2. **Build → Authentication → Get started → Sign-in method**: enable **Email/Password**.
 3. **Build → Firestore Database → Create database**: choose **production mode** and any region.
-4. In Firestore, open the **Rules** tab, paste the rules below and click **Publish**.
+4. In Firestore, open the **Rules** tab, paste in the contents of [`firestore.rules`](firestore.rules) and click **Publish**.
 5. Go to **Project settings (⚙️) → Your apps → `</>` Web**, register an app and copy the `firebaseConfig` object.
 6. Paste it into `js/config.js` in place of `export const FIREBASE_CONFIG = null;`. Then commit and push.
 7. **Authentication → Settings → Authorized domains**: add `YOUR-NAME.github.io`.
@@ -56,42 +56,9 @@ The login screen will now say "🌐 Online mode". Everyone who signs up shows up
 
 ### Firestore security rules
 
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{db}/documents {
-    function signedIn() { return request.auth != null; }
-    function owns()     { return signedIn() && resource.data.uid == request.auth.uid; }
-    function creating() { return signedIn() && request.resource.data.uid == request.auth.uid; }
+The rules live in [`firestore.rules`](firestore.rules). Paste that whole file into **Firestore → Rules** and click **Publish**. On top of the ownership checks (anyone signed in can read; only the owner can write their own data), they also check what's written: name and text lengths, `#rrggbb` colors, price 0–4, rating 0–5, points 0–1000, and server-stamped feed posts. Don't copy rules from anywhere else, because older copies are out of date.
 
-    // Profiles: anyone logged in can view; you can only write your own.
-    match /profiles/{userId} {
-      allow read: if signedIn();
-      allow write: if signedIn() && request.auth.uid == userId;
-    }
-    // Places & achievements: viewable by players; only the owner edits.
-    match /places/{id} {
-      allow read: if signedIn();
-      allow create: if creating();
-      allow update: if owns() && request.resource.data.uid == request.auth.uid;
-      allow delete: if owns();
-    }
-    match /achievements/{id} {
-      allow read: if signedIn();
-      allow create: if creating();
-      allow update: if owns() && request.resource.data.uid == request.auth.uid;
-      allow delete: if owns();
-    }
-    // Activity feed: append-only, posts only as yourself.
-    match /activity/{id} {
-      allow read: if signedIn();
-      allow create: if creating();
-    }
-  }
-}
-```
-
-> The Firebase web config isn't a secret. It's meant to ship in front-end code, and the rules above are what protect your data.
+> The Firebase web config isn't a secret. It's meant to ship in front-end code, and the rules in `firestore.rules` are what protect your data.
 
 ---
 
