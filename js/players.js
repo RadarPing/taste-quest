@@ -1,5 +1,5 @@
 // Multiplayer: shared activity feed, leaderboard, and read-only player pages.
-import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate } from "./ui.js";
+import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, safeColor } from "./ui.js";
 import { iconHTML } from "./fx.js";
 import { CATEGORIES, STATUSES } from "./food.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
@@ -116,7 +116,7 @@ export async function renderPlayer(view, ctx, id) {
     <h3 class="section-title">🗺️ Food map</h3>
     <div class="card" style="padding:8px"><div id="player-map"></div></div>
     <div class="grid-cards" style="margin-top:14px">${topPlaces.map(x => `
-      <article class="card place-card" style="--c:${esc(x.color || "#ff4f8b")};cursor:default">
+      <article class="card place-card" style="--c:${safeColor(x.color)};cursor:default">
         ${x.favorite ? `<span class="fav">💖</span>` : ""}
         <h3><span>${esc(x.emoji || CATEGORIES[x.category] || "📍")}</span>${esc(x.name)}</h3>
         <div class="meta">${priceTag(x.price)} ${stars(x.rating)} <span class="chip">${esc(STATUSES[x.status] || "")}</span></div>
@@ -135,7 +135,7 @@ export async function renderPlayer(view, ctx, id) {
     const grp = L.featureGroup().addTo(map);
     for (const x of places.filter(x => x.lat != null)) {
       L.marker([x.lat, x.lng], { icon: L.divIcon({ className: "", iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -34],
-        html: `<div class="place-pin" style="background:${esc(x.color || "#ff4f8b")}"><span>${esc(x.emoji || CATEGORIES[x.category] || "📍")}</span></div>` }) })
+        html: `<div class="place-pin" style="background:${safeColor(x.color)}"><span>${esc(x.emoji || CATEGORIES[x.category] || "📍")}</span></div>` }) })
         .bindPopup(`<b>${esc(x.name)}</b><br>${priceTag(x.price)} ${stars(x.rating)}`).addTo(grp);
     }
     if (grp.getLayers().length) map.fitBounds(grp.getBounds().pad(0.25), { maxZoom: 15 });

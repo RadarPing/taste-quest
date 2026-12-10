@@ -65,7 +65,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 | ID | Task | Phase | Depends on | Status | Date | Commit |
 | --- | --- | --- | --- | --- | --- | --- |
 | T00 | Baseline and test harness | 0 Setup | none | Done | 2026-12-10 | 010db0b |
-| B02 | Safe colors in `style=` attributes | 1 Shared data | T00 | Not started | | |
+| B02 | Safe colors in `style=` attributes | 1 Shared data | T00 | In progress | 2026-12-10 | |
 | B03 | Server timestamps and feed limits | 1 Shared data | T00 | Not started | | |
 | S01 | Tighten `firestore.rules` | 1 Shared data | B02, B03 | Not started | | |
 | B07 | Unlock posts once, points capped | 1 Shared data | S01 | Not started | | |
@@ -155,8 +155,8 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 4. Add a test: set a profile color to `red;background-image:url(https://attacker.example/x)`, open Players, and assert that no request to `attacker.example` is made.
 
 **Done when**
-- [ ] The new test passes, and so does the whole suite
-- [ ] Normal colors still show on avatars, pins, cards and badges (manual check)
+- [x] The new test passes, and so does the whole suite
+- [x] Normal colors still show on avatars, pins, cards and badges (manual check)
 
 #### B03 · Server timestamps and feed limits
 

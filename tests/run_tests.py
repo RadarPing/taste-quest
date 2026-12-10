@@ -392,6 +392,36 @@ def _(h: Harness):
 
 # ---- Phase 1 ----------------------------------------------------------------- #
 
+ATTACK = "red;background-image:url(https://attacker.example/x)"
+
+
+@test("B02 a player's color can't make viewers request a URL")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    # Another player whose profile, place and badge colors all try to inject CSS.
+    p.evaluate("""async (bad) => {
+        const s = tq.store;
+        await s.saveProfile('evil', { id: 'evil', name: 'Mallory', avatar: '😈', color: bad, bio: '', joinedAt: Date.now() });
+        await s.add('places', { uid: 'evil', name: 'Trap Diner', category: 'Restaurant', status: 'visited',
+            color: bad, emoji: '🍔', lat: 30.27, lng: -97.74, price: 1, rating: 3, tags: [], visits: [], notes: '' });
+        await s.add('achievements', { uid: 'evil', title: 'Trap Badge', points: 5, done: true, doneAt: Date.now(), steps: [],
+            icon: { emoji: '💀', shape: 'circle', bg1: bad, bg2: bad, border: bad, shine: true } });
+        await s.addActivity({ uid: 'evil', type: 'place', icon: '🍔', text: 'added Trap Diner' });
+    }""", ATTACK)
+    reload(p)
+    go(p, "#/players")
+    p.wait_for_selector("#board .player-row:has-text('Mallory')")
+    go(p, "#/player/evil")
+    p.wait_for_selector(".trophy-case .ach-icon")
+    p.wait_for_selector("#player-map .place-pin")
+    p.wait_for_timeout(500)
+    hits = [u for u in h.requests if "attacker.example" in u]
+    check(not hits, f"browser requested {hits[:1]}")
+    # and normal colors still come through
+    ok = p.evaluate("getComputedStyle(document.querySelector('.profile-head .avatar')).getPropertyValue('--c').trim()")
+    check(ok.startswith("#"), f"avatar fell back to an unexpected value {ok!r}")
+
 @test("B07 complete, re-lock, complete again posts one unlock")
 def _(h: Harness):
     p = h.page()

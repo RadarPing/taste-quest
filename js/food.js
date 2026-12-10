@@ -1,6 +1,6 @@
 // Food Map & Diary: a little database of food places with a map view,
 // a list view (with grouping), filters, and a visit history per place.
-import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, today, ratingInput, priceInput } from "./ui.js";
+import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, today, ratingInput, priceInput, safeColor } from "./ui.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
 
 export const CATEGORIES = {
@@ -140,7 +140,7 @@ export async function renderFood(view, ctx) {
     const pinned = list.filter(p => p.lat != null && p.lng != null);
     for (const p of pinned) {
       const icon = L.divIcon({ className: "", iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -34],
-        html: `<div class="place-pin" style="background:${esc(p.color || "#ff4f8b")}"><span>${esc(p.emoji || CATEGORIES[p.category] || "📍")}</span></div>` });
+        html: `<div class="place-pin" style="background:${safeColor(p.color)}"><span>${esc(p.emoji || CATEGORIES[p.category] || "📍")}</span></div>` });
       const m = L.marker([p.lat, p.lng], { icon, title: p.name }).addTo(layer);
       const pop = document.createElement("div");
       pop.innerHTML = `<h3>${esc(p.name)}</h3><div>${priceTag(p.price)} · ${stars(p.rating)}</div>
@@ -157,7 +157,7 @@ export async function renderFood(view, ctx) {
 
   function card(p) {
     const lv = lastVisit(p);
-    return `<article class="card place-card" data-id="${esc(p.id)}" style="--c:${esc(p.color || "#ff4f8b")}">
+    return `<article class="card place-card" data-id="${esc(p.id)}" style="--c:${safeColor(p.color)}">
       ${p.favorite ? `<span class="fav">💖</span>` : ""}
       <h3><span>${esc(p.emoji || CATEGORIES[p.category] || "📍")}</span>${esc(p.name)}</h3>
       <div class="meta">${priceTag(p.price)} ${stars(p.rating)} <span class="chip">${esc(STATUSES[p.status] || "")}</span></div>

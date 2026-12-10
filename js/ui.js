@@ -82,8 +82,12 @@ export const priceTag = (n = 0) => n
   ? `<span class="price" title="Price level ${n}">${"$".repeat(n)}<span class="off">${"$".repeat(4 - n)}</span></span>`
   : `<span class="muted">$?</span>`;
 
+/** B02: only a #rrggbb color may reach a style="" attribute. esc() doesn't stop ";",
+ *  so a color like "red;background-image:url(…)" could make every viewer fetch a URL. */
+export const safeColor = (c, fallback = "#ff4f8b") => /^#[0-9a-f]{6}$/i.test(c || "") ? c : fallback;
+
 export const avatar = (p, size = "") =>
-  `<span class="avatar ${size}" style="--c:${esc(p?.color || "#ccc")}">${esc(p?.avatar || "🙂")}</span>`;
+  `<span class="avatar ${size}" style="--c:${safeColor(p?.color, "#cccccc")}">${esc(p?.avatar || "🙂")}</span>`;
 
 /** Clickable star rating input. Calls onChange(n). */
 export function ratingInput(el, value, onChange) {

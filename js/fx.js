@@ -1,7 +1,7 @@
 // Celebration effects for completed achievements.
 // Canvas particles (confetti, fireworks, emoji rain, starburst, sparkles)
 // + CSS animations on the "Achievement unlocked" card.
-import { esc } from "./ui.js";
+import { esc, safeColor } from "./ui.js";
 
 export const ANIMATIONS = {
   confetti:  { label: "🎉 Confetti",      particles: "confetti" },
@@ -20,7 +20,7 @@ export const SHAPES = ["circle", "square", "hexagon", "shield", "star", "diamond
 export function iconHTML(icon = {}, size = "", locked = false) {
   const i = { emoji: "🏆", shape: "circle", bg1: "#ff4f8b", bg2: "#ffc93c", border: "#ffffff", shine: true, ...icon };
   return `<span class="ach-icon ${esc(i.shape)} ${size} ${locked ? "locked" : ""} ${i.shine && !locked ? "shine" : ""}"
-    style="--bg1:${esc(i.bg1)};--bg2:${esc(i.bg2)};--bd:${esc(i.border)}">${esc(i.emoji)}</span>`;
+    style="--bg1:${safeColor(i.bg1)};--bg2:${safeColor(i.bg2, "#ffc93c")};--bd:${safeColor(i.border, "#ffffff")}">${esc(i.emoji)}</span>`;
 }
 
 /* ---------------- particles ---------------- */
