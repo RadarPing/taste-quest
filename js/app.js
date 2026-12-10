@@ -108,6 +108,7 @@ store.onAuth(async (user) => {
   $("#auth-screen").hidden = true;
   $("#app").hidden = false;
   $("#backend-badge").textContent = store.mode === "local" ? "🧪 Local demo" : "🌐 Online";
+  $(".nav-link[data-route=me]").setAttribute("href", myPage()); // your public page
   refreshDueBadge(); // Q13
   // B11: setting location.hash would fire hashchange and render a second time (two maps).
   // replaceState changes the URL without that event, so route() runs exactly once.
@@ -131,7 +132,10 @@ $("#scrim").onclick = () => setMenu(false);
 wide.addEventListener("change", () => setMenu(false));
 $$(".nav-link").forEach(a => a.addEventListener("click", () => { if (!wide.matches) setMenu(false); }));
 $("#logout-btn").onclick = () => store.signOut();
-$("#me-btn").onclick = () => ctx.go("#/me");
+// Dan (2026-12-10): My Profile and the avatar button open your public page; its
+// "✏️ Edit profile" button (and "#/me") is where editing happens
+const myPage = () => `#/player/${ctx.user?.uid || ""}`;
+$("#me-btn").onclick = () => ctx.go(ctx.user ? myPage() : "#/me");
 
 // Q13: the menu's "due soon" number. The Achievements page updates it as it changes; this
 // covers login and coming back to the app later (the date may have moved on).
@@ -158,7 +162,9 @@ async function route() {
   if (!ctx.user) return;
   const nav = ++navId;
   const [, section = "food", arg] = location.hash.split("/");
-  $$(".nav-link").forEach(a => a.classList.toggle("active", a.dataset.route === section || (section === "player" && a.dataset.route === "players")));
+  const mine = section === "player" && arg === ctx.user.uid; // your own public page counts as My Profile
+  $$(".nav-link").forEach(a => a.classList.toggle("active", a.dataset.route === section
+    || (section === "player" && a.dataset.route === (mine ? "me" : "players"))));
   closeAllModals();
   cleanup?.(); cleanup = null;
   ctx.leaveGuard = null; // Q09: the new page sets its own, if it has a form to protect
@@ -174,6 +180,8 @@ async function route() {
   page.className = "page";
   view.append(page);
   const titles = { food: "🗺️ Food Map & Diary", achievements: "🏆 Achievements", players: "👥 Players", player: "👤 Player", me: "🙂 My Profile" };
+  if (mine) titles.player = "🙂 My Profile";
+  titles.me = "✏️ Edit profile";
   $("#page-title").textContent = titles[section] || "Taste Quest";
   let done = null;
   try {

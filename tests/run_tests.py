@@ -2475,6 +2475,36 @@ def _(h: Harness):
     p.wait_for_selector("#ro-visits .visit")
 
 
+@test("My Profile and the avatar button open my public page; Edit profile is one tap away")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Dana")
+    me = p.evaluate("tq.user.uid")
+    active = lambda: p.eval_on_selector_all(".nav-link.active", "els => els.map(e => e.dataset.route)")
+    before = len(h.errors)
+    p.click(".nav-link[data-route=me]")
+    p.wait_for_function("id => location.hash === '#/player/' + id && !!document.querySelector('.profile-head')", arg=me)
+    check(active() == ["me"], f"active menu items on my page: {active()}")
+    check(p.inner_text("#page-title") == "🙂 My Profile", f"title: {p.inner_text('#page-title')!r}")
+    check("Dana" in p.inner_text(".profile-head"), "not my page")
+    p.click(".profile-head a:has-text('Edit profile')")
+    p.wait_for_selector("#me-form")
+    check(p.evaluate("location.hash") == "#/me" and active() == ["me"], f"edit page: {p.evaluate('location.hash')} {active()}")
+    check(p.inner_text("#page-title") == "✏️ Edit profile", f"edit title: {p.inner_text('#page-title')!r}")
+    go(p, "#/food")
+    p.click("#me-btn")
+    p.wait_for_function("id => location.hash === '#/player/' + id", arg=me)
+    # Someone else's page still belongs under Players.
+    go(p, "#/player/demo-maya")
+    check(active() == ["players"] and p.inner_text("#page-title") == "👤 Player", f"other page: {active()} {p.inner_text('#page-title')!r}")
+    # A second account's link points at their own page, not the last user's.
+    p.evaluate("tq.store.signOut()"); p.wait_for_selector("#auth-screen:not([hidden])")
+    h.signup(p, name="Eli")
+    eli = p.evaluate("tq.user.uid")
+    check(p.get_attribute(".nav-link[data-route=me]", "href") == f"#/player/{eli}", "menu link still points at the last user")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #
