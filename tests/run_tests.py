@@ -422,6 +422,46 @@ def _(h: Harness):
     ok = p.evaluate("getComputedStyle(document.querySelector('.profile-head .avatar')).getPropertyValue('--c').trim()")
     check(ok.startswith("#"), f"avatar fell back to an unexpected value {ok!r}")
 
+@test("B03 demo feed shows a new post at the top")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    p.evaluate("tq.log('place', '🧪', 'posted the newest thing')")
+    go(p, "#/players")
+    p.wait_for_selector("#feed li")
+    first = p.locator("#feed .txt").first.inner_text()
+    check("posted the newest thing" in first, f"top of feed is {first!r}")
+    ats = p.evaluate("Object.values(tq.store.db.activity).map(a => a.at)")
+    check(all(isinstance(t, (int, float)) for t in ats), "a feed time isn't a number")
+
+
+@test("B03 feed text is capped at 200 characters without splitting emoji")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    long = "visited " + "🌮" * 150 + " and more"          # 300+ UTF-16 units
+    p.evaluate("t => tq.log('visit', '🌮', t)", long)
+    text = my_activity(p, "visit")[0]["text"]
+    check(len(text.encode("utf-16-le")) // 2 <= 200, f"stored text is {len(text.encode('utf-16-le')) // 2} UTF-16 units")
+    check(text.endswith("…"), "cut text should end with …")
+    check(not re.search(r"[\ud800-\udfff]", text), "an emoji was split in half")
+    short = "visited Short Spot"
+    p.evaluate("t => tq.log('visit', '🍴', t)", short)
+    check(any(a["text"] == short for a in my_activity(p, "visit")), "a short post was changed")
+
+
+@test("B03 Firestore timestamps read back as milliseconds")
+def _(h: Harness):
+    p = h.page()
+    h.open(p)
+    out = p.evaluate("""async () => {
+        const { fromDoc } = await import('./js/store.js');
+        const ts = ms => ({ toMillis: () => ms });
+        return fromDoc({ at: ts(1765400000000), createdAt: ts(5), updatedAt: 7, text: 'hi' }, 'abc');
+    }""")
+    check(out == {"at": 1765400000000, "createdAt": 5, "updatedAt": 7, "text": "hi", "id": "abc"}, f"got {out}")
+
+
 @test("B07 complete, re-lock, complete again posts one unlock")
 def _(h: Harness):
     p = h.page()

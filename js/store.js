@@ -8,6 +8,34 @@ import { localDate } from "./ui.js";
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 
+/** B03: longest feed post, in UTF-16 units (what JS .length counts). Cut on whole
+ *  characters so an emoji is never split in half. */
+export const FEED_TEXT_MAX = 200;
+export function clipFeedText(text = "") {
+  text = String(text);
+  if (text.length <= FEED_TEXT_MAX) return text;
+  let out = "";
+  const parts = typeof Intl.Segmenter === "function"
+    ? [...new Intl.Segmenter().segment(text)].map(s => s.segment)
+    : [...text];
+  for (const ch of parts) {
+    if (out.length + ch.length > FEED_TEXT_MAX - 1) break;
+    out += ch;
+  }
+  return out + "…";
+}
+
+/** B03: Firestore returns server timestamps as Timestamp objects; the app works in
+ *  milliseconds (timeAgo, sorting), so convert every top-level Timestamp field. */
+export function fromDoc(data, id) {
+  const out = { ...data };
+  for (const [k, v] of Object.entries(out)) {
+    if (v && typeof v.toMillis === "function") out[k] = v.toMillis();
+  }
+  if (id !== undefined) out.id = id;
+  return out;
+}
+
 /* ------------------------------------------------------------ */
 /* Local demo backend                                            */
 /* ------------------------------------------------------------ */
@@ -107,7 +135,8 @@ class LocalStore {
   }
   async addActivity(entry) {
     const id = uid();
-    this.db.activity[id] = { ...entry, id, at: Date.now() };
+    // One browser, so the local clock is fine here (B03).
+    this.db.activity[id] = { ...entry, text: clipFeedText(entry.text), id, at: Date.now() };
     this.#save();
   }
 
@@ -172,7 +201,7 @@ class FirebaseStore {
 
   async getProfile(id) {
     const s = await this.F.getDoc(this.F.doc(this.db, "profiles", id));
-    return s.exists() ? { ...s.data(), id } : null;
+    return s.exists() ? fromDoc(s.data(), id) : null;
   }
   async saveProfile(id, data) {
     await this.F.setDoc(this.F.doc(this.db, "profiles", id), { ...data, id }, { merge: true });
@@ -182,27 +211,32 @@ class FirebaseStore {
   async list(col, ownerId) {
     const { collection, query, where, getDocs } = this.F;
     const snap = await getDocs(query(collection(this.db, col), where("uid", "==", ownerId)));
-    return snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    return snap.docs.map(d => fromDoc(d.data(), d.id));
   }
   async listAll(col) {
     const snap = await this.F.getDocs(this.F.collection(this.db, col));
-    return snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    return snap.docs.map(d => fromDoc(d.data(), d.id));
   }
   async add(col, data) {
-    const ref = await this.F.addDoc(this.F.collection(this.db, col), { ...data, createdAt: Date.now(), updatedAt: Date.now() });
+    // B03: the server sets the time, so a wrong (or faked) device clock can't skew sorting.
+    const now = this.F.serverTimestamp();
+    const ref = await this.F.addDoc(this.F.collection(this.db, col), { ...data, createdAt: now, updatedAt: now });
     return ref.id;
   }
   async update(col, id, patch) {
-    await this.F.updateDoc(this.F.doc(this.db, col, id), { ...patch, updatedAt: Date.now() });
+    await this.F.updateDoc(this.F.doc(this.db, col, id), { ...patch, updatedAt: this.F.serverTimestamp() });
   }
   async remove(col, id) { await this.F.deleteDoc(this.F.doc(this.db, col, id)); }
   async listActivity(max = 50) {
     const { collection, query, orderBy, limit, getDocs } = this.F;
     const snap = await getDocs(query(collection(this.db, "activity"), orderBy("at", "desc"), limit(max)));
-    return snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    return snap.docs.map(d => fromDoc(d.data(), d.id));
   }
   async addActivity(entry) {
-    await this.F.addDoc(this.F.collection(this.db, "activity"), { ...entry, at: Date.now() });
+    // B03: `at` is set by the server, so a post can't be dated in the future and pin itself
+    // to the top of the feed. The S01 rules require at == request.time.
+    await this.F.addDoc(this.F.collection(this.db, "activity"),
+      { ...entry, text: clipFeedText(entry.text), at: this.F.serverTimestamp() });
   }
 }
 

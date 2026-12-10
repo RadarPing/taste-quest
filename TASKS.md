@@ -66,7 +66,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 | --- | --- | --- | --- | --- | --- | --- |
 | T00 | Baseline and test harness | 0 Setup | none | Done | 2026-12-10 | 010db0b |
 | B02 | Safe colors in `style=` attributes | 1 Shared data | T00 | Done | 2026-12-10 | 935aec5 |
-| B03 | Server timestamps and feed limits | 1 Shared data | T00 | Not started | | |
+| B03 | Server timestamps and feed limits | 1 Shared data | T00 | In progress | 2026-12-10 | |
 | S01 | Tighten `firestore.rules` | 1 Shared data | B02, B03 | Not started | | |
 | B07 | Unlock posts once, points capped | 1 Shared data | S01 | Not started | | |
 | B01 | Navigation race in `route()` | 2 Navigation | T00 | Not started | | |
@@ -169,8 +169,8 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 4. `LocalStore` keeps `Date.now()`, which is fine because it's one browser.
 
 **Done when**
-- [ ] In demo mode the feed still shows and sorts correctly (test passes)
-- [ ] The rule part is covered by S01
+- [x] In demo mode the feed still shows and sorts correctly (test passes)
+- [x] The rule part is covered by S01
 
 #### S01 · Tighten `firestore.rules`
 
@@ -428,4 +428,5 @@ Problems noticed while working on something else. Don't fix them inside another 
 
 | Date | Found while | File and line | What was seen |
 | --- | --- | --- | --- |
+| 2026-12-10 | B03 | `js/achievements.js` (`toggleDone`: `doneAt: Date.now()`), `js/store.js` (`defaultProfile`: `joinedAt: Date.now()`) | These two times still come from the device clock in online mode. B03 only covered `at`, `createdAt` and `updatedAt`. A wrong phone clock gives a wrong "unlocked on" or "joined" date, and B07's planned `firstUnlockedAt` would have the same issue. They don't affect feed order. |
 | 2026-12-10 | T00 (SMOKE page tour) | `js/players.js:142` | `setTimeout(() => map?.invalidateSize(), 60)` still runs after the page's cleanup has called `map.remove()`. Leaving a player page within about 60 ms of opening it throws `Cannot read properties of undefined (reading '_leaflet_pos')`. Seen on #/player/demo-maya → #/me with no pause; not seen with a 1 s pause. Probably fits with B01 (navigation race). The SMOKE page tour now pauses 700 ms per page, so this doesn't mask other errors. |
