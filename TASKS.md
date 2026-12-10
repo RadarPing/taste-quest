@@ -67,7 +67,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 | T00 | Baseline and test harness | 0 Setup | none | Done | 2026-12-10 | 010db0b |
 | B02 | Safe colors in `style=` attributes | 1 Shared data | T00 | Done | 2026-12-10 | 935aec5 |
 | B03 | Server timestamps and feed limits | 1 Shared data | T00 | Done | 2026-12-10 | 4e7b2eb |
-| S01 | Tighten `firestore.rules` | 1 Shared data | B02, B03 | Needs Dan | 2026-12-10 | 3e313f6 |
+| S01 | Tighten `firestore.rules` | 1 Shared data | B02, B03 | Done | 2026-12-10 | 3e313f6 |
 | B07 | Unlock posts once, points capped | 1 Shared data | S01 | Not started | | |
 | B01 | Navigation race in `route()` | 2 Navigation | T00 | Done | 2026-12-10 | b356c5f |
 | B11 | First login renders twice | 2 Navigation | B01 | Done | 2026-12-10 | cefcd99 |
@@ -77,7 +77,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 | B05 | Local date, not UTC | 4 Other bugs | T00 | Done | 2026-12-10 | 97ecd9f |
 | B09 | Escape closes only the top popup | 4 Other bugs | T00 | Done | 2026-12-10 | 93e1dca |
 | B10 | Two tabs in demo mode | 4 Other bugs | T00 | Done | 2026-12-10 | c1f5d02 |
-| B12 | Player page activity query | 4 Other bugs | B03 | Needs Dan | 2026-12-10 | 5778f0a |
+| B12 | Player page activity query | 4 Other bugs | B03 | Done | 2026-12-10 | 5778f0a |
 | B13 | Friendly auth error messages | 4 Other bugs | T00 | Not started | | |
 | B14 | Emoji fields keep whole emoji | 4 Other bugs | T00 | Not started | | |
 | B15 | No blank names | 4 Other bugs | T00 | Not started | | |
@@ -185,7 +185,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 
 **Done when**
 - [x] Rules are written and each case is listed in the log as allowed or denied
-- [ ] Dan has published them and confirmed signup, add place, log visit and the feed still work online → then `Done` (until then: `Needs Dan`)
+- [x] Dan has published them and confirmed signup, add place, log visit and the feed still work online → then `Done` (until then: `Needs Dan`)
 
 **Steps for Dan (written 2026-12-10)**
 
@@ -295,7 +295,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 **Steps:** add `listActivityFor(uid, n)` to both stores. Firebase uses `where("uid","==",uid)`, `orderBy("at","desc")` and `limit(n)`. Use it in `renderPlayer`. Firestore will ask for an index: the console error contains a link to create it. That's a `Needs Dan` step.
 **Done when**
 - [x] Demo mode: a player's page shows their activity even when 100+ newer posts by others exist (add a test)
-- [ ] Dan created the index and the player page loads online
+- [x] Dan created the index and the player page loads online
 
 **Steps for Dan (written 2026-12-10).** Do these together with the S01 local test (same server, same session):
 1. With `python -m http.server 5173` running and logged in at http://localhost:5173, click your own avatar → your player page.
@@ -441,6 +441,7 @@ Newest at the top. One row per finished (or blocked) task.
 
 | Date | Task | Commit | What changed | How it was verified |
 | --- | --- | --- | --- | --- |
+| 2026-12-10 | S01, B12 (Dan's online check) | — | No code change. S01 and B12 moved from Needs Dan to Done. | Dan reported (in chat, 2026-12-10) that he published `firestore.rules`, ran the steps at http://localhost:5173 against the real Firebase (served from branch `update-2026-12` in online mode, checked by Claude before he started), created the `activity` index, and that it all works. Dan did the online checks himself; Claude has no console access and did not see the results. If anything turns out wrong online, reopen the task. |
 | 2026-12-10 | B12 (**Needs Dan**) | 5778f0a | `store.js`: `listActivityFor(uid, n)` on both stores. LocalStore filters by `uid`, sorts newest first, slices. FirebaseStore uses `where("uid","==",uid)`, `orderBy("at","desc")`, `limit(n)`. `players.js` `renderPlayer` now uses `listActivityFor(id, 15)` instead of fetching the newest 100 posts by everyone and filtering, which missed a player's posts once 100 newer ones existed. | New test "a player's page shows their posts even under 120 newer posts by others" (one own post an hour old, 120 newer posts by demo-maya): without the fix it fails (own post missing); with it, it passes, and no one else's posts show. Full suite: 29 passed, 10 failed; the 10 are the remaining T00 baseline, nothing new. **Online not verified:** the Firestore query needs a composite index (`activity`: `uid` asc, `at` desc) that only Dan can create; steps are under B12. |
 | 2026-12-10 | B10 | c1f5d02 | `store.js` `LocalStore`: new `#refresh()` re-reads `tq-db-v1` from localStorage (ignored if the stored copy isn't seeded, e.g. cleared). It runs (1) on the `storage` event for that key, so other tabs' saves show up here, and (2) at the start of every write (`signUp` after its password hash, `saveProfile`, `add`, `update`, `remove`, `addActivity`), right before the write changes its one document. That is the "merge": each write applies its single change to the latest saved data instead of to this tab's old copy. | T00 test "two tabs in demo mode both save": without the fix it fails (only "From Tab B" is saved); with it, it passes (both). New: "a tab sees a place saved in another tab without reloading" (tests the `storage` listener): fails without the fix, passes with it. Full suite: 28 passed, 10 failed; the 10 are the remaining T00 baseline (B10 left it), nothing new. Demo mode only; online mode doesn't use `LocalStore`. Not handled: two tabs editing the *same* document at the same moment (last save wins), which is normal for a demo store. |
 | 2026-12-10 | B09 | 93e1dca | `ui.js`: open popups are kept in `modalStack` (an array, oldest first) in place of the `openClosers` Set. Each popup used to add its own Escape listener, so one Escape closed every popup. Now one shared `keydown` listener closes only the top one. `close()` removes itself from the stack wherever it is, and `closeAllModals()` closes them all, newest first. Also moved the `closeAllModals` doc comment back above its function (B04's helpers had been inserted between them). | T00 test "Escape on 'Are you sure?' leaves the place popup open": without the fix it fails (0 popups left after one Escape); with it, it passes (1 popup left, and it's the place popup; the place is not deleted). Extended the same test: a second Escape closes the place popup (0 left). Navigating away still closes all popups (SMOKE checks and B08's logout test pass). Full suite: 26 passed, 11 failed; the 11 are the remaining T00 baseline (B09 left it), nothing new. |
