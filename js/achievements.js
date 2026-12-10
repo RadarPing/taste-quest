@@ -140,15 +140,21 @@ export async function renderAchievements(view, ctx) {
     try { await fn(); } finally { saving.delete(id); }
   }
 
+  // B07: whole number 0–1000, the same range the form and the S01 rules allow.
+  const clampPoints = (v) => Math.min(1000, Math.max(0, Math.round(+v || 0)));
+
   async function toggleDone(a) {
     if (a.done) {
-      await store.update("achievements", a.id, { done: false, doneAt: null });
+      // B07: remember that it was unlocked once. Achievements completed before B07 have
+      // no firstUnlockedAt, so their doneAt stands in for it.
+      await store.update("achievements", a.id, { done: false, doneAt: null, firstUnlockedAt: a.firstUnlockedAt || a.doneAt || Date.now() });
       toast("Re-locked 🔒");
     } else {
       const steps = (a.steps || []).map(s => ({ ...s, done: true }));
-      await store.update("achievements", a.id, { done: true, doneAt: Date.now(), steps });
+      const first = !a.firstUnlockedAt; // B07: only the first unlock goes to the feed
+      await store.update("achievements", a.id, { done: true, doneAt: Date.now(), steps, firstUnlockedAt: a.firstUnlockedAt || Date.now() });
       celebrate(a);
-      await ctx.log("achievement", a.icon?.emoji || "🏆", `unlocked “${a.title}” (+${a.points || 0} pts)`);
+      if (first) await ctx.log("achievement", a.icon?.emoji || "🏆", `unlocked “${a.title}” (+${a.points || 0} pts)`);
     }
     await reload();
   }
@@ -257,7 +263,7 @@ export async function renderAchievements(view, ctx) {
           const data = {
             uid: user.uid,
             title: fd.get("title").trim(), description: fd.get("description").trim(),
-            category: fd.get("category").trim(), points: +fd.get("points") || 0, dueDate: fd.get("dueDate"),
+            category: fd.get("category").trim(), points: clampPoints(fd.get("points")), dueDate: fd.get("dueDate"),
             steps, icon: a.icon, animation: a.animation, sound: a.sound,
           };
           if (existing) { await store.update("achievements", existing.id, data); toast("Saved ✨"); }

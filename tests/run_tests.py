@@ -585,6 +585,39 @@ def _(h: Harness):
     check(n == 1, f"expected 1 unlock post, found {n}")
 
 
+@test("B07 an achievement unlocked before B07 doesn't post again after re-lock")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_achievement(p, "Old Unlock", done=True, doneAt=1)     # no firstUnlockedAt, like old data
+    go(p, "#/achievements"); reload(p)
+    p.click("[data-tab=done]")
+    p.click(".ach-card:has-text('Old Unlock') .check")      # re-lock
+    p.wait_for_function("() => Object.values(tq.store.db.achievements).some(a => a.title==='Old Unlock' && !a.done)")
+    p.click("[data-tab=active]")
+    p.click(".ach-card:has-text('Old Unlock') .check")      # complete again
+    p.wait_for_function("() => Object.values(tq.store.db.achievements).some(a => a.title==='Old Unlock' && a.done)")
+    p.wait_for_timeout(300)
+    n = len(my_activity(p, "achievement"))
+    check(n == 0, f"expected no new unlock post, found {n}")
+
+
+@test("B07 points are saved as a whole number 0–1000 even if the form limits are bypassed")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    go(p, "#/achievements")
+    for title, typed, want in [("Too Many", "5000", 1000), ("Fraction", "12.6", 13), ("Negative", "-5", 0)]:
+        p.click("#a-new")
+        p.fill("#ach-form [name=title]", title)
+        p.evaluate("() => { const i = document.querySelector('#ach-form [name=points]'); i.removeAttribute('min'); i.removeAttribute('max'); i.step = 'any'; }")
+        p.fill("#ach-form [name=points]", typed)
+        p.click("#ach-form button[type=submit]")
+        p.wait_for_selector(f".ach-card:has-text('{title}')")
+        got = next(a["points"] for a in my_achievements(p) if a["title"] == title)
+        check(got == want, f"typed {typed}, saved {got!r} (expected {want})")
+
+
 # ---- Phase 2 ----------------------------------------------------------------- #
 
 @test("B01 leaving a slow page doesn't overwrite the next page")
