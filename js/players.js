@@ -1,5 +1,5 @@
 // Multiplayer: shared activity feed, leaderboard, and read-only player pages.
-import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, safeColor } from "./ui.js";
+import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, safeColor, own } from "./ui.js";
 import { iconHTML } from "./fx.js";
 import { CATEGORIES, STATUSES } from "./food.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
@@ -41,7 +41,7 @@ export async function renderPlayers(view, ctx) {
     $$("[data-f]", view).forEach(b => b.classList.toggle("active", b.dataset.f === filter));
     const list = acts.filter(a => filter === "all" || a.type === filter);
     $("#feed").innerHTML = list.length ? list.map(a => {
-      const p = ctx.profiles[a.uid] || { name: "Someone", avatar: "❓", color: "#999" };
+      const p = own(ctx.profiles, a.uid) || { name: "Someone", avatar: "❓", color: "#999" }; // B16
       return `<li>
         <span class="avatar-btn" data-player="${esc(a.uid)}" style="cursor:pointer">${avatar(p, "sm")}</span>
         <div class="txt"><b data-player="${esc(a.uid)}">${esc(p.name)}</b> ${esc(a.text)}</div>
@@ -81,7 +81,7 @@ export async function renderPlayer(view, ctx, id) {
   const { store } = ctx;
   await ctx.refreshProfiles();
   if (!view.isConnected) return; // B01
-  const p = ctx.profiles[id];
+  const p = own(ctx.profiles, id); // B16: id comes from the URL
   if (!p) { view.innerHTML = `<div class="empty"><div class="big">🤷</div><p>Player not found.</p><a class="btn" href="#/players">Back</a></div>`; return; }
   // B12: ask for this player's posts directly; the old "newest 100 of everyone" missed them.
   const [places, achs, mine] = await Promise.all([store.list("places", id), store.list("achievements", id), store.listActivityFor(id, 15)]);

@@ -75,6 +75,10 @@ export function limitGraphemes(input, n = 1) {
   });
 }
 
+// B16: look up a key only if the object really has it. A plain `obj[id]` also finds
+// built-in names like "constructor" or "__proto__", e.g. from a URL like #/player/constructor.
+export const own = (obj, key) => (obj && Object.hasOwn(obj, key) ? obj[key] : undefined);
+
 export function closeAllModals() { [...modalStack].reverse().forEach(c => c()); }
 
 /** Opens a modal. `render(body, close)` fills it. Returns close(). */

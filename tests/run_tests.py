@@ -1049,6 +1049,27 @@ def _(h: Harness):
     check(p.locator("text=Player not found").count() == 1, "didn't show 'Player not found'")
 
 
+@test("B16 other built-in names in the URL or the feed don't match a player")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    before = len(h.errors)
+    for name in ("__proto__", "toString", "hasOwnProperty", "valueOf"):
+        p.evaluate(f"location.hash = '#/player/{name}'")
+        p.wait_for_selector("text=Player not found", timeout=3000)
+    p.evaluate("""() => {
+        const db = tq.store.db;
+        db.activity['b16'] = { id: 'b16', uid: 'constructor', type: 'place', icon: '📍', text: 'B16 odd post', at: Date.now() };
+        localStorage.setItem('tq-db-v1', JSON.stringify(db));
+    }""")
+    reload(p)
+    go(p, "#/players")
+    row = p.locator("#feed li:has-text('B16 odd post')")
+    row.wait_for()
+    check("Someone" in row.inner_text(), f"feed row shows {row.inner_text()!r}")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:][:2]}")
+
+
 @test("B17 a javascript: website isn't saved or linked")
 def _(h: Harness):
     p = h.page()

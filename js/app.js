@@ -1,6 +1,6 @@
 // App shell: auth screen, collapsible menu, hash routing, profile editing.
 import { createStore } from "./store.js";
-import { $, $$, esc, toast, avatar, closeAllModals, onSave, friendlyAuthError, firstGraphemes, limitGraphemes } from "./ui.js";
+import { $, $$, esc, toast, avatar, closeAllModals, onSave, friendlyAuthError, firstGraphemes, limitGraphemes, own } from "./ui.js";
 import { renderFood } from "./food.js";
 import { renderAchievements } from "./achievements.js";
 import { renderPlayers, renderPlayer } from "./players.js";
@@ -16,7 +16,7 @@ const ctx = {
   async refreshProfiles() {
     const list = await store.listProfiles();
     this.profiles = Object.fromEntries(list.map(p => [p.id, p]));
-    this.profile = this.profiles[this.user.uid] || this.profile;
+    this.profile = own(this.profiles, this.user.uid) || this.profile; // B16
     drawMe();
   },
   /** Post to the shared activity feed. */
