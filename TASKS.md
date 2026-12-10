@@ -77,7 +77,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 | B05 | Local date, not UTC | 4 Other bugs | T00 | Done | 2026-12-10 | 97ecd9f |
 | B09 | Escape closes only the top popup | 4 Other bugs | T00 | Done | 2026-12-10 | 93e1dca |
 | B10 | Two tabs in demo mode | 4 Other bugs | T00 | Done | 2026-12-10 | c1f5d02 |
-| B12 | Player page activity query | 4 Other bugs | B03 | Not started | | |
+| B12 | Player page activity query | 4 Other bugs | B03 | Needs Dan | 2026-12-10 | 5778f0a |
 | B13 | Friendly auth error messages | 4 Other bugs | T00 | Not started | | |
 | B14 | Emoji fields keep whole emoji | 4 Other bugs | T00 | Not started | | |
 | B15 | No blank names | 4 Other bugs | T00 | Not started | | |
@@ -294,8 +294,15 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 #### B12 · Player page activity query
 **Steps:** add `listActivityFor(uid, n)` to both stores. Firebase uses `where("uid","==",uid)`, `orderBy("at","desc")` and `limit(n)`. Use it in `renderPlayer`. Firestore will ask for an index: the console error contains a link to create it. That's a `Needs Dan` step.
 **Done when**
-- [ ] Demo mode: a player's page shows their activity even when 100+ newer posts by others exist (add a test)
+- [x] Demo mode: a player's page shows their activity even when 100+ newer posts by others exist (add a test)
 - [ ] Dan created the index and the player page loads online
+
+**Steps for Dan (written 2026-12-10).** Do these together with the S01 local test (same server, same session):
+1. With `python -m http.server 5173` running and logged in at http://localhost:5173, click your own avatar → your player page.
+2. Until the index exists, the page shows "Something broke loading this page". Press F12 → Console. The red Firestore error says *"The query requires an index"* and contains a link to console.firebase.google.com.
+3. Click that link (you must be signed in as the project owner) → **Create index**. It's on the `activity` collection: `uid` Ascending, `at` Descending.
+4. Wait until its status is **Enabled** (usually 1–5 minutes; Firestore → Indexes shows it), then reload your player page. Your recent posts should show.
+5. Tell Claude. B12 → `Done`. Push only after this, or the live player pages show the error until the index exists.
 
 #### B13 · Friendly auth error messages
 **Steps:** in `friendlyAuthError`, add messages for `operation-not-allowed` ("Sign-ups are turned off right now"), `too-many-requests`, `network-request-failed` and `user-disabled`. The fallback should never show raw "Firebase: Error (…)" text.
@@ -434,6 +441,7 @@ Newest at the top. One row per finished (or blocked) task.
 
 | Date | Task | Commit | What changed | How it was verified |
 | --- | --- | --- | --- | --- |
+| 2026-12-10 | B12 (**Needs Dan**) | 5778f0a | `store.js`: `listActivityFor(uid, n)` on both stores. LocalStore filters by `uid`, sorts newest first, slices. FirebaseStore uses `where("uid","==",uid)`, `orderBy("at","desc")`, `limit(n)`. `players.js` `renderPlayer` now uses `listActivityFor(id, 15)` instead of fetching the newest 100 posts by everyone and filtering, which missed a player's posts once 100 newer ones existed. | New test "a player's page shows their posts even under 120 newer posts by others" (one own post an hour old, 120 newer posts by demo-maya): without the fix it fails (own post missing); with it, it passes, and no one else's posts show. Full suite: 29 passed, 10 failed; the 10 are the remaining T00 baseline, nothing new. **Online not verified:** the Firestore query needs a composite index (`activity`: `uid` asc, `at` desc) that only Dan can create; steps are under B12. |
 | 2026-12-10 | B10 | c1f5d02 | `store.js` `LocalStore`: new `#refresh()` re-reads `tq-db-v1` from localStorage (ignored if the stored copy isn't seeded, e.g. cleared). It runs (1) on the `storage` event for that key, so other tabs' saves show up here, and (2) at the start of every write (`signUp` after its password hash, `saveProfile`, `add`, `update`, `remove`, `addActivity`), right before the write changes its one document. That is the "merge": each write applies its single change to the latest saved data instead of to this tab's old copy. | T00 test "two tabs in demo mode both save": without the fix it fails (only "From Tab B" is saved); with it, it passes (both). New: "a tab sees a place saved in another tab without reloading" (tests the `storage` listener): fails without the fix, passes with it. Full suite: 28 passed, 10 failed; the 10 are the remaining T00 baseline (B10 left it), nothing new. Demo mode only; online mode doesn't use `LocalStore`. Not handled: two tabs editing the *same* document at the same moment (last save wins), which is normal for a demo store. |
 | 2026-12-10 | B09 | 93e1dca | `ui.js`: open popups are kept in `modalStack` (an array, oldest first) in place of the `openClosers` Set. Each popup used to add its own Escape listener, so one Escape closed every popup. Now one shared `keydown` listener closes only the top one. `close()` removes itself from the stack wherever it is, and `closeAllModals()` closes them all, newest first. Also moved the `closeAllModals` doc comment back above its function (B04's helpers had been inserted between them). | T00 test "Escape on 'Are you sure?' leaves the place popup open": without the fix it fails (0 popups left after one Escape); with it, it passes (1 popup left, and it's the place popup; the place is not deleted). Extended the same test: a second Escape closes the place popup (0 left). Navigating away still closes all popups (SMOKE checks and B08's logout test pass). Full suite: 26 passed, 11 failed; the 11 are the remaining T00 baseline (B09 left it), nothing new. |
 | 2026-12-10 | B05 | 97ecd9f | No app change: the fix was already in `88ed0ed` (before T00). Checked: `localDate()` in `ui.js` builds YYYY-MM-DD from local getters, and `today()` uses it; it is used by the visit form default (`food.js:225`), the overdue check (`achievements.js:108`) and the demo visit dates (`store.js:152,154`). No `toISOString` or `getUTC*` is left in `js/`. Added one test for the overdue path, which had none. | T00 test "8:30 pm America/Chicago default visit date is the same day" passes. New: "a goal due today isn't overdue, one due yesterday is" (Chicago, clock fixed at 8:30 pm Dec 10). Both were also run against `js/` from `88ed0ed~1`: both fail there (the new one: "a goal due today shows as overdue at 8:30 pm"), so the tests do detect the bug. Full suite: 25 passed, 12 failed; the 12 are the remaining T00 baseline, nothing new. |
