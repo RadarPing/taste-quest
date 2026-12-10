@@ -762,6 +762,19 @@ def _(h: Harness):
     check(v == "2026-12-10", f"default date is {v}")
 
 
+@test("B05 8:30 pm America/Chicago: a goal due today isn't overdue, one due yesterday is")
+def _(h: Harness):
+    p = h.page(timezone_id="America/Chicago")
+    p.clock.set_fixed_time(datetime(2026, 12, 11, 2, 30, tzinfo=timezone.utc))  # Dec 10, 8:30 pm local
+    h.signup(p)
+    add_achievement(p, "Due Today", dueDate="2026-12-10")
+    add_achievement(p, "Due Yesterday", dueDate="2026-12-09")
+    go(p, "#/achievements"); reload(p)
+    red = lambda t: p.locator(f".ach-card:has-text('{t}') .chip[style*='--danger']").count()
+    check(red("Due Today") == 0, "a goal due today shows as overdue at 8:30 pm")
+    check(red("Due Yesterday") == 1, "a goal due yesterday isn't marked overdue")
+
+
 @test("B09 Escape on 'Are you sure?' leaves the place popup open")
 def _(h: Harness):
     p = h.page()
