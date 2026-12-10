@@ -367,7 +367,9 @@ export async function renderFood(view, ctx) {
             </label>
             <div id="geo-results"></div>
             <div class="field">Map pin <span class="muted" style="font-weight:600">— tap the map to place / move it</span>
-              <button type="button" class="btn btn-sm" id="pin-near" style="margin-left:auto">🧭 Near me</button>
+              <span style="display:flex;gap:6px;justify-content:flex-end">
+                <button type="button" class="btn btn-sm btn-ghost" id="pin-clear" ${p.lat == null ? "hidden" : ""}>✕ Clear pin</button>
+                <button type="button" class="btn btn-sm" id="pin-near">🧭 Near me</button></span>
               <div id="pick-map" class="pick-map"></div>
             </div>
             <div class="row">
@@ -393,6 +395,7 @@ export async function renderFood(view, ctx) {
         let marker = null;
         const setPin = (lat, lng, pan) => {
           p.lat = lat; p.lng = lng;
+          $("#pin-clear", body).hidden = false; // Q05
           if (!pickMap) return;
           if (marker) marker.setLatLng([lat, lng]); else marker = L.marker([lat, lng]).addTo(pickMap);
           if (pan) pickMap.setView([lat, lng], 16);
@@ -409,6 +412,13 @@ export async function renderFood(view, ctx) {
           setTimeout(() => pickMap?.invalidateSize(), 120);
           if (at && !p.address) reverseGeocode(at.lat, at.lng).then(a => { if (a && !$("[name=address]", body).value) $("[name=address]", body).value = a; });
         } else $("#pick-map", body).outerHTML = `<p class="muted">Map unavailable offline.</p>`;
+
+        // Q05: take the place off the map (saved as lat/lng null; the address stays)
+        $("#pin-clear", body).onclick = () => {
+          p.lat = null; p.lng = null;
+          marker?.remove(); marker = null;
+          $("#pin-clear", body).hidden = true;
+        };
 
         // Q04: put the pin where Dan is; fill the address if it's empty
         $("#pin-near", body).onclick = (e) => busy(e.currentTarget, async () => {

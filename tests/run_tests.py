@@ -1436,6 +1436,41 @@ def _(h: Harness):
     check(not p.is_disabled("#pin-near"), "the form's Near me button stayed disabled")
 
 
+@test("Q05 Clear pin removes a place's map location and its marker")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Pinned Pizza", lat=30.27, lng=-97.74)
+    list_mode(p); reload(p)
+    before = len(h.errors)
+    open_place(p, "Pinned Pizza")
+    p.click("#edit-place")
+    p.wait_for_selector("#place-form")
+    p.wait_for_function("() => document.querySelectorAll('#pick-map .leaflet-marker-icon').length === 1")
+    check(p.is_visible("#pin-clear"), "no Clear pin link on a pinned place")
+    p.click("#pin-clear")
+    check(p.locator("#pick-map .leaflet-marker-icon").count() == 0, "the marker is still on the mini map")
+    check(not p.is_visible("#pin-clear"), "Clear pin still shows with no pin")
+    p.click("#place-form [type=submit]")
+    p.wait_for_function("() => !document.querySelector('#place-form')")
+    x = [x for x in my_places(p) if x["name"] == "Pinned Pizza"][0]
+    check(x["lat"] is None and x["lng"] is None, f"saved lat/lng {x['lat']},{x['lng']}")
+    check(x["address"] == "1 Test St", "the address was changed")
+    # On the food map it now has no pin and is counted as missing a location.
+    p.click("[data-mode=map]")
+    p.wait_for_selector(".map-missing")
+    check(p.locator(".place-pin").count() == 0, "the place still has a pin on the food map")
+    # Tapping the mini map gives it a pin again, and Clear pin comes back.
+    p.click("[data-mode=list]"); open_place(p, "Pinned Pizza"); p.click("#edit-place")
+    p.wait_for_selector("#place-form")
+    check(not p.is_visible("#pin-clear"), "Clear pin shows on a place with no pin")
+    p.wait_for_timeout(300)
+    p.click("#pick-map", position={"x": 60, "y": 60})
+    p.wait_for_function("() => document.querySelectorAll('#pick-map .leaflet-marker-icon').length === 1")
+    check(p.is_visible("#pin-clear"), "Clear pin didn't come back after placing a pin")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #
