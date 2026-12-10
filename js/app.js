@@ -162,7 +162,7 @@ function renderMe(view) {
         <div><h2 id="me-name">${esc(p.name)}</h2><span class="muted">${esc(ctx.user.email)}</span></div>
       </div>
       <form id="me-form">
-        <label class="field">Display name <input name="name" maxlength="30" value="${esc(p.name)}" required /></label>
+        <label class="field">Display name <input name="name" maxlength="30" value="${esc(p.name)}" required pattern=".*\\S.*" title="Can't be blank" /></label>
         <label class="field">Bio <textarea name="bio" maxlength="160" placeholder="Favorite food? Hot takes?">${esc(p.bio || "")}</textarea></label>
         <div class="field">Avatar
           <div class="emoji-grid">${AVATARS.map(a => `<button type="button" data-av="${a}" class="${a === p.avatar ? "on" : ""}">${a}</button>`).join("")}</div>
@@ -194,6 +194,7 @@ function renderMe(view) {
   $("#me-form").onsubmit = onSave(async (e) => {
     const f = new FormData(e.target);
     const data = { name: f.get("name").trim(), bio: f.get("bio").trim(), avatar: p.avatar, color: p.color };
+    if (!data.name) { toast("Your display name can't be blank"); return; } // B15
     await store.saveProfile(ctx.user.uid, data);
     ctx.profile = { ...ctx.profile, ...data };
     await ctx.refreshProfiles();

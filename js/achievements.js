@@ -191,7 +191,7 @@ export async function renderAchievements(view, ctx) {
       render(body, close) {
         body.innerHTML = `
           <form id="ach-form">
-            <label class="field">Title<input name="title" required maxlength="60" value="${esc(a.title)}" placeholder="Eat at 5 food trucks" /></label>
+            <label class="field">Title<input name="title" required maxlength="60" pattern=".*\\S.*" title="Can't be blank" value="${esc(a.title)}" placeholder="Eat at 5 food trucks" /></label>
             <label class="field">Description<input name="description" maxlength="160" value="${esc(a.description)}" placeholder="What does it take to unlock?" /></label>
             <div class="row">
               <label class="field">Category<input name="category" list="ach-cats" value="${esc(a.category)}" /><datalist id="ach-cats">${CATS.map(c => `<option value="${c}">`).join("")}</datalist></label>
@@ -259,6 +259,7 @@ export async function renderAchievements(view, ctx) {
 
         $("#ach-form", body).onsubmit = onSave(async (e) => {
           const fd = new FormData(e.target);
+          if (!fd.get("title").trim()) { toast("Give the achievement a title first"); return; } // B15
           const oldSteps = existing?.steps || [];
           const steps = fd.get("steps").split("\n").map(s => s.trim()).filter(Boolean)
             .map(text => ({ text, done: oldSteps.find(o => o.text === text)?.done || false }));

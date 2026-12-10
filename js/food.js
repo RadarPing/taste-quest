@@ -284,7 +284,7 @@ export async function renderFood(view, ctx) {
       render(body, close) {
         body.innerHTML = `
           <form id="place-form">
-            <label class="field">Name<input name="name" required maxlength="80" value="${esc(p.name)}" placeholder="Joe's Tacos" /></label>
+            <label class="field">Name<input name="name" required maxlength="80" pattern=".*\\S.*" title="Can't be blank" value="${esc(p.name)}" placeholder="Joe's Tacos" /></label>
             <div class="row">
               <label class="field">Category<input name="category" list="cat-list" value="${esc(p.category)}" />
                 <datalist id="cat-list">${Object.keys(CATEGORIES).map(c => `<option value="${esc(c)}">`).join("")}</datalist></label>
@@ -361,6 +361,7 @@ export async function renderFood(view, ctx) {
         limitGraphemes($("[name=emoji]", body), 1); // B14
         $("#place-form", body).onsubmit = onSave(async (e) => {
           const fd = new FormData(e.target);
+          if (!fd.get("name").trim()) { toast("Give the place a name first"); return; } // B15
           const data = {
             uid: user.uid,
             name: fd.get("name").trim(), category: fd.get("category").trim() || "Other", status: fd.get("status"),

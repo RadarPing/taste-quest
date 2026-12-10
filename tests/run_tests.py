@@ -1007,6 +1007,39 @@ def _(h: Harness):
     check(len(my_achievements(p)) == 0, "an achievement with a blank title was saved")
 
 
+@test("B15 blank names are refused by the save code too, with a message (browser checks removed)")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    strip = "sel => { const i = document.querySelector(sel); i.removeAttribute('pattern'); i.removeAttribute('required'); }"
+    # place
+    open_add_place(p)
+    p.evaluate(strip, "#place-form [name=name]")
+    p.fill("#place-form [name=name]", "   ")
+    p.click("#place-form button[type=submit]")
+    p.wait_for_selector(".toast:has-text('name')")
+    check(len(my_places(p)) == 0, "a place with a blank name was saved")
+    check(modals(p) == 1, "the place form closed instead of staying open")
+    p.keyboard.press("Escape")
+    # achievement
+    go(p, "#/achievements")
+    p.click("#a-new")
+    p.evaluate(strip, "#ach-form [name=title]")
+    p.fill("#ach-form [name=title]", "   ")
+    p.click("#ach-form button[type=submit]")
+    p.wait_for_selector(".toast:has-text('title')")
+    check(len(my_achievements(p)) == 0, "an achievement with a blank title was saved")
+    p.keyboard.press("Escape")
+    # display name
+    go(p, "#/me")
+    before = my_profile(p)["name"]
+    p.evaluate(strip, "#me-form [name=name]")
+    p.fill("#me-form [name=name]", "   ")
+    p.click("#me-form button[type=submit]")
+    p.wait_for_selector(".toast:has-text('blank')")
+    check(my_profile(p)["name"] == before, f"display name changed to {my_profile(p)['name']!r}")
+
+
 @test("B16 #/player/constructor shows Player not found")
 def _(h: Harness):
     p = h.page()
