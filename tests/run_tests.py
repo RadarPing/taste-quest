@@ -1683,6 +1683,86 @@ def _(h: Harness):
     check(modals(p) == 0, "the form's own Cancel button should close without asking")
 
 
+def discard_question(p: Page):
+    return p.locator(".modal-back:has-text('Discard changes?')")
+
+
+@test("Q09 leaving My Profile with unsaved changes asks first (menu, go, back button)")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    go(p, "#/food"); go(p, "#/me")
+    p.wait_for_selector("#me-form")
+    before = len(h.errors)
+    p.fill("#me-form [name=bio]", "Unsaved bio")
+    # Menu link: asks, the page stays, Cancel keeps the typing.
+    p.click(".nav-link[data-route=achievements]")
+    discard_question(p).wait_for()
+    check(p.evaluate("location.hash") == "#/me", f"hash moved to {p.evaluate('location.hash')}")
+    discard_question(p).locator("[data-no]").click()
+    check(p.input_value("#me-form [name=bio]") == "Unsaved bio", "Cancel lost the typing")
+    check(p.locator("#ach-form, #a-list").count() == 0, "the Achievements page was drawn anyway")
+    # Back button: asks too; Discard goes where it was heading.
+    p.go_back()
+    discard_question(p).wait_for()
+    check(p.input_value("#me-form [name=bio]") == "Unsaved bio", "going back lost the typing before the answer")
+    discard_question(p).locator("[data-yes]").click()
+    p.wait_for_function("() => location.hash === '#/food' && !!document.querySelector('#food-body')")
+    p.go_forward()  # history is in order: Forward goes back to the profile, which asks nothing now
+    p.wait_for_function("() => location.hash === '#/me' && !!document.querySelector('#me-form')")
+    check(discard_question(p).count() == 0, "an untouched profile asked")
+    # Nothing was saved.
+    check((my_profile(p).get("bio") or "") == "", f"bio saved anyway: {my_profile(p).get('bio')!r}")
+    # A change that isn't typing (an avatar button) counts too; ctx.go asks as well.
+    go(p, "#/me"); p.wait_for_selector("#me-form")
+    p.click("[data-av]:not(.on) >> nth=0")
+    p.evaluate("tq.go('#/players')")
+    discard_question(p).wait_for()
+    discard_question(p).locator("[data-yes]").click()
+    p.wait_for_function("() => location.hash === '#/players'")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("Q09 My Profile without unsaved changes leaves at once, also right after saving")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    go(p, "#/me"); p.wait_for_selector("#me-form")
+    p.click(".nav-link[data-route=food]")
+    p.wait_for_function("() => location.hash === '#/food'")
+    check(discard_question(p).count() == 0, "an untouched profile asked")
+    go(p, "#/me"); p.wait_for_selector("#me-form")
+    p.fill("#me-form [name=bio]", "Saved bio")
+    p.click("#me-form [type=submit]")
+    p.wait_for_selector(".toast:has-text('Profile saved')")
+    p.click(".nav-link[data-route=players]")
+    p.wait_for_function("() => location.hash === '#/players'")
+    check(discard_question(p).count() == 0, "asked after saving")
+    check(my_profile(p)["bio"] == "Saved bio", "bio not saved")
+
+
+@test("Q09 closing the tab with unsaved profile changes gets the browser's Leave site question")
+def _(h: Harness):
+    seen = []
+    for changed in (False, True):
+        p = h.page()
+        h.signup(p, name=f"Leaver{int(changed)}")
+        go(p, "#/me"); p.wait_for_selector("#me-form")
+        p.click("#me-form [name=bio]")  # a real click: Chromium only asks after the page was used
+        if changed:
+            p.keyboard.type("half a thought")
+        got = []
+        p.on("dialog", lambda d: (got.append(d.type), d.dismiss()))
+        p.close(run_before_unload=True)
+        try:
+            p.wait_for_timeout(500)  # lets the dialog event arrive
+        except Exception:
+            pass  # with nothing to ask, the page simply closed
+        seen.append(got)
+    check(seen[0] == [], f"asked with nothing changed: {seen[0]}")
+    check(seen[1] == ["beforeunload"], f"no Leave site question with changes: {seen[1]}")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

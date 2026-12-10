@@ -1,6 +1,6 @@
 // App shell: auth screen, collapsible menu, hash routing, profile editing.
 import { createStore } from "./store.js";
-import { $, $$, esc, toast, avatar, closeAllModals, onSave, friendlyAuthError, firstGraphemes, limitGraphemes, own } from "./ui.js";
+import { $, $$, esc, toast, avatar, closeAllModals, confirmBox, onSave, friendlyAuthError, firstGraphemes, limitGraphemes, own } from "./ui.js";
 import { renderFood } from "./food.js";
 import { renderAchievements } from "./achievements.js";
 import { renderPlayers, renderPlayer } from "./players.js";
@@ -62,6 +62,7 @@ store.onAuth(async (user) => {
     // on screen. navId++ also marks any render still loading as stale (B01).
     navId++;
     cleanup?.(); cleanup = null;
+    ctx.leaveGuard = null; // Q09
     closeAllModals();
     $("#view").innerHTML = "";
     $("#app").hidden = true;
@@ -113,6 +114,9 @@ function drawMe() { $("#me-btn").innerHTML = avatar(ctx.profile); }
 let cleanup = null;
 // B01: each navigation gets a number; a render that finishes after a newer one started is stale.
 let navId = 0;
+// Q09: see onHashChange below
+let shownHash = "", shownStep = 0; // the page on screen and its history entry number
+let asking = false, redo = null;   // the question is open; how to finish the step if Discard
 async function route() {
   if (!ctx.user) return;
   const nav = ++navId;
@@ -120,6 +124,10 @@ async function route() {
   $$(".nav-link").forEach(a => a.classList.toggle("active", a.dataset.route === section || (section === "player" && a.dataset.route === "players")));
   closeAllModals();
   cleanup?.(); cleanup = null;
+  ctx.leaveGuard = null; // Q09: the new page sets its own, if it has a form to protect
+  // Q09: number each history entry (newer = bigger) so a cancelled step can be undone
+  if (history.state?.step == null) history.replaceState({ ...history.state, step: Date.now() }, "");
+  shownHash = location.hash; shownStep = history.state.step;
   const view = $("#view");
   view.innerHTML = "";
   // B01: each visit renders into its own box. Leaving the page detaches the box, so a
@@ -147,7 +155,34 @@ async function route() {
   cleanup = done;
   view.focus({ preventScroll: true });
 }
-window.addEventListener("hashchange", route);
+// Q09: a page with a form sets ctx.leaveGuard = () => true while it has unsaved changes.
+// Leaving it (menu link, ctx.go, the back or forward button) then asks "Discard changes?".
+// While asking, the history step is undone (so nothing re-renders and the typing is kept);
+// Discard takes the same step again, so the history list ends up as if nobody had asked.
+function onHashChange() {
+  if (location.hash === shownHash) return; // the undo below landing back on this page
+  if (ctx.user && ctx.leaveGuard?.()) {
+    const step = history.state?.step;
+    const forward = step == null || step > shownStep; // a new entry (link, go) or the forward button
+    if (forward) history.back(); else history.forward();
+    if (asking) return;
+    asking = true;
+    redo = forward ? () => history.forward() : () => history.back();
+    confirmBox("Discard changes?", "Discard").then((discard) => {
+      asking = false;
+      if (!discard) return;
+      ctx.leaveGuard = null;
+      redo();
+    });
+    return;
+  }
+  route();
+}
+window.addEventListener("hashchange", onHashChange);
+// Q09: closing or reloading the tab gets the browser's own "Leave site?" question.
+window.addEventListener("beforeunload", (e) => {
+  if (ctx.user && ctx.leaveGuard?.()) { e.preventDefault(); e.returnValue = ""; }
+});
 
 /* ---------------- My profile ---------------- */
 const AVATARS = ["🐻", "🐼", "🦄", "🐸", "🐯", "🐧", "🦁", "🐨", "🐵", "🦖", "🦊", "🐙", "🐝", "🦉", "🐳", "👽", "🤖", "🍕", "🌮", "🍣", "🧁", "🍩", "🔥", "⭐"];
@@ -191,7 +226,12 @@ function renderMe(view) {
     $$("[data-col]", view).forEach(x => x.classList.toggle("on", x === b)); preview();
   });
   $("[name=color]", view).oninput = (e) => { p.color = e.target.value; preview(); };
-  $("#me-form").onsubmit = onSave(async (e) => {
+  // Q09: unsaved changes = the form, avatar or color differ from when the page opened (or was last saved)
+  const form = $("#me-form", view);
+  const snap = () => JSON.stringify([[...new FormData(form)], p.avatar, p.color]);
+  let clean = snap();
+  ctx.leaveGuard = () => form.isConnected && snap() !== clean;
+  form.onsubmit = onSave(async (e) => {
     const f = new FormData(e.target);
     const data = { name: f.get("name").trim(), bio: f.get("bio").trim(), avatar: p.avatar, color: p.color };
     if (!data.name) { toast("Your display name can't be blank"); return; } // B15
@@ -199,6 +239,7 @@ function renderMe(view) {
     ctx.profile = { ...ctx.profile, ...data };
     await ctx.refreshProfiles();
     $("#me-name").textContent = data.name;
+    clean = snap(); // Q09: saved, so nothing to lose now
     toast("Profile saved ✨");
   });
 }
