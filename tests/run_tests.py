@@ -540,7 +540,7 @@ def _(h: Harness):
     p.click("#a-new")
     p.fill("#ach-form [name=title]", "T" * 60)
     p.fill("#ach-form [name=points]", "1000")
-    p.fill("#ach-form [name=steps]", "one\ntwo")
+    p.click("#step-add"); p.keyboard.type("one"); p.keyboard.press("Enter"); p.keyboard.type("two")  # Q11 step rows
     p.click("#ach-form button[type=submit]")
     p.wait_for_selector(".ach-card")
     p.click(".check")
@@ -1761,6 +1761,77 @@ def _(h: Harness):
         seen.append(got)
     check(seen[0] == [], f"asked with nothing changed: {seen[0]}")
     check(seen[1] == ["beforeunload"], f"no Leave site question with changes: {seen[1]}")
+
+
+def step_state(p: Page, title: str) -> list[tuple]:
+    a = [x for x in my_achievements(p) if x["title"] == title][0]
+    return [(s.get("id"), s["text"], s["done"]) for s in a["steps"]]
+
+
+@test("Q11 rewording a ticked step keeps its tick; a new step with old words doesn't get one")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    go(p, "#/achievements")
+    p.click("#a-new"); p.wait_for_selector("#ach-form")
+    p.fill("#ach-form [name=title]", "Step Saga")
+    p.click("#step-add"); p.keyboard.type("Buy beans")
+    p.keyboard.press("Enter"); p.keyboard.type("Grind")       # Enter adds a step, it doesn't save
+    check(p.locator("#ach-form").count() == 1, "Enter in a step saved the form")
+    p.keyboard.press("Enter"); p.keyboard.type("Brew")
+    p.click("#ach-form [type=submit]")
+    p.wait_for_selector(".ach-card:has-text('Step Saga')")
+    st = step_state(p, "Step Saga")
+    check([t for _i, t, _d in st] == ["Buy beans", "Grind", "Brew"], f"steps saved: {st}")
+    check(all(i and isinstance(i, str) for i, _t, _d in st) and len({i for i, _t, _d in st}) == 3, f"ids: {st}")
+    ids = [i for i, _t, _d in st]
+    # Tick "Grind" by its box.
+    p.check(f".ach-card:has-text('Step Saga') [data-sid='{ids[1]}']")
+    p.wait_for_function("() => Object.values(tq.store.db.achievements).some(a => a.title === 'Step Saga' && a.steps[1].done)")
+    # Edit: reword Grind, remove "Buy beans", add a new step called "Grind".
+    p.click(".ach-card:has-text('Step Saga') [data-edit]"); p.wait_for_selector("#ach-form")
+    p.fill(f".step-row[data-sid='{ids[1]}'] input", "Grind finely")
+    p.click(f".step-row[data-sid='{ids[0]}'] [data-step-del]")
+    p.click("#step-add"); p.keyboard.type("Grind")
+    p.click("#ach-form [type=submit]")
+    p.wait_for_function("() => !document.querySelector('#ach-form')")
+    st = step_state(p, "Step Saga")
+    got = {t: (i, d) for i, t, d in st}
+    check(sorted(got) == ["Brew", "Grind", "Grind finely"], f"steps after edit: {st}")
+    check(got["Grind finely"] == (ids[1], True), f"the reworded step lost its id or tick: {got['Grind finely']}")
+    check(got["Grind"][1] is False and got["Grind"][0] not in ids, f"the new 'Grind' step took the old tick or id: {got['Grind']}")
+    check(got["Brew"] == (ids[2], False), f"Brew changed: {got['Brew']}")
+
+
+@test("Q11 old steps without ids are read, ticked and edited correctly")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    # Old shapes: plain strings, and objects with text/done but no id.
+    add_achievement(p, "Old Strings", steps=["alpha", "beta"])
+    add_achievement(p, "Old Objects", steps=[{"text": "same", "done": True}, {"text": "same", "done": False}])
+    reload(p); go(p, "#/achievements")
+    p.wait_for_selector(".ach-card:has-text('Old Objects')")
+    before = len(h.errors)
+    boxes = p.locator(".ach-card:has-text('Old Objects') [data-step]")
+    check(boxes.count() == 2 and boxes.nth(0).is_checked() and not boxes.nth(1).is_checked(), "old object steps shown wrong")
+    # Two steps with the same text: ticking the second must tick that one only (by id, not text).
+    boxes.nth(1).click()  # the last box unlocks it, which redraws the card: click, then wait on the data
+    p.wait_for_function("() => Object.values(tq.store.db.achievements).find(a => a.title === 'Old Objects')?.done === true")
+    # Plain strings show as steps and can be ticked one at a time.
+    sb = p.locator(".ach-card:has-text('Old Strings') [data-step]")
+    check(sb.count() == 2, f"{sb.count()} string steps shown")
+    sb.nth(0).click()
+    p.wait_for_function("() => Object.values(tq.store.db.achievements).find(a => a.title === 'Old Strings').steps[0].done === true")
+    st = step_state(p, "Old Strings")
+    check(st == [("s0", "alpha", True), ("s1", "beta", False)], f"migrated steps saved as {st}")
+    # Editing an old achievement keeps the tick on the right step.
+    p.click(".ach-card:has-text('Old Strings') [data-edit]"); p.wait_for_selector("#ach-form")
+    p.fill(".step-row[data-sid='s0'] input", "alpha two")
+    p.click("#ach-form [type=submit]")
+    p.wait_for_function("() => !document.querySelector('#ach-form')")
+    check(step_state(p, "Old Strings") == [("s0", "alpha two", True), ("s1", "beta", False)], f"after edit: {step_state(p, 'Old Strings')}")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
 
 
 # --------------------------------------------------------------------------- #

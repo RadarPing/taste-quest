@@ -17,9 +17,21 @@ const TEMPLATES = [
   { title: "Home Chef", description: "Cook a dish you've only had at a restaurant.", category: "Skills", points: 25, icon: { emoji: "🧑‍🍳", shape: "star", bg1: "#8b5cf6", bg2: "#ff4f8b" }, animation: "starburst" },
 ];
 
+// Q11: a step is { id, text, done }. Old data has plain strings, or objects with no id;
+// those get ids from their position ("s0", "s1"…) whenever they're read, which stay the same
+// until the achievement is saved again (then they're stored with the step).
+export function withStepIds(steps) {
+  return (Array.isArray(steps) ? steps : []).map((s, i) => {
+    const o = typeof s === "string" ? { text: s, done: false } : { ...s };
+    return { ...o, id: typeof o.id === "string" && o.id ? o.id : `s${i}`, text: String(o.text ?? ""), done: o.done === true };
+  });
+}
+const newStepId = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const migrate = (list) => list.map(a => ({ ...a, steps: withStepIds(a.steps) }));
+
 export async function renderAchievements(view, ctx) {
   const { store, user } = ctx;
-  let items = await store.list("achievements", user.uid);
+  let items = migrate(await store.list("achievements", user.uid)); // Q11
   if (!view.isConnected) return; // B01: left this page while it loaded
   // B20: sort is null until Dan picks one; then the tab's default is used (Unlocked date on Unlocked, Newest elsewhere)
   const f = { tab: "active", cat: "", q: "", sort: null };
@@ -103,7 +115,7 @@ export async function renderAchievements(view, ctx) {
       if (!(await confirmBox(`Delete “${a.title}”?`))) return;
       await store.remove("achievements", a.id); await reload(); toast("Deleted");
     });
-    $$("[data-step]", host).forEach(cb => cb.onchange = () => once(cb.dataset.step, () => toggleStep(cb.dataset.step, +cb.dataset.i, cb.checked)));
+    $$("[data-step]", host).forEach(cb => cb.onchange = () => once(cb.dataset.step, () => toggleStep(cb.dataset.step, cb.dataset.sid, cb.checked)));
   }
 
   function card(a) {
@@ -123,7 +135,7 @@ export async function renderAchievements(view, ctx) {
         </div>
         ${steps.length ? `
           <div class="progress" style="height:8px;margin:8px 0 4px"><div style="width:${(sd / steps.length) * 100}%"></div></div>
-          <ul class="steps">${steps.map((s, i) => `<li class="${s.done ? "ok" : ""}"><input type="checkbox" data-step="${esc(a.id)}" data-i="${i}" ${s.done ? "checked" : ""} ${a.done ? "disabled" : ""} /><span>${esc(s.text)}</span></li>`).join("")}</ul>` : ""}
+          <ul class="steps">${steps.map((s, i) => `<li class="${s.done ? "ok" : ""}"><input type="checkbox" data-step="${esc(a.id)}" data-sid="${esc(s.id)}" ${s.done ? "checked" : ""} ${a.done ? "disabled" : ""} /><span>${esc(s.text)}</span></li>`).join("")}</ul>` : ""}
         <div class="ach-actions">
           <button class="btn btn-sm btn-ghost" data-edit="${esc(a.id)}">✏️ Edit</button>
           ${a.done ? `<button class="btn btn-sm btn-ghost" data-replay="${esc(a.id)}">🎉 Replay</button>` : ""}
@@ -163,9 +175,10 @@ export async function renderAchievements(view, ctx) {
     await reload();
   }
 
-  async function toggleStep(id, i, checked) {
+  async function toggleStep(id, sid, checked) {
     const a = items.find(x => x.id === id);
-    const steps = a.steps.map((s, j) => j === i ? { ...s, done: checked } : s);
+    if (!a || !a.steps.some(s => s.id === sid)) return reload(); // Q11: changed elsewhere meanwhile
+    const steps = a.steps.map(s => s.id === sid ? { ...s, done: checked } : s); // Q11: by id
     if (steps.every(s => s.done)) {
       await store.update("achievements", id, { steps });
       a.steps = steps;
@@ -176,7 +189,7 @@ export async function renderAchievements(view, ctx) {
   }
 
   async function reload() {
-    items = await store.list("achievements", user.uid);
+    items = migrate(await store.list("achievements", user.uid)); // Q11
     if (view.isConnected) draw(); // B01
   }
 
@@ -188,7 +201,10 @@ export async function renderAchievements(view, ctx) {
       ...structuredClone(base),
       icon: { emoji: "🏆", shape: "circle", bg1: "#ff4f8b", bg2: "#ffc93c", border: "#ffffff", shine: true, ...(base.icon || {}) },
     };
-    const stepText = (a.steps || []).map(s => typeof s === "string" ? s : s.text).join("\n");
+    const startSteps = withStepIds(a.steps); // Q11: templates have plain strings
+    const stepRow = (s) => `<div class="step-row" data-sid="${esc(s.id)}">
+      <input name="step" maxlength="120" value="${esc(s.text)}" placeholder="A step" aria-label="Step" />
+      <button type="button" class="btn btn-sm btn-ghost" data-step-del aria-label="Remove step">✕</button></div>`;
 
     let isDirty = () => false; // Q09: set once the form is drawn
     openModal({
@@ -204,8 +220,9 @@ export async function renderAchievements(view, ctx) {
               <label class="field">Points<input name="points" type="number" min="0" max="1000" value="${esc(a.points)}" /></label>
               <label class="field">Due date<input name="dueDate" type="date" value="${esc(a.dueDate || "")}" /></label>
             </div>
-            <label class="field">Steps <span class="muted" style="font-weight:600">(optional, one per line — finishing all of them unlocks it)</span>
-              <textarea name="steps" rows="3" placeholder="Step 1&#10;Step 2">${esc(stepText)}</textarea></label>
+            <div class="field">Steps <span class="muted" style="font-weight:600">(optional — finishing all of them unlocks it)</span>
+              <div id="step-list">${(existing ? startSteps : startSteps.map(s => ({ ...s, id: newStepId(), done: false }))).map(stepRow).join("")}</div>
+              <button type="button" class="btn btn-sm" id="step-add" style="align-self:flex-start">＋ Add step</button></div>
 
             <h3 class="section-title">🎨 Design the badge</h3>
             <div class="icon-designer">
@@ -264,16 +281,32 @@ export async function renderAchievements(view, ctx) {
         paint();
 
         // Q09: form fields plus the icon designer's state, compared with how it opened
-        const snap = () => JSON.stringify([[...new FormData($("#ach-form", body))], a.icon, a.animation, a.sound]);
+        // Q11: one input per step, each row carrying its step's id
+        const stepList = $("#step-list", body);
+        const addStep = () => {
+          stepList.insertAdjacentHTML("beforeend", stepRow({ id: newStepId(), text: "" }));
+          stepList.lastElementChild.querySelector("input").focus();
+        };
+        $("#step-add", body).onclick = addStep;
+        stepList.addEventListener("click", (e) => { if (e.target.closest("[data-step-del]")) e.target.closest(".step-row").remove(); });
+        stepList.addEventListener("keydown", (e) => { // Enter in a step adds the next one instead of saving
+          if (e.key === "Enter" && e.target.name === "step") { e.preventDefault(); addStep(); }
+        });
+
+        const snap = () => JSON.stringify([[...new FormData($("#ach-form", body))], $$(".step-row", stepList).map(r => r.dataset.sid), a.icon, a.animation, a.sound]);
         const clean = snap();
         isDirty = () => body.isConnected && snap() !== clean;
 
         $("#ach-form", body).onsubmit = onSave(async (e) => {
           const fd = new FormData(e.target);
           if (!fd.get("title").trim()) { toast("Give the achievement a title first"); return; } // B15
-          const oldSteps = existing?.steps || [];
-          const steps = fd.get("steps").split("\n").map(s => s.trim()).filter(Boolean)
-            .map(text => ({ text, done: oldSteps.find(o => o.text === text)?.done || false }));
+          // Q11: each row keeps its step's id, so a reworded step keeps its tick and a new
+          // step with an old step's words doesn't inherit one
+          const oldSteps = existing ? withStepIds(existing.steps) : [];
+          const steps = $$(".step-row", stepList)
+            .map(r => ({ id: r.dataset.sid, text: r.querySelector("input").value.trim() }))
+            .filter(s => s.text)
+            .map(s => ({ ...s, done: oldSteps.find(o => o.id === s.id)?.done || false }));
           const data = {
             uid: user.uid,
             title: fd.get("title").trim(), description: fd.get("description").trim(),
