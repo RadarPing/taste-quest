@@ -874,6 +874,40 @@ def _(h: Harness):
     check(p.locator(".feed li:has-text('spam')").count() == 0, "another player's posts show on this page")
 
 
+@test("B13 every Firebase auth error code gets a plain message")
+def _(h: Harness):
+    p = h.page()
+    h.open(p)
+    cases = {
+        "auth/operation-not-allowed": "Sign-ups are turned off",
+        "auth/too-many-requests": "Too many tries",
+        "auth/network-request-failed": "Can't reach the server",
+        "auth/user-disabled": "account has been turned off",
+        "auth/email-already-in-use": "already has an account",
+        "auth/invalid-credential": "Email or password is wrong",
+        "auth/wrong-password": "Email or password is wrong",
+        "auth/user-not-found": "Email or password is wrong",
+        "auth/weak-password": "at least 6 characters",
+        "auth/invalid-email": "doesn't look right",
+    }
+    got = p.evaluate("""async (codes) => {
+        const { friendlyAuthError } = await import('./js/ui.js');
+        const out = {};
+        for (const c of codes) out[c] = friendlyAuthError({ code: c, message: `Firebase: Error (${c}).` });
+        out.unknown = friendlyAuthError({ code: 'auth/some-new-thing', message: 'Firebase: Error (auth/some-new-thing).' });
+        out.nocode = friendlyAuthError({ message: 'Firebase: Error (auth/internal-error).' });
+        out.demo = friendlyAuthError(new Error('Wrong password.'));
+        out.empty = friendlyAuthError({});
+        return out;
+    }""", list(cases))
+    for code, want in cases.items():
+        check(want in got[code], f"{code} → {got[code]!r}")
+    for k in ("unknown", "nocode", "empty", *cases):
+        check("Firebase" not in got[k], f"{k} shows raw Firebase text: {got[k]!r}")
+    check(got["unknown"] == "Something went wrong (some-new-thing). Please try again.", f"unknown → {got['unknown']!r}")
+    check(got["demo"] == "Wrong password.", f"demo-mode message changed: {got['demo']!r}")
+
+
 @test("B14 pin emoji keeps 🧑‍🍳")
 def _(h: Harness):
     p = h.page()

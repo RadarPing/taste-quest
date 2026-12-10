@@ -1,6 +1,6 @@
 // App shell: auth screen, collapsible menu, hash routing, profile editing.
 import { createStore } from "./store.js";
-import { $, $$, esc, toast, avatar, closeAllModals, onSave } from "./ui.js";
+import { $, $$, esc, toast, avatar, closeAllModals, onSave, friendlyAuthError } from "./ui.js";
 import { renderFood } from "./food.js";
 import { renderAchievements } from "./achievements.js";
 import { renderPlayers, renderPlayer } from "./players.js";
@@ -54,15 +54,6 @@ $("#auth-form").onsubmit = onSave(async (e) => {
     $("#auth-error").hidden = false;
   }
 });
-
-function friendlyAuthError(err) {
-  const code = err.code || "";
-  if (code.includes("email-already")) return "That email already has an account. Try logging in.";
-  if (code.includes("invalid-credential") || code.includes("wrong-password") || code.includes("user-not-found")) return "Email or password is wrong.";
-  if (code.includes("weak-password")) return "Password needs at least 6 characters.";
-  if (code.includes("invalid-email")) return "That email doesn't look right.";
-  return err.message || "Something went wrong.";
-}
 
 store.onAuth(async (user) => {
   ctx.user = user;

@@ -34,6 +34,28 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && modalStack.length) modalStack[modalStack.length - 1]();
 });
 /** Close every open modal (used when navigating to another section). */
+// B13: plain-English login/sign-up errors. Lives here (not app.js) so tests can call it.
+const AUTH_ERRORS = [
+  [["email-already"], "That email already has an account. Try logging in."],
+  [["invalid-credential", "wrong-password", "user-not-found"], "Email or password is wrong."],
+  [["weak-password"], "Password needs at least 6 characters."],
+  [["invalid-email"], "That email doesn't look right."],
+  [["operation-not-allowed"], "Sign-ups are turned off right now. Try again later."],
+  [["too-many-requests"], "Too many tries. Wait a few minutes, then try again."],
+  [["network-request-failed"], "Can't reach the server. Check your connection and try again."],
+  [["user-disabled"], "This account has been turned off. Ask the site owner for help."],
+];
+export function friendlyAuthError(err) {
+  const code = String(err?.code || "");
+  for (const [parts, msg] of AUTH_ERRORS) if (parts.some(p => code.includes(p))) return msg;
+  // Demo mode throws plain, already-friendly messages with no code. Anything from Firebase
+  // we don't know gets a generic line (with the short code, to help with support), never
+  // the raw "Firebase: Error (...)" text.
+  if (!code && err?.message && !/firebase/i.test(err.message)) return err.message;
+  const short = code.replace(/^auth\//, "");
+  return `Something went wrong${short ? ` (${short})` : ""}. Please try again.`;
+}
+
 export function closeAllModals() { [...modalStack].reverse().forEach(c => c()); }
 
 /** Opens a modal. `render(body, close)` fills it. Returns close(). */
