@@ -1087,6 +1087,28 @@ def _(h: Harness):
     check(bad == 0, "a javascript: link is on the page")
 
 
+@test("B17 'example.com' gets https://, and an old javascript: link in saved data isn't linked")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    list_mode(p); reload(p)
+    open_add_place(p)
+    p.fill("#place-form [name=name]", "Plain Site")
+    p.fill("#place-form [name=website]", "example.com")
+    p.click("#place-form button[type=submit]")
+    p.wait_for_selector(".place-card:has-text('Plain Site')")
+    site = my_places(p)[0]["website"]
+    check(site == "https://example.com/", f"website saved as {site!r}")
+    add_place(p, "Old Bad Link", website="javascript:alert(1)")   # written before B17, skipping the form
+    reload(p)
+    open_place(p, "Old Bad Link")
+    bad = p.evaluate("[...document.querySelectorAll('a[href]')].filter(a => !/^https?:/i.test(a.href)).map(a => a.href)")
+    check(bad == [], f"unsafe links on the page: {bad}")
+    p.keyboard.press("Escape")
+    open_place(p, "Plain Site")
+    check(p.locator(".modal a[href='https://example.com/']").count() == 1, "the safe link isn't shown")
+
+
 @test("B18 Tab reaches a place card and Enter opens it")
 def _(h: Harness):
     p = h.page()

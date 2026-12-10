@@ -1,6 +1,6 @@
 // Food Map & Diary: a little database of food places with a map view,
 // a list view (with grouping), filters, and a visit history per place.
-import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, today, ratingInput, priceInput, safeColor, busy, onSave, firstGraphemes, limitGraphemes } from "./ui.js";
+import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, today, ratingInput, priceInput, safeColor, busy, onSave, firstGraphemes, limitGraphemes, safeUrl } from "./ui.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
 
 export const CATEGORIES = {
@@ -215,7 +215,7 @@ export async function renderFood(view, ctx) {
             <span class="chip">${esc(STATUSES[p.status] || "")}</span> ${p.favorite ? `<span class="chip">💖 Favorite</span>` : ""}
           </div>
           ${p.address ? `<p>📍 ${esc(p.address)} · <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${q}">Directions ↗</a></p>` : ""}
-          ${p.website ? `<p>🔗 <a target="_blank" rel="noopener" href="${esc(p.website)}">${esc(p.website)}</a></p>` : ""}
+          ${safeUrl(p.website) ? `<p>🔗 <a target="_blank" rel="noopener" href="${esc(safeUrl(p.website))}">${esc(p.website)}</a></p>` : ""}
           ${p.phone ? `<p>📞 ${esc(p.phone)}</p>` : ""}
           ${(p.tags || []).length ? `<p>${p.tags.map(t => `<span class="chip">#${esc(t)}</span>`).join(" ")}</p>` : ""}
           ${p.notes ? `<h3 class="section-title">📝 Notes</h3><p style="white-space:pre-wrap">${esc(p.notes)}</p>` : ""}
@@ -308,7 +308,7 @@ export async function renderFood(view, ctx) {
             </div>
             <label class="field">Tags <span class="muted" style="font-weight:600">(comma separated — they become your lists)</span><input name="tags" value="${esc((p.tags || []).join(", "))}" placeholder="date night, cheap eats, patio" /></label>
             <div class="row">
-              <label class="field">Website<input name="website" type="url" value="${esc(p.website || "")}" placeholder="https://" /></label>
+              <label class="field">Website<input name="website" type="text" inputmode="url" autocomplete="url" value="${esc(p.website || "")}" placeholder="https://" /></label>
               <label class="field">Phone<input name="phone" value="${esc(p.phone || "")}" /></label>
             </div>
             <label class="field">Notes<textarea name="notes" maxlength="2000" placeholder="Must-order dishes, parking tips, secret menu…">${esc(p.notes)}</textarea></label>
@@ -368,9 +368,10 @@ export async function renderFood(view, ctx) {
             address: fd.get("address").trim(), emoji: firstGraphemes(fd.get("emoji"), 1), color: p.color,
             lat: p.lat, lng: p.lng, price: p.price, rating: p.rating,
             tags: fd.get("tags").split(",").map(t => t.trim().toLowerCase()).filter(Boolean),
-            website: fd.get("website").trim(), phone: fd.get("phone").trim(),
+            website: safeUrl(fd.get("website")), phone: fd.get("phone").trim(), // B17
             notes: fd.get("notes").trim(), favorite: fd.get("favorite") === "on",
           };
+          if (fd.get("website").trim() && !data.website) toast("Website left out: use a normal web address like example.com"); // B17
           if (existing) {
             await store.update("places", existing.id, data);
             toast("Saved ✨");

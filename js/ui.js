@@ -79,6 +79,19 @@ export function limitGraphemes(input, n = 1) {
 // built-in names like "constructor" or "__proto__", e.g. from a URL like #/player/constructor.
 export const own = (obj, key) => (obj && Object.hasOwn(obj, key) ? obj[key] : undefined);
 
+// B17: a website link that is safe to save and to put in href: http(s) only.
+// "example.com" becomes "https://example.com/". Anything else (javascript:, data:, junk)
+// gives "". The real check is the protocol whitelist after parsing.
+export function safeUrl(v) {
+  let s = String(v ?? "").trim();
+  if (!s) return "";
+  if (!s.includes("://")) s = "https://" + s;
+  try {
+    const u = new URL(s);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.href : "";
+  } catch { return ""; }
+}
+
 export function closeAllModals() { [...modalStack].reverse().forEach(c => c()); }
 
 /** Opens a modal. `render(body, close)` fills it. Returns close(). */
