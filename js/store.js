@@ -158,8 +158,11 @@ class FirebaseStore {
     this.A.onAuthStateChanged(this.auth, u => cb(u ? { uid: u.uid, email: u.email } : null));
   }
   async signUp({ email, password, name }) {
-    const cred = await this.A.createUserWithEmailAndPassword(this.auth, email.trim(), password);
-    await this.saveProfile(cred.user.uid, defaultProfile(cred.user.uid, name || email.split("@")[0]));
+    // The auth listener fires before this function returns and creates the
+    // profile itself (see app.js), so hand it the chosen name instead of
+    // racing it with a second profile write.
+    this.pendingName = (name || "").trim() || null;
+    await this.A.createUserWithEmailAndPassword(this.auth, email.trim(), password);
   }
   async signIn({ email, password }) {
     await this.A.signInWithEmailAndPassword(this.auth, email.trim(), password);

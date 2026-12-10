@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function owns()     { return signedIn() && resource.data.uid == request.auth.uid; }
+    function creating() { return signedIn() && request.resource.data.uid == request.auth.uid; }
+
+    // Profiles: anyone logged in can view; you can only write your own.
+    match /profiles/{userId} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == userId;
+    }
+    // Places & achievements: viewable by players; only the owner edits.
+    match /places/{id} {
+      allow read: if signedIn();
+      allow create: if creating();
+      allow update: if owns() && request.resource.data.uid == request.auth.uid;
+      allow delete: if owns();
+    }
+    match /achievements/{id} {
+      allow read: if signedIn();
+      allow create: if creating();
+      allow update: if owns() && request.resource.data.uid == request.auth.uid;
+      allow delete: if owns();
+    }
+    // Activity feed: append-only, posts only as yourself.
+    match /activity/{id} {
+      allow read: if signedIn();
+      allow create: if creating();
+    }
+  }
+}

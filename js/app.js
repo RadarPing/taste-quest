@@ -77,7 +77,8 @@ store.onAuth(async (user) => {
   ctx.profile = await store.getProfile(user.uid);
   if (!ctx.profile) { // e.g. account made but profile write failed
     const { defaultProfile } = await import("./store.js");
-    ctx.profile = defaultProfile(user.uid, user.email.split("@")[0]);
+    ctx.profile = { ...defaultProfile(user.uid, store.pendingName || user.email.split("@")[0]), welcomed: true };
+    store.pendingName = null;
     await store.saveProfile(user.uid, ctx.profile);
     await ctx.log("join", "👋", "joined Taste Quest");
   } else if (!ctx.profile.welcomed) {
