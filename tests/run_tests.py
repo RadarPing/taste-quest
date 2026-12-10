@@ -2459,6 +2459,22 @@ def _(h: Harness):
     check("Ten taco spots" in t and "40 pts" in t and "Unlocked" in t, f"trophy popup: {t!r}")
 
 
+@test("P02 a player's page still opens when their activity can't load (missing Firestore index)")
+def _(h: Harness):
+    p = h.page()
+    alex = friend_setup(h, p)
+    # What the live site did: Firestore refuses the activity query until its index exists.
+    p.evaluate("""() => { tq.store.listActivityFor = async () => {
+        const e = new Error('The query requires an index. You can create it here: https://console.firebase.google.com/...');
+        e.code = 'failed-precondition'; throw e; }; }""")
+    go(p, f"#/player/{alex}")
+    p.wait_for_selector("#pp-places .place-card")
+    check("Something broke" not in p.inner_text("#view"), "whole page failed")
+    check("Recent activity couldn't load" in p.inner_text("#pp-activity"), f"activity note: {p.inner_text('#pp-activity')!r}")
+    p.click(".place-card:has-text('Taco Palace') h3")
+    p.wait_for_selector("#ro-visits .visit")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

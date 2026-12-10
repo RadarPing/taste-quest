@@ -102,7 +102,10 @@ export async function renderPlayer(view, ctx, id) {
   const p = own(ctx.profiles, id); // B16: id comes from the URL
   if (!p) { view.innerHTML = `<div class="empty"><div class="big">🤷</div><p>Player not found.</p><a class="btn" href="#/players">Back</a></div>`; return; }
   // B12: ask for this player's posts directly; the old "newest 100 of everyone" missed them.
-  const [places, achs, mine] = await Promise.all([store.list("places", id), store.list("achievements", id), store.listActivityFor(id, 15)]);
+  // The activity list needs its own Firestore index (B12). If it fails, show the rest of the
+  // page with a note rather than "Something broke" for the whole page.
+  const activity = store.listActivityFor(id, 15).catch(err => { console.warn("Player activity failed to load", err); return null; });
+  const [places, achs, mine] = await Promise.all([store.list("places", id), store.list("achievements", id), activity]);
   if (!view.isConnected) return; // B01
   const unlocked = achs.filter(a => a.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   const goals = achs.filter(a => !a.done);
@@ -146,7 +149,8 @@ export async function renderPlayer(view, ctx, id) {
     <div class="grid-cards" id="pp-places"></div>
 
     <h3 class="section-title">📣 Recent activity</h3>
-    <ul class="feed">${mine.map(a => `<li><span class="ico">${esc(a.icon || "")}</span><div class="txt">${esc(a.text)}</div><span class="time">${timeAgo(a.at)}</span></li>`).join("") || `<li class="muted">No activity yet.</li>`}</ul>`;
+    <ul class="feed" id="pp-activity">${mine === null ? `<li class="muted">Recent activity couldn't load right now.</li>`
+      : mine.map(a => `<li><span class="ico">${esc(a.icon || "")}</span><div class="txt">${esc(a.text)}</div><span class="time">${timeAgo(a.at)}</span></li>`).join("") || `<li class="muted">No activity yet.</li>`}</ul>`;
 
   // P01: thumbnails on the recent visits shown on the cards; tap one for the full photo
   let photos = [];
