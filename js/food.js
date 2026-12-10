@@ -396,9 +396,11 @@ export async function renderFood(view, ctx) {
       tags: [], notes: "", favorite: false, website: "", phone: "", visits: [],
     };
     let pickMap = null;
+    let isDirty = () => false; // Q09: set once the form is drawn
     openModal({
       title: existing ? "Edit place" : "Add a food place",
       onClose: () => pickMap?.remove(),
+      isDirty: () => isDirty(), // Q09
       render(body, close) {
         body.innerHTML = `
           <form id="place-form">
@@ -461,7 +463,12 @@ export async function renderFood(view, ctx) {
             if (!addr.value.trim()) addr.value = await reverseGeocode(e.latlng.lat, e.latlng.lng) || "";
           });
           setTimeout(() => pickMap?.invalidateSize(), 120);
-          if (at && !p.address) reverseGeocode(at.lat, at.lng).then(a => { if (a && !$("[name=address]", body).value) $("[name=address]", body).value = a; });
+          if (at && !p.address) reverseGeocode(at.lat, at.lng).then(a => {
+            if (!a || $("[name=address]", body).value) return;
+            const untouched = !isDirty();
+            $("[name=address]", body).value = a;
+            if (untouched) markClean(); // Q09: an address filled in for Dan isn't his change
+          });
         } else $("#pick-map", body).outerHTML = `<p class="muted">Map unavailable offline.</p>`;
 
         // Q05: take the place off the map (saved as lat/lng null; the address stays)
@@ -497,6 +504,12 @@ export async function renderFood(view, ctx) {
         };
 
         limitGraphemes($("[name=emoji]", body), 1); // B14
+        // Q09: what the form looked like when it opened; any difference counts as a change
+        const snap = () => JSON.stringify([[...new FormData($("#place-form", body))], p.color, p.price, p.rating, p.lat, p.lng]);
+        let clean = snap();
+        const markClean = () => { clean = snap(); };
+        isDirty = () => body.isConnected && snap() !== clean;
+
         $("#place-form", body).onsubmit = onSave(async (e) => {
           const fd = new FormData(e.target);
           if (!fd.get("name").trim()) { toast("Give the place a name first"); return; } // B15

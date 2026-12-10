@@ -1592,6 +1592,97 @@ def _(h: Harness):
     check(sorted(v["dish"] for v in vs) == ["Latte", "Mocha"], f"visits: {vs}")
 
 
+def confirm_open(p: Page) -> bool:
+    return p.locator(".modal-back:has-text('Discard changes?')").count() == 1
+
+
+@test("Q09 a changed place form asks before Escape, backdrop or close discards it")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    list_mode(p); reload(p)
+    before = len(h.errors)
+    open_add_place(p)
+    p.fill("#place-form [name=name]", "Half Typed Hut")
+    # Escape asks; Escape again closes only the question (B09) and keeps the typing.
+    p.keyboard.press("Escape")
+    p.wait_for_selector(".modal-back:has-text('Discard changes?')")
+    check(modals(p) == 2, f"{modals(p)} popups after Escape")
+    p.keyboard.press("Escape")
+    check(modals(p) == 1 and p.input_value("#place-form [name=name]") == "Half Typed Hut", "Escape on the question lost the form")
+    # Close asks; Cancel keeps the form.
+    p.click(".modal-back:has(#place-form) .close-x")
+    p.wait_for_selector(".modal-back:has-text('Discard changes?')")
+    p.click(".modal-back:has-text('Discard changes?') [data-no]")
+    check(modals(p) == 1 and p.input_value("#place-form [name=name]") == "Half Typed Hut", "Cancel didn't keep the form")
+    # Backdrop asks; Discard closes it and saves nothing.
+    p.mouse.click(5, 5)
+    p.wait_for_selector(".modal-back:has-text('Discard changes?')")
+    p.click(".modal-back:has-text('Discard changes?') [data-yes]")
+    p.wait_for_function("() => document.querySelectorAll('.modal-back').length === 0")
+    check(not [x for x in my_places(p) if x["name"] == "Half Typed Hut"], "the discarded place was saved")
+    # A change that isn't typing (a price button) also counts.
+    open_add_place(p)
+    p.click("#pe-price button >> nth=1")
+    p.keyboard.press("Escape")
+    p.wait_for_selector(".modal-back:has-text('Discard changes?')")
+    p.click(".modal-back:has-text('Discard changes?') [data-yes]")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("Q09 an unchanged form closes at once, and saving never asks")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Untouched Tavern")
+    list_mode(p); reload(p)
+    open_add_place(p)
+    p.keyboard.press("Escape")
+    check(modals(p) == 0, "an untouched add form asked before closing")
+    open_place(p, "Untouched Tavern"); p.click("#edit-place"); p.wait_for_selector("#place-form")
+    p.wait_for_timeout(200)
+    p.click(".modal-back:has(#place-form) .close-x")
+    check(modals(p) == 0 and not confirm_open(p), "an untouched edit form asked before closing")
+    # Typing then changing it back counts as unchanged.
+    open_add_place(p)
+    p.fill("#place-form [name=name]", "x"); p.fill("#place-form [name=name]", "")
+    p.keyboard.press("Escape")
+    check(modals(p) == 0, "a form changed back to how it opened still asked")
+    # Saving closes without asking.
+    open_add_place(p)
+    p.fill("#place-form [name=name]", "Saved Spot")
+    p.click("#place-form [type=submit]")
+    p.wait_for_function("() => document.querySelectorAll('.modal-back').length === 0")
+    check(not confirm_open(p), "saving asked to discard")
+    # Drop pin here fills the address by itself; that alone isn't a change.
+    p.evaluate("localStorage.setItem('tq-food-mode', 'map')"); reload(p)
+    p.evaluate("""() => { const real = window.fetch;
+        window.fetch = (u, o) => String(u).includes('/reverse') ?
+          Promise.resolve(new Response(JSON.stringify({ display_name: '9 Auto Ave, Austin, TX, USA' }))) : real(u, o); }""")
+    p.wait_for_selector("#drop-pin"); p.click("#drop-pin")
+    p.wait_for_function("() => document.querySelector('#place-form [name=address]')?.value.startsWith('9 Auto Ave')")
+    p.keyboard.press("Escape")
+    check(modals(p) == 0, "the auto-filled address made the form ask")
+
+
+@test("Q09 a changed achievement form asks, including icon designer changes")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    go(p, "#/achievements")
+    p.click("#a-new"); p.wait_for_selector("#ach-form")
+    p.keyboard.press("Escape")
+    check(modals(p) == 0, "an untouched achievement form asked")
+    p.click("#a-new"); p.wait_for_selector("#ach-form")
+    p.click("#ach-form [data-s]:not(.on) >> nth=0")  # change only the badge shape
+    p.keyboard.press("Escape")
+    p.wait_for_selector(".modal-back:has-text('Discard changes?')")
+    p.click(".modal-back:has-text('Discard changes?') [data-no]")
+    check(p.locator("#ach-form").count() == 1, "Cancel closed the achievement form")
+    p.click(".modal-back:has(#ach-form) [data-cancel]")
+    check(modals(p) == 0, "the form's own Cancel button should close without asking")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

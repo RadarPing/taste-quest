@@ -190,8 +190,10 @@ export async function renderAchievements(view, ctx) {
     };
     const stepText = (a.steps || []).map(s => typeof s === "string" ? s : s.text).join("\n");
 
+    let isDirty = () => false; // Q09: set once the form is drawn
     openModal({
       title: existing ? "Edit achievement" : "New achievement",
+      isDirty: () => isDirty(),
       render(body, close) {
         body.innerHTML = `
           <form id="ach-form">
@@ -260,6 +262,11 @@ export async function renderAchievements(view, ctx) {
         $("#try", body).onclick = () => celebrate({ ...a, title: $("[name=title]", body).value || "Your achievement", points: +$("[name=points]", body).value });
         $("[data-cancel]", body).onclick = close;
         paint();
+
+        // Q09: form fields plus the icon designer's state, compared with how it opened
+        const snap = () => JSON.stringify([[...new FormData($("#ach-form", body))], a.icon, a.animation, a.sound]);
+        const clean = snap();
+        isDirty = () => body.isConnected && snap() !== clean;
 
         $("#ach-form", body).onsubmit = onSave(async (e) => {
           const fd = new FormData(e.target);

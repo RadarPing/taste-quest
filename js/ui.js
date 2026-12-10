@@ -56,7 +56,9 @@ export const onSave = (fn) => (e) => { e.preventDefault(); return busy(submitBtn
 // top one, so Escape on "Are you sure?" leaves the popup underneath open.
 const modalStack = [];
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && modalStack.length) modalStack[modalStack.length - 1]();
+  if (e.key !== "Escape" || !modalStack.length) return;
+  const top = modalStack[modalStack.length - 1];
+  (top.request || top)(); // Q09: a popup with unsaved changes asks first
 });
 /** Close every open modal (used when navigating to another section). */
 // B13: plain-English login/sign-up errors. Lives here (not app.js) so tests can call it.
@@ -120,8 +122,10 @@ export function safeUrl(v) {
 export function closeAllModals() { [...modalStack].reverse().forEach(c => c()); }
 
 /** Opens a modal. `render(body, close)` fills it. Returns close().
- *  `focus` (optional, Q02): a selector to focus and scroll into view instead of the first field. */
-export function openModal({ title, render, onClose, focus }) {
+ *  `focus` (optional, Q02): a selector to focus and scroll into view instead of the first field.
+ *  `isDirty` (optional, Q09): when it returns true, Escape, a backdrop click or ✕ ask
+ *  "Discard changes?" first. close() itself (after a save, Cancel, navigation) never asks. */
+export function openModal({ title, render, onClose, focus, isDirty }) {
   const back = document.createElement("div");
   back.className = "modal-back";
   back.innerHTML = `
@@ -136,8 +140,20 @@ export function openModal({ title, render, onClose, focus }) {
     back.remove();
     onClose?.();
   };
-  back.addEventListener("mousedown", (e) => { if (e.target === back) close(); });
-  $(".close-x", back).onclick = close;
+  let asking = false;
+  const requestClose = async () => {
+    if (isDirty?.()) {
+      if (asking) return;
+      asking = true;
+      const discard = await confirmBox("Discard changes?", "Discard");
+      asking = false;
+      if (!discard) return;
+    }
+    close();
+  };
+  close.request = requestClose;
+  back.addEventListener("mousedown", (e) => { if (e.target === back) requestClose(); });
+  $(".close-x", back).onclick = requestClose;
   modalStack.push(close);
   $("#modal-root").append(back);
   render($(".modal-body", back), close);
