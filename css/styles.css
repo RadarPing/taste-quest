@@ -206,6 +206,13 @@ input[type="checkbox"] { width: auto; accent-color: var(--pink); }
 .stat { background: var(--card); border-radius: var(--radius); padding: 12px; box-shadow: var(--shadow); text-align: center; }
 .stat b { display: block; font-family: var(--font-display); font-size: 1.7rem; }
 .stat span { color: var(--ink-2); font-weight: 700; font-size: .8rem; }
+/* Q07: on phones the food page's four stats sit in one compact row, so the map starts higher */
+@media (max-width: 599px) {
+  #food-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+  #food-stats .stat { padding: 7px 4px; border-radius: 14px; }
+  #food-stats .stat b { font-size: 1.15rem; line-height: 1.2; overflow-wrap: anywhere; }
+  #food-stats .stat span { display: block; font-size: .66rem; line-height: 1.15; }
+}
 .fab {
   position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 800;
   width: 60px; height: 60px; border-radius: 50%; border: 0; font-size: 1.8rem; color: #fff; cursor: pointer;

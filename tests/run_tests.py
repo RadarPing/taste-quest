@@ -1509,6 +1509,31 @@ def _(h: Harness):
     check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
 
 
+STATS_LAYOUT = """() => { const ss = [...document.querySelectorAll('#food-stats .stat')];
+    return { n: ss.length, rows: new Set(ss.map(s => Math.round(s.getBoundingClientRect().top))).size,
+             spill: ss.filter(s => s.scrollWidth > s.clientWidth + 1).map(s => s.textContent.trim()),
+             numPx: parseFloat(getComputedStyle(document.querySelector('#food-stats .stat b')).fontSize) }; }"""
+
+
+@test("Q07 below 600 px the four food stats sit in one row with smaller numbers")
+def _(h: Harness):
+    for width, phone in ((390, True), (320, True), (1280, False)):
+        p = h.page(viewport={"width": width, "height": 844})
+        h.signup(p)
+        visits = [{"id": f"v{i}", "date": "2026-12-01", "spent": 4150, "dish": "", "note": "", "rating": 0} for i in range(30)]
+        add_place(p, "Big Spender", visits=visits)  # $124500 spent: a long number
+        reload(p)
+        p.wait_for_selector("#food-stats .stat")
+        got = p.evaluate(STATS_LAYOUT)
+        check(got["n"] == 4, f"{width}px: {got['n']} stats")
+        check(not got["spill"], f"{width}px: text spills out of {got['spill']}")
+        if phone:
+            check(got["rows"] == 1, f"{width}px: stats take {got['rows']} rows")
+            check(got["numPx"] < 20, f"{width}px: numbers are still {got['numPx']}px")
+        else:
+            check(got["numPx"] > 25, f"desktop numbers shrank to {got['numPx']}px")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #
