@@ -89,7 +89,9 @@ store.onAuth(async (user) => {
   $("#auth-screen").hidden = true;
   $("#app").hidden = false;
   $("#backend-badge").textContent = store.mode === "local" ? "🧪 Local demo" : "🌐 Online";
-  if (!location.hash) location.hash = "#/food";
+  // B11: setting location.hash would fire hashchange and render a second time (two maps).
+  // replaceState changes the URL without that event, so route() runs exactly once.
+  if (!location.hash) history.replaceState(null, "", "#/food");
   route();
 });
 
