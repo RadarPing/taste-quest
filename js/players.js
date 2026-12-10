@@ -1,5 +1,5 @@
 // Multiplayer: shared activity feed, leaderboard, and read-only player pages.
-import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, safeColor, own } from "./ui.js";
+import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, safeColor, own, clickable } from "./ui.js";
 import { iconHTML } from "./fx.js";
 import { CATEGORIES, STATUSES } from "./food.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
@@ -43,12 +43,14 @@ export async function renderPlayers(view, ctx) {
     $("#feed").innerHTML = list.length ? list.map(a => {
       const p = own(ctx.profiles, a.uid) || { name: "Someone", avatar: "❓", color: "#999" }; // B16
       return `<li>
-        <span class="avatar-btn" data-player="${esc(a.uid)}" style="cursor:pointer">${avatar(p, "sm")}</span>
+        <span class="avatar-btn" data-player="${esc(a.uid)}" data-label="${esc(p.name)}" style="cursor:pointer">${avatar(p, "sm")}</span>
         <div class="txt"><b data-player="${esc(a.uid)}">${esc(p.name)}</b> ${esc(a.text)}</div>
         <span class="ico">${esc(a.icon || "")}</span>
         <span class="time">${timeAgo(a.at)}</span></li>`;
     }).join("") : `<li class="muted">Nothing here yet.</li>`;
-    $$("[data-player]", view).forEach(el => el.onclick = () => ctx.go(`#/player/${el.dataset.player}`));
+    // B18: avatar and name are keyboard buttons; the avatar has no text, so it gets a label
+    $$("#feed [data-player]", view).forEach(el => clickable(el, () => ctx.go(`#/player/${el.dataset.player}`),
+      el.dataset.label ? `Open ${el.dataset.label}'s page` : undefined));
   };
   $$("[data-f]", view).forEach(b => b.onclick = () => { filter = b.dataset.f; drawFeed(); });
 
@@ -69,7 +71,7 @@ export async function renderPlayers(view, ctx) {
           <small>${s.places} places · ${s.visits} visits · ${s.unlocked} unlocked</small></span>
         <b>${s.points} pts</b>
       </div>`).join("");
-    $$("#board [data-player]").forEach(el => el.onclick = () => ctx.go(`#/player/${el.dataset.player}`));
+    $$("#board [data-player]", view).forEach(el => clickable(el, () => ctx.go(`#/player/${el.dataset.player}`))); // B18
   }
   $("#refresh").onclick = load;
   await load();

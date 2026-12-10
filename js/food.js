@@ -1,6 +1,6 @@
 // Food Map & Diary: a little database of food places with a map view,
 // a list view (with grouping), filters, and a visit history per place.
-import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, today, ratingInput, priceInput, safeColor, busy, onSave, firstGraphemes, limitGraphemes, safeUrl } from "./ui.js";
+import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, today, ratingInput, priceInput, safeColor, busy, onSave, firstGraphemes, limitGraphemes, safeUrl, clickable } from "./ui.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
 
 export const CATEGORIES = {
@@ -191,7 +191,7 @@ export async function renderFood(view, ctx) {
     body.innerHTML = keys.map(k => `
       ${k ? `<h3 class="group-title">${esc(k)} <span class="badge count">${groups.get(k).length}</span></h3>` : ""}
       <div class="grid-cards">${groups.get(k).map(card).join("")}</div>`).join("");
-    $$(".place-card", body).forEach(el => el.onclick = () => showPlace(places.find(p => p.id === el.dataset.id)));
+    $$(".place-card", body).forEach(el => clickable(el, () => showPlace(places.find(p => p.id === el.dataset.id)))); // B18
   }
 
   async function reload() {

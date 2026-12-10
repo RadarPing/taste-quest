@@ -1128,6 +1128,54 @@ def _(h: Harness):
     check(modals(p) == 1, "Enter didn't open the place")
 
 
+def tab_to(p: Page, selector: str, tries: int = 80) -> bool:
+    """Press Tab until the focused element matches selector."""
+    p.evaluate("document.activeElement?.blur()")
+    for _i in range(tries):
+        p.keyboard.press("Tab")
+        if p.evaluate("s => !!document.activeElement?.matches(s)", selector):
+            return True
+    return False
+
+
+@test("B18 Tab reaches leaderboard rows and feed names; Enter and Space open the player page")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    go(p, "#/players")
+    p.wait_for_selector("#board .player-row")
+    before = len(h.errors)
+    check(tab_to(p, "#board .player-row[data-player='demo-maya']"), "Tab never reached Maya's leaderboard row")
+    check(p.evaluate("document.activeElement.getAttribute('role')") == "button", "leaderboard row has no button role")
+    p.keyboard.press("Enter")
+    p.wait_for_function("() => location.hash === '#/player/demo-maya'")
+    go(p, "#/players")
+    p.wait_for_selector("#feed b[data-player]")
+    uid = p.evaluate("document.querySelector('#feed b[data-player]').dataset.player")
+    check(tab_to(p, "#feed b[data-player]"), "Tab never reached a name in the feed")
+    p.keyboard.press(" ")
+    p.wait_for_function("u => location.hash === '#/player/' + u", arg=uid)
+    go(p, "#/players")
+    p.wait_for_selector("#feed .avatar-btn")
+    label = p.evaluate("document.querySelector('#feed .avatar-btn').getAttribute('aria-label')")
+    check(bool(label) and label.startswith("Open "), f"feed avatar has no label: {label!r}")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("B18 Space opens a place card once and doesn't scroll the page")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Space Bar"); list_mode(p); reload(p)
+    p.wait_for_selector(".place-card")
+    check(tab_to(p, ".place-card"), "Tab never reached a place card")
+    y = p.evaluate("scrollY")
+    p.keyboard.press(" ")
+    p.wait_for_timeout(400)
+    check(modals(p) == 1, f"Space opened {modals(p)} popups")
+    check(p.evaluate("scrollY") == y, "Space scrolled the page")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

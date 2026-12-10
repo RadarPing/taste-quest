@@ -23,6 +23,19 @@ export async function busy(btn, fn) {
   try { return await fn(); }
   finally { btn.disabled = false; }
 }
+// B18: make a non-button element (card, row, avatar) work like a button from the keyboard:
+// Tab reaches it, Enter or Space runs fn, and screen readers call it a button. The look is unchanged.
+export function clickable(el, fn, label) {
+  el.tabIndex = 0;
+  el.setAttribute("role", "button");
+  if (label) el.setAttribute("aria-label", label);
+  el.onclick = fn;
+  el.onkeydown = (e) => {
+    if (e.target !== el || e.repeat || (e.key !== "Enter" && e.key !== " ")) return;
+    e.preventDefault(); // Space would otherwise scroll the page
+    fn(e);
+  };
+}
 const submitBtn = (form) => form.querySelector("[type=submit]") || form.querySelector("button:not([type])");
 // B04: onsubmit handler wrapper: preventDefault, then busy() on the form's submit button.
 export const onSave = (fn) => (e) => { e.preventDefault(); return busy(submitBtn(e.target), () => fn(e)); };
