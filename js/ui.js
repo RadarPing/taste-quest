@@ -15,8 +15,6 @@ export function toast(msg, ms = 2600) {
   setTimeout(() => el.remove(), ms);
 }
 
-const openClosers = new Set();
-/** Close every open modal (used when navigating to another section). */
 // B04: run a save once per tap. The button is disabled before the first await, so a
 // second tap (or Enter) while saving does nothing; it is re-enabled even if the save fails.
 export async function busy(btn, fn) {
@@ -29,7 +27,14 @@ const submitBtn = (form) => form.querySelector("[type=submit]") || form.querySel
 // B04: onsubmit handler wrapper: preventDefault, then busy() on the form's submit button.
 export const onSave = (fn) => (e) => { e.preventDefault(); return busy(submitBtn(e.target), () => fn(e)); };
 
-export function closeAllModals() { [...openClosers].forEach(c => c()); }
+// B09: open popups, oldest first (a stack). One shared Escape listener closes only the
+// top one, so Escape on "Are you sure?" leaves the popup underneath open.
+const modalStack = [];
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && modalStack.length) modalStack[modalStack.length - 1]();
+});
+/** Close every open modal (used when navigating to another section). */
+export function closeAllModals() { [...modalStack].reverse().forEach(c => c()); }
 
 /** Opens a modal. `render(body, close)` fills it. Returns close(). */
 export function openModal({ title, render, onClose }) {
@@ -41,16 +46,15 @@ export function openModal({ title, render, onClose }) {
       <div class="modal-body"></div>
     </div>`;
   const close = () => {
-    if (!openClosers.delete(close)) return; // already closed
+    const i = modalStack.indexOf(close);
+    if (i < 0) return; // already closed
+    modalStack.splice(i, 1);
     back.remove();
-    document.removeEventListener("keydown", onKey);
     onClose?.();
   };
-  const onKey = (e) => { if (e.key === "Escape") close(); };
   back.addEventListener("mousedown", (e) => { if (e.target === back) close(); });
   $(".close-x", back).onclick = close;
-  document.addEventListener("keydown", onKey);
-  openClosers.add(close);
+  modalStack.push(close);
   $("#modal-root").append(back);
   render($(".modal-body", back), close);
   setTimeout(() => $("input, select, textarea", back)?.focus({ preventScroll: true }), 50);

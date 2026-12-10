@@ -787,6 +787,10 @@ def _(h: Harness):
     p.wait_for_timeout(300)
     check(modals(p) == 1, f"{modals(p)} popups open after one Escape (expected 1)")
     check(len(my_places(p)) == 1, "place was deleted")
+    check(p.locator(".modal[aria-label='Are you sure?']").count() == 0, "the confirm box is the one still open")
+    p.keyboard.press("Escape")                           # B09: the next Escape closes the place popup
+    p.wait_for_timeout(200)
+    check(modals(p) == 0, f"{modals(p)} popups open after a second Escape (expected 0)")
 
 
 @test("B10 two tabs in demo mode both save")
