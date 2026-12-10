@@ -73,7 +73,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 | B11 | First login renders twice | 2 Navigation | B01 | Done | 2026-12-10 | cefcd99 |
 | B08 | Clean up on logout | 2 Navigation | B01 | Done | 2026-12-10 | 1d6d971 |
 | B04 | No double submit on forms | 3 Double submits | T00 | Done | 2026-12-10 | a5f6b92 |
-| B06 | No double unlock on ✓ | 3 Double submits | B04 | Not started | | |
+| B06 | No double unlock on ✓ | 3 Double submits | B04 | Done | 2026-12-10 | 1e2676f |
 | B05 | Local date, not UTC | 4 Other bugs | T00 | Not started | | |
 | B09 | Escape closes only the top popup | 4 Other bugs | T00 | Not started | | |
 | B10 | Two tabs in demo mode | 4 Other bugs | T00 | Not started | | |
@@ -270,7 +270,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 **Steps:** wrap `toggleDone` and `toggleStep` so a second click while saving is ignored (with `busy()` or an in-flight `Set` of achievement IDs).
 
 **Done when**
-- [ ] The double-click ✓ test passes: one unlock post, one celebration card
+- [x] The double-click ✓ test passes: one unlock post, one celebration card
 
 ---
 
@@ -434,6 +434,7 @@ Newest at the top. One row per finished (or blocked) task.
 
 | Date | Task | Commit | What changed | How it was verified |
 | --- | --- | --- | --- | --- |
+| 2026-12-10 | B06 | 1e2676f | `achievements.js`: an in-flight `Set` of achievement IDs with `once(id, fn)`. The ✓ button and the step checkboxes go through it, so a second click on the same achievement while it is saving is ignored. `toggleStep` still calls `toggleDone` directly when the last step is ticked, so that path isn't blocked by its own guard. A `Set` was used rather than `busy()` because a step box and ✓ are different elements for the same achievement. | T00 test "double-click ✓ unlocks once" (store `update` slowed 400 ms): without the fix it fails (2 unlock posts); with it, it passes (1 post, ≤1 celebration card). Normal unlock still works (SMOKE "complete an achievement" and the S01 contract test both pass). Full suite: 24 passed, 12 failed; the 12 are the remaining T00 baseline (B06 left it), nothing new. A double-click on a step checkbox has no test of its own. |
 | 2026-12-10 | B04 | a5f6b92 | `ui.js`: `busy(btn, fn)` (returns if the button is disabled; otherwise disables it, awaits `fn`, re-enables in `finally`) and `onSave(fn)`, an `onsubmit` wrapper that calls `preventDefault` and runs `busy` on the form's submit button. Used on the visit, place, achievement, profile and auth forms, plus the delete-visit and delete-place buttons. The auth form's own disable/re-enable code was replaced by it. | T00 test "double-tap Log visit saves one visit" (store `update` slowed 400 ms): without the fix it fails (2 feed posts); with it, it passes (1 visit, 1 post, ≤1 popup). New: "double-click Save on place, achievement and profile forms saves once" (store slowed 400 ms): without the fix it fails (2 places saved); with it, it passes (1 place and 1 post, 1 achievement and 1 post, 1 profile save, and the Save button is enabled again afterwards). Full suite: 23 passed, 13 failed; the 13 are the remaining T00 baseline (B04 left it), so every form still saves (all SMOKE and S01 checks pass). Delete buttons are covered by the code change but have no test of their own. |
 | 2026-12-10 | B08 | 1d6d971 | `app.js` `onAuth`, signed-out branch: `navId++`, `cleanup?.()`, `cleanup = null`, `closeAllModals()`, clear `#view`, then show the login screen. | T00 test "Players page stops polling after logout": without the fix 1 timer still runs (fails); with it, 0 (passes). The manual check was automated as a new test, "log out with a popup open, log in as someone else: no leftovers": user Alpha adds a place and leaves its popup open, then logs out. The test checks no popup and an empty `#view` on the login screen; then user Bravo signs up, and it checks Alpha's place isn't shown, there's no popup, there's one page box, and the profile is Bravo's. Without the fix it fails (popup still open on the login screen); with it, it passes. Full suite: 21 passed, 14 failed; the 14 are the remaining T00 baseline, nothing new. Not checked online (demo mode only); the logout code path is the same for both backends. |
 | 2026-12-10 | B11 | cefcd99 | `app.js` login handler: with no hash, `history.replaceState(null, "", "#/food")` instead of `location.hash = "#/food"`, then `route()` once. The old line fired `hashchange`, which ran `route()` a second time and built a second map. | T00 test "first login renders the Food page once": without the fix `L.map` is called 2 times (fails); with it, once (passes). Full suite: 19 passed, 15 failed; the 15 are the remaining T00 baseline (B11 left it), nothing new. |
