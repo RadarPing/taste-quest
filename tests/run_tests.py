@@ -1176,6 +1176,36 @@ def _(h: Harness):
     check(p.evaluate("scrollY") == y, "Space scrolled the page")
 
 
+@test("B19 Drop pin here opens the add form at the map's center and saves the pin there")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    list_mode(p); reload(p)
+    before = len(h.errors)
+    # Catch the food map when it's built (switching List -> Map builds a new one), then move it
+    # somewhere known and use the button the way a phone would (a tap, no right-click).
+    p.evaluate("void L.Map.addInitHook(function () { window.__foodMap = this; })")
+    p.click("[data-mode=map]")
+    p.wait_for_selector("#drop-pin")
+    p.wait_for_function("() => !!window.__foodMap")
+    p.wait_for_timeout(300)  # let the map's own invalidateSize (50 ms after it's built) run first
+    p.evaluate("window.__foodMap.setView([30.2849, -97.7341], 16, { animate: false })")
+    p.click("#drop-pin")
+    p.wait_for_selector("#place-form")
+    center = p.evaluate("() => { const c = window.__foodMap.getCenter(); return [c.lat, c.lng]; }")
+    check(abs(center[0] - 30.2849) < 1e-3 and abs(center[1] + 97.7341) < 1e-3, f"map didn't move: {center}")
+    check(modals(p) == 1, f"{modals(p)} popups open")
+    p.fill("#place-form [name=name]", "Dropped Pin Diner")
+    p.click("#place-form [type=submit]")
+    p.wait_for_function("() => !document.querySelector('#place-form')")
+    saved = [x for x in my_places(p) if x["name"] == "Dropped Pin Diner"]
+    check(len(saved) == 1, f"saved {len(saved)} places")
+    check(saved[0]["lat"] is not None and saved[0]["lng"] is not None, "the place has no pin")
+    check(abs(saved[0]["lat"] - center[0]) < 1e-6 and abs(saved[0]["lng"] - center[1]) < 1e-6,
+          f"pin {saved[0]['lat']},{saved[0]['lng']} isn't the map center {center}")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

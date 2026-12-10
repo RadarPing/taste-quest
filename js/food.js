@@ -128,12 +128,14 @@ export async function renderFood(view, ctx) {
     let fit = false;
     if (!map) {
       fit = true;
-      body.innerHTML = `<div class="map-wrap"><div id="food-map"></div><div class="map-hint">Right-click / long-press the map to add a place there</div></div>`;
+      body.innerHTML = `<div class="map-wrap"><div id="food-map"></div><div class="map-hint">Right-click the map, or tap 📍 Drop pin here, to add a place</div><button type="button" class="btn btn-sm map-drop" id="drop-pin">📍 Drop pin here</button></div>`;
       if (!window.L) { body.innerHTML = `<div class="empty"><div class="big">🗺️</div>Map library couldn't load (offline?). Try the List view.</div>`; return; }
       map = L.map("food-map").setView(DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
       layer = L.featureGroup().addTo(map);
       map.on("contextmenu", (e) => editPlace(null, { lat: e.latlng.lat, lng: e.latlng.lng }));
+      // B19: iPhone Safari has no long-press contextmenu, so a button adds a place at the map's center
+      $("#drop-pin", body).onclick = () => { if (!map) return; const c = map.getCenter(); editPlace(null, { lat: c.lat, lng: c.lng }); };
       setTimeout(() => $(".map-hint", body)?.remove(), 5000);
       setTimeout(() => map?.invalidateSize(), 50);
     }

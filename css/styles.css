@@ -223,7 +223,9 @@ input[type="checkbox"] { width: auto; accent-color: var(--pink); }
 .place-pin span { transform: rotate(45deg); font-size: 1.05rem; }
 .leaflet-popup-content { font-family: var(--font); }
 .leaflet-popup-content h3 { margin: 0 0 .2rem; }
-.map-hint { position: absolute; z-index: 500; left: 50%; transform: translateX(-50%); top: 10px; background: var(--card); padding: .35em .9em; border-radius: 999px; font-weight: 800; font-size: .8rem; box-shadow: var(--shadow); }
+/* B19: drop-pin button over the map, top right (Leaflet's zoom is top left), so it's on screen on a phone */
+.map-drop { position: absolute; z-index: 500; right: 10px; top: 10px; box-shadow: var(--shadow); }
+.map-hint { position: absolute; z-index: 500; left: 50%; transform: translateX(-50%); top: 52px; background: var(--card); padding: .35em .9em; border-radius: 999px; font-weight: 800; font-size: .8rem; box-shadow: var(--shadow); }
 
 .place-card { display: flex; flex-direction: column; gap: 8px; cursor: pointer; transition: transform .15s; position: relative; border-top: 6px solid var(--c, var(--pink)); }
 .place-card:hover { transform: translateY(-3px); }
