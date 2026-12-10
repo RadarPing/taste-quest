@@ -91,7 +91,7 @@ export async function renderAchievements(view, ctx) {
       return;
     }
     host.innerHTML = `<div class="grid-cards">${list.map(card).join("")}</div>`;
-    $$("[data-check]", host).forEach(b => b.onclick = () => toggleDone(items.find(i => i.id === b.dataset.check)));
+    $$("[data-check]", host).forEach(b => b.onclick = () => once(b.dataset.check, () => toggleDone(items.find(i => i.id === b.dataset.check))));
     $$("[data-edit]", host).forEach(b => b.onclick = () => edit(items.find(i => i.id === b.dataset.edit)));
     $$("[data-replay]", host).forEach(b => b.onclick = () => celebrate(items.find(i => i.id === b.dataset.replay)));
     $$("[data-del]", host).forEach(b => b.onclick = async () => {
@@ -99,7 +99,7 @@ export async function renderAchievements(view, ctx) {
       if (!(await confirmBox(`Delete “${a.title}”?`))) return;
       await store.remove("achievements", a.id); await reload(); toast("Deleted");
     });
-    $$("[data-step]", host).forEach(cb => cb.onchange = () => toggleStep(cb.dataset.step, +cb.dataset.i, cb.checked));
+    $$("[data-step]", host).forEach(cb => cb.onchange = () => once(cb.dataset.step, () => toggleStep(cb.dataset.step, +cb.dataset.i, cb.checked)));
   }
 
   function card(a) {
@@ -128,6 +128,16 @@ export async function renderAchievements(view, ctx) {
       </div>
       <button class="check" data-check="${esc(a.id)}" title="${a.done ? "Mark as not done" : "Complete!"}" aria-label="${a.done ? "Mark as not done" : "Complete"}">✓</button>
     </article>`;
+  }
+
+  // B06: one save at a time per achievement. A second click on ✓ (or a step box) while
+  // that achievement is still saving is ignored, so it can't unlock or celebrate twice.
+  // The cards are redrawn from saved data afterwards, so an ignored click leaves no trace.
+  const saving = new Set();
+  async function once(id, fn) {
+    if (saving.has(id)) return;
+    saving.add(id);
+    try { await fn(); } finally { saving.delete(id); }
   }
 
   async function toggleDone(a) {
