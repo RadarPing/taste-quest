@@ -1329,6 +1329,64 @@ def _(h: Harness):
     check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
 
 
+def visible_cards(p: Page) -> list[str]:
+    return p.eval_on_selector_all(".place-card h3", "els => els.map(e => e.textContent.trim())")
+
+
+def food_filters(p: Page) -> dict:
+    return p.evaluate("""() => Object.fromEntries(['q', 'category', 'price', 'minRating', 'status', 'tag', 'fav']
+        .map(k => [k, k === 'fav' ? document.querySelector('#f-fav').checked : document.querySelector('#f-' + k).value]))""")
+
+
+@test("Q03 every food filter survives a reload, and Clear filters clears the saved copy")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Keeper Kitchen", category="BBQ", price=3, rating=5, status="regular", tags=["patio"], favorite=True, notes="smoky brisket")
+    add_place(p, "Other Oven", category="Pizza", price=1, rating=2, status="wishlist", tags=["late"], favorite=False)
+    list_mode(p); reload(p)
+    before = len(h.errors)
+    p.click("#f-toggle")
+    p.fill("#f-q", "Brisket")
+    for sel, val in (("#f-category", "BBQ"), ("#f-price", "3"), ("#f-minRating", "4"), ("#f-status", "regular"), ("#f-tag", "patio")):
+        p.select_option(sel, val)
+    p.check("#f-fav")
+    want = {"q": "Brisket", "category": "BBQ", "price": "3", "minRating": "4", "status": "regular", "tag": "patio", "fav": True}
+    check(food_filters(p) == want, f"before reload: {food_filters(p)}")
+    check(visible_cards(p) == ["🍖Keeper Kitchen"], f"cards before reload: {visible_cards(p)}")
+    reload(p)
+    check(food_filters(p) == want, f"after reload: {food_filters(p)}")
+    check(visible_cards(p) == ["🍖Keeper Kitchen"], f"cards after reload: {visible_cards(p)}")
+    check(p.inner_text("#f-count") == "6", f"filter badge shows {p.inner_text('#f-count')!r}")
+    # Leaving the page and coming back keeps them too.
+    go(p, "#/achievements"); go(p, "#/food")
+    check(food_filters(p) == want, f"after leaving and coming back: {food_filters(p)}")
+    p.click("#f-toggle"); p.click("#f-clear")
+    reload(p)
+    empty = {"q": "", "category": "", "price": "", "minRating": "0", "status": "", "tag": "", "fav": False}
+    check(food_filters(p) == empty, f"after Clear filters and reload: {food_filters(p)}")
+    check(len(visible_cards(p)) == 2, f"cards after clear: {visible_cards(p)}")
+    check(p.evaluate("localStorage.getItem('tq-food-filters')") is None, "saved filters not removed")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("Q03 a saved tag or category that no longer exists, or a damaged saved copy, falls back to Any")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Only Place", category="Tacos", tags=["cheap"])
+    list_mode(p)
+    p.evaluate("""localStorage.setItem('tq-food-filters', JSON.stringify(
+        { qText: '', category: 'Gone Category', price: '9', minRating: 'x', status: 'constructor', tag: 'gone-tag', fav: 'yes' }))""")
+    reload(p)
+    empty = {"q": "", "category": "", "price": "", "minRating": "0", "status": "", "tag": "", "fav": False}
+    check(food_filters(p) == empty, f"stale values kept: {food_filters(p)}")
+    check(visible_cards(p) == ["🌮Only Place"], f"cards: {visible_cards(p)}")
+    p.evaluate("localStorage.setItem('tq-food-filters', '{not json')")
+    reload(p)
+    check(visible_cards(p) == ["🌮Only Place"], "a damaged saved copy broke the page")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

@@ -13,13 +13,38 @@ const PIN_COLORS = ["#ff4f8b", "#ff8a3d", "#ffc93c", "#2ec4a0", "#3d8bff", "#8b5
 
 const pref = (k, d) => { try { return localStorage.getItem("tq-food-" + k) ?? d; } catch { return d; } };
 const setPref = (k, v) => { try { localStorage.setItem("tq-food-" + k, v); } catch { /* ignore */ } };
+const dropPref = (k) => { try { localStorage.removeItem("tq-food-" + k); } catch { /* ignore */ } };
+const NO_FILTERS = { qText: "", category: "", price: "", minRating: "0", status: "", tag: "", fav: false };
+
+// Q03: the saved filters, checked against what's possible now. A value that no longer fits
+// (a category or tag with no places, a damaged saved copy) falls back to "Any".
+function savedFilters(places) {
+  let s = {};
+  try { s = JSON.parse(pref("filters", "{}")) || {}; } catch { /* damaged: ignore */ }
+  const str = (v) => (typeof v === "string" ? v : "");
+  const pick = (v, ok) => (ok.includes(str(v)) ? str(v) : "");
+  const cats = [...Object.keys(CATEGORIES), ...places.map(p => p.category).filter(Boolean)];
+  const tags = places.flatMap(p => p.tags || []);
+  return {
+    qText: str(s.qText).slice(0, 200),
+    category: pick(s.category, cats),
+    price: pick(s.price, ["0", "1", "2", "3", "4"]),
+    minRating: pick(s.minRating, ["3", "4", "5"]) || "0",
+    status: pick(s.status, Object.keys(STATUSES)),
+    tag: pick(s.tag, tags),
+    fav: s.fav === true,
+  };
+}
 
 export async function renderFood(view, ctx) {
   const { store, user } = ctx;
   let places = await store.list("places", user.uid);
   if (!view.isConnected) return; // B01: left this page while it loaded
   let mode = pref("mode", "map");
-  const f = { q: "", category: "", price: "", minRating: "0", status: "", tag: "", fav: false, sort: pref("sort", "recent"), group: pref("group", "none") };
+  const saved = savedFilters(places); // Q03
+  const f = { ...saved, q: saved.qText.trim().toLowerCase(), sort: pref("sort", "recent"), group: pref("group", "none") };
+  const saveFilters = () => setPref("filters", JSON.stringify(
+    Object.fromEntries(Object.keys(NO_FILTERS).map(k => [k, f[k]])))); // Q03
   let map = null, layer = null, showFilters = false;
 
   view.innerHTML = `
@@ -60,14 +85,22 @@ export async function renderFood(view, ctx) {
   };
   fillSelects();
   $("#f-sort").value = f.sort; $("#f-group").value = f.group;
+  // Q03: show the restored filters in their controls
+  for (const k of ["price", "minRating", "status"]) $("#f-" + k).value = f[k];
+  $("#f-fav").checked = f.fav; $("#f-q").value = f.qText;
   for (const k of ["category", "price", "minRating", "status", "tag", "sort", "group"]) {
-    $("#f-" + k).onchange = (e) => { f[k] = e.target.value; if (k === "sort" || k === "group") setPref(k, f[k]); draw(); };
+    $("#f-" + k).onchange = (e) => {
+      f[k] = e.target.value;
+      if (k === "sort" || k === "group") setPref(k, f[k]); else saveFilters();
+      draw();
+    };
   }
-  $("#f-fav").onchange = (e) => { f.fav = e.target.checked; draw(); };
-  $("#f-q").oninput = (e) => { f.q = e.target.value.trim().toLowerCase(); draw(); };
+  $("#f-fav").onchange = (e) => { f.fav = e.target.checked; saveFilters(); draw(); };
+  $("#f-q").oninput = (e) => { f.qText = e.target.value; f.q = f.qText.trim().toLowerCase(); saveFilters(); draw(); };
   $("#f-toggle").onclick = () => { showFilters = !showFilters; $("#filters").hidden = !showFilters; };
   $("#f-clear").onclick = () => {
-    Object.assign(f, { q: "", category: "", price: "", minRating: "0", status: "", tag: "", fav: false });
+    Object.assign(f, NO_FILTERS, { q: "" });
+    dropPref("filters"); // Q03: forget the saved copy too
     $("#f-q").value = ""; $("#f-fav").checked = false;
     for (const k of ["category", "price", "minRating", "status", "tag"]) $("#f-" + k).value = f[k];
     draw();
