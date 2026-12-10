@@ -2039,6 +2039,74 @@ def _(h: Harness):
         check(p.inner_text("#due-badge") == "1", f"badge text {p.inner_text('#due-badge')!r}")
 
 
+def auth_msgs(p: Page) -> tuple:
+    err = p.inner_text("#auth-error") if p.is_visible("#auth-error") else ""
+    info = p.inner_text("#auth-info") if p.is_visible("#auth-info") else ""
+    return err, info
+
+
+@test("Q14 Forgot password? is on the login form only; it needs an email; demo mode says it's online-only")
+def _(h: Harness):
+    p = h.page()
+    h.open(p)
+    p.wait_for_selector("#auth-screen:not([hidden])")
+    check(p.is_visible("#forgot-pw"), "no Forgot password? link on the login form")
+    p.click("[data-auth-tab=signup]")
+    check(not p.is_visible("#forgot-pw"), "Forgot password? showing on Sign up")
+    p.click("[data-auth-tab=login]")
+    p.click("#forgot-pw")
+    err, info = auth_msgs(p)
+    check("Type your email above first" in err and not info, f"empty email: {err!r} / {info!r}")
+    check(p.evaluate("document.activeElement?.name") == "email", "focus didn't move to the email box")
+    p.fill("#auth-form [name=email]", "not-an-email")
+    p.click("#forgot-pw")
+    check("Type your email above first" in auth_msgs(p)[0], "an invalid email was accepted")
+    p.fill("#auth-form [name=email]", "dan@example.test")
+    p.click("#forgot-pw")
+    err, info = auth_msgs(p)
+    check("only works in online mode" in info and not err, f"demo note: {err!r} / {info!r}")
+    # Switching tabs clears the note.
+    p.click("[data-auth-tab=signup]")
+    check(auth_msgs(p) == ("", ""), "note left showing after switching tabs")
+    check(not h.errors, f"console errors: {h.errors}")
+
+
+@test("Q14 online mode sends the reset to the typed email and explains the result or the error")
+def _(h: Harness):
+    p = h.page()
+    h.open(p)
+    p.wait_for_selector("#auth-screen:not([hidden])")
+    # Stand in for Firebase (the harness is offline): pretend to be online, record the call.
+    p.evaluate("""() => {
+        window.__sent = [];
+        tq.store.mode = "firebase";
+        tq.store.resetPassword = async (email) => {
+            await new Promise(r => setTimeout(r, 150));
+            if (window.__fail) { const e = new Error("Firebase: Error (" + window.__fail + ")."); e.code = window.__fail; throw e; }
+            window.__sent.push(email);
+        };
+    }""")
+    p.fill("#auth-form [name=email]", "  dan@example.test ")
+    p.click("#forgot-pw")
+    check(p.evaluate("document.querySelector('#forgot-pw').disabled"), "link not busy while sending")
+    p.wait_for_selector("#auth-info:not([hidden])")
+    check(p.evaluate("window.__sent") == ["dan@example.test"], f"sent to {p.evaluate('window.__sent')}")
+    check("reset link is on its way" in auth_msgs(p)[1] and "dan@example.test" in auth_msgs(p)[1], f"success text: {auth_msgs(p)}")
+    # No account: the same message (no hint whether the account exists).
+    p.evaluate("window.__fail = 'auth/user-not-found'")
+    p.click("#forgot-pw"); p.wait_for_timeout(300)
+    check("reset link is on its way" in auth_msgs(p)[1] and not auth_msgs(p)[0], f"user-not-found: {auth_msgs(p)}")
+    p.evaluate("window.__fail = 'auth/too-many-requests'")
+    p.click("#forgot-pw"); p.wait_for_timeout(300)
+    check(auth_msgs(p) == ("Too many tries. Wait a few minutes, then try again.", ""), f"too-many-requests: {auth_msgs(p)}")
+    # A normal login attempt clears the reset note.
+    p.evaluate("window.__fail = null; tq.store.mode = 'local'")
+    p.click("#forgot-pw")
+    p.fill("#auth-form [name=password]", "whatever1")
+    p.click("#auth-submit"); p.wait_for_selector("#auth-error:not([hidden])")
+    check(not p.is_visible("#auth-info"), "reset note still showing next to a login error")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

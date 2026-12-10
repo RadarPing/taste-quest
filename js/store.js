@@ -110,6 +110,10 @@ class LocalStore {
     localStorage.setItem(this.#sessKey, id);
     this.#emit();
   }
+  // Q14: demo accounts have no email behind them, so there's nothing to send
+  async resetPassword() {
+    throw new Error("Password reset only works in online mode. In this demo, accounts live in this browser only.");
+  }
   async signOut() {
     localStorage.removeItem(this.#sessKey);
     this.#emit();
@@ -217,6 +221,8 @@ class FirebaseStore {
     await this.A.signInWithEmailAndPassword(this.auth, email.trim(), password);
   }
   async signOut() { await this.A.signOut(this.auth); }
+  // Q14: Firebase emails a link to its own reset page
+  async resetPassword(email) { await this.A.sendPasswordResetEmail(this.auth, email.trim()); }
 
   async getProfile(id) {
     const s = await this.F.getDoc(this.F.doc(this.db, "profiles", id));

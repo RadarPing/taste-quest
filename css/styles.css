@@ -127,6 +127,9 @@ input[type="checkbox"] { width: auto; accent-color: var(--pink); }
 .tab { flex: 1; border: 0; background: transparent; padding: .55em; border-radius: 999px; font: 800 .95rem var(--font); color: var(--ink-2); cursor: pointer; }
 .tab.active { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
 .mode-note { font-size: .8rem; color: var(--ink-2); margin: 1rem 0 0; }
+/* Q14 */
+.link-btn { background: none; border: 0; padding: 2px 0; color: var(--pink); font: inherit; font-weight: 800; font-size: .85rem; cursor: pointer; align-self: flex-end; text-decoration: underline; }
+.auth-info { background: var(--bg-2); color: var(--ink); border-radius: 12px; padding: .55rem .75rem; font-weight: 700; font-size: .88rem; margin: .25rem 0; }
 
 /* ============ Shell ============ */
 .topbar {

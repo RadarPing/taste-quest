@@ -1,6 +1,6 @@
 // App shell: auth screen, collapsible menu, hash routing, profile editing.
 import { createStore } from "./store.js";
-import { $, $$, esc, toast, avatar, closeAllModals, confirmBox, onSave, friendlyAuthError, firstGraphemes, limitGraphemes, own } from "./ui.js";
+import { $, $$, esc, toast, avatar, closeAllModals, confirmBox, onSave, busy, friendlyAuthError, firstGraphemes, limitGraphemes, own } from "./ui.js";
 import { renderFood } from "./food.js";
 import { renderAchievements, setDueBadge } from "./achievements.js";
 import { renderPlayers, renderPlayer } from "./players.js";
@@ -37,6 +37,8 @@ $$("[data-auth-tab]").forEach(btn => btn.onclick = () => {
   authMode = btn.dataset.authTab;
   $$("[data-auth-tab]").forEach(b => b.classList.toggle("active", b === btn));
   $$(".signup-only").forEach(el => el.hidden = authMode !== "signup");
+  $$(".login-only").forEach(el => el.hidden = authMode !== "login"); // Q14
+  $("#auth-info").hidden = true;
   $("#auth-submit").textContent = authMode === "signup" ? "Create account" : "Log in";
   $("#auth-form [name=password]").autocomplete = authMode === "signup" ? "new-password" : "current-password";
   $("#auth-error").hidden = true;
@@ -45,6 +47,7 @@ $$("[data-auth-tab]").forEach(btn => btn.onclick = () => {
 $("#auth-form").onsubmit = onSave(async (e) => {
   const f = Object.fromEntries(new FormData(e.target));
   $("#auth-error").hidden = true;
+  $("#auth-info").hidden = true;
   try {
     if (authMode === "signup") await store.signUp(f);
     else await store.signIn(f);
@@ -52,6 +55,26 @@ $("#auth-form").onsubmit = onSave(async (e) => {
   } catch (err) {
     $("#auth-error").textContent = friendlyAuthError(err);
     $("#auth-error").hidden = false;
+  }
+});
+
+// Q14: "Forgot password?" emails a reset link to the address typed above. Firebase doesn't
+// say whether an account exists (and neither do we), so success reads the same for any address.
+const authMsg = (sel, text) => {
+  $("#auth-error").hidden = $("#auth-info").hidden = true;
+  $(sel).textContent = text; $(sel).hidden = false;
+};
+$("#forgot-pw").onclick = (e) => busy(e.currentTarget, async () => {
+  const input = $("#auth-form [name=email]");
+  const email = input.value.trim();
+  if (!email || !input.checkValidity()) { authMsg("#auth-error", "Type your email above first, then tap “Forgot password?”."); input.focus(); return; }
+  if (store.mode === "local") { authMsg("#auth-info", "🧪 Password reset only works in online mode. In this demo, accounts live in this browser only."); return; }
+  try {
+    await store.resetPassword(email);
+    authMsg("#auth-info", `📧 If there's an account for ${email}, a reset link is on its way. Check your spam folder too.`);
+  } catch (err) {
+    if (String(err?.code || "").includes("user-not-found")) authMsg("#auth-info", `📧 If there's an account for ${email}, a reset link is on its way. Check your spam folder too.`);
+    else authMsg("#auth-error", friendlyAuthError(err));
   }
 });
 
