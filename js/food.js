@@ -1,6 +1,6 @@
 // Food Map & Diary: a little database of food places with a map view,
 // a list view (with grouping), filters, and a visit history per place.
-import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, today, ratingInput, priceInput, safeColor, busy, onSave } from "./ui.js";
+import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, today, ratingInput, priceInput, safeColor, busy, onSave, firstGraphemes, limitGraphemes } from "./ui.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
 
 export const CATEGORIES = {
@@ -303,7 +303,7 @@ export async function renderFood(view, ctx) {
               <div id="pick-map" class="pick-map"></div>
             </div>
             <div class="row">
-              <label class="field">Pin emoji<input name="emoji" maxlength="4" value="${esc(p.emoji)}" placeholder="${esc(CATEGORIES[p.category] || "📍")}" /></label>
+              <label class="field">Pin emoji<input name="emoji" value="${esc(p.emoji)}" placeholder="${esc(CATEGORIES[p.category] || "📍")}" /></label>
               <div class="field">Pin color<div class="swatches" style="margin:0">${PIN_COLORS.map(c => `<button type="button" class="swatch ${c === p.color ? "on" : ""}" data-col="${c}" style="background:${c}"></button>`).join("")}</div></div>
             </div>
             <label class="field">Tags <span class="muted" style="font-weight:600">(comma separated — they become your lists)</span><input name="tags" value="${esc((p.tags || []).join(", "))}" placeholder="date night, cheap eats, patio" /></label>
@@ -358,12 +358,13 @@ export async function renderFood(view, ctx) {
           });
         };
 
+        limitGraphemes($("[name=emoji]", body), 1); // B14
         $("#place-form", body).onsubmit = onSave(async (e) => {
           const fd = new FormData(e.target);
           const data = {
             uid: user.uid,
             name: fd.get("name").trim(), category: fd.get("category").trim() || "Other", status: fd.get("status"),
-            address: fd.get("address").trim(), emoji: fd.get("emoji").trim(), color: p.color,
+            address: fd.get("address").trim(), emoji: firstGraphemes(fd.get("emoji"), 1), color: p.color,
             lat: p.lat, lng: p.lng, price: p.price, rating: p.rating,
             tags: fd.get("tags").split(",").map(t => t.trim().toLowerCase()).filter(Boolean),
             website: fd.get("website").trim(), phone: fd.get("phone").trim(),

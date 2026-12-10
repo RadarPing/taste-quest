@@ -56,6 +56,25 @@ export function friendlyAuthError(err) {
   return `Something went wrong${short ? ` (${short})` : ""}. Please try again.`;
 }
 
+// B14: keep the first `n` whole emoji/letters ("graphemes"), so 🧑‍🍳 or 🏳️‍🌈 is never cut
+// into pieces the way maxlength cuts UTF-16 units. A grapheme can be very long (stacked
+// accents), so anything over 16 code points (the S01 avatar limit) is dropped.
+export function firstGraphemes(v, n = 1) {
+  const s = String(v ?? "").trim();
+  const parts = typeof Intl.Segmenter === "function"
+    ? [...new Intl.Segmenter().segment(s)].map(x => x.segment)
+    : [...s];
+  const out = parts.slice(0, n).join("");
+  return [...out].length <= 16 ? out : "";
+}
+/** B14: on every edit, trim an emoji input to `n` graphemes in place. */
+export function limitGraphemes(input, n = 1) {
+  input.addEventListener("input", () => {
+    const v = firstGraphemes(input.value, n);
+    if (v !== input.value.trim()) input.value = v;
+  });
+}
+
 export function closeAllModals() { [...modalStack].reverse().forEach(c => c()); }
 
 /** Opens a modal. `render(body, close)` fills it. Returns close(). */

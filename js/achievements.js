@@ -1,6 +1,6 @@
 // Achievements: a to-do list where each item is a custom-designed badge
 // that "unlocks" with a celebration animation when completed.
-import { $, $$, esc, toast, openModal, confirmBox, fmtDate, today, onSave } from "./ui.js";
+import { $, $$, esc, toast, openModal, confirmBox, fmtDate, today, onSave, firstGraphemes, limitGraphemes } from "./ui.js";
 import { ANIMATIONS, SHAPES, iconHTML, celebrate, particles } from "./fx.js";
 
 const EMOJIS = ["🏆", "🥇", "⭐", "🔥", "💎", "👑", "🎯", "🚀", "🌮", "🍕", "🍣", "🍜", "🍔", "🌶️", "🍩", "🧁", "☕", "🍺", "🥑", "🍳", "🗺️", "🚶", "🏃", "💪", "📚", "🎨", "🎸", "🌱", "🧠", "❤️", "🐉", "🦄"];
@@ -207,7 +207,7 @@ export async function renderAchievements(view, ctx) {
               <div>
                 <div class="field">Emoji
                   <div class="emoji-grid" id="ed-emoji">${EMOJIS.map(e => `<button type="button" data-e="${e}">${e}</button>`).join("")}</div>
-                  <input id="ed-custom" maxlength="8" placeholder="…or type/paste any emoji or 1–2 letters" />
+                  <input id="ed-custom" placeholder="…or type/paste any emoji or 1–2 letters" />
                 </div>
                 <div class="field">Shape<div class="shape-grid" id="ed-shape">${SHAPES.map(s => `<button type="button" data-s="${s}" title="${s}">${iconHTML({ shape: s, emoji: "", shine: false, bg1: "#8b5cf6", bg2: "#ff4f8b" })}</button>`).join("")}</div></div>
                 <div class="field">Colors
@@ -239,7 +239,9 @@ export async function renderAchievements(view, ctx) {
           $("#ed-shine", body).checked = !!a.icon.shine;
         };
         $$("[data-e]", body).forEach(b => b.onclick = () => { a.icon.emoji = b.dataset.e; paint(); });
-        $("#ed-custom", body).oninput = (e) => { const v = e.target.value.trim(); if (v) { a.icon.emoji = v; paint(); } };
+        // B14: up to two whole emoji or letters.
+        limitGraphemes($("#ed-custom", body), 2);
+        $("#ed-custom", body).addEventListener("input", (e) => { const v = firstGraphemes(e.target.value, 2); if (v) { a.icon.emoji = v; paint(); } });
         $$("[data-s]", body).forEach(b => b.onclick = () => { a.icon.shape = b.dataset.s; paint(); });
         $$("[data-g]", body).forEach(b => b.onclick = () => { [a.icon.bg1, a.icon.bg2] = GRADIENTS[+b.dataset.g]; paint(); });
         $("#ed-bg1", body).oninput = (e) => { a.icon.bg1 = e.target.value; paint(); };

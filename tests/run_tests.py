@@ -951,6 +951,27 @@ def _(h: Harness):
     check(e == "🧑‍🍳🏳️‍🌈", f"saved badge emoji is {e!r}")
 
 
+@test("B14 extra emoji are dropped whole: pin keeps 1, badge keeps 2")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    list_mode(p); reload(p)
+    open_add_place(p)
+    p.click("#place-form [name=emoji]")
+    p.keyboard.insert_text("🌮🧑‍🍳🍜")
+    v = p.input_value("#place-form [name=emoji]")
+    check(v == "🌮", f"pin field shows {v!r}")
+    p.keyboard.press("Escape")
+    go(p, "#/achievements")
+    p.click("#a-new")
+    p.click("#ed-custom")
+    p.keyboard.insert_text("🏳️‍🌈🧑‍🍳🌮")
+    v = p.input_value("#ed-custom")
+    check(v == "🏳️‍🌈🧑‍🍳", f"badge field shows {v!r}")
+    got = p.evaluate("import('./js/ui.js').then(m => m.firstGraphemes('a' + '\\u0301'.repeat(30), 1))")
+    check(got == "", f"an over-long grapheme should be dropped, got {len(got)} code units")
+
+
 @test("B15 blank place name isn't saved")
 def _(h: Harness):
     p = h.page()

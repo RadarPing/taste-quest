@@ -1,6 +1,6 @@
 // App shell: auth screen, collapsible menu, hash routing, profile editing.
 import { createStore } from "./store.js";
-import { $, $$, esc, toast, avatar, closeAllModals, onSave, friendlyAuthError } from "./ui.js";
+import { $, $$, esc, toast, avatar, closeAllModals, onSave, friendlyAuthError, firstGraphemes, limitGraphemes } from "./ui.js";
 import { renderFood } from "./food.js";
 import { renderAchievements } from "./achievements.js";
 import { renderPlayers, renderPlayer } from "./players.js";
@@ -166,7 +166,7 @@ function renderMe(view) {
         <label class="field">Bio <textarea name="bio" maxlength="160" placeholder="Favorite food? Hot takes?">${esc(p.bio || "")}</textarea></label>
         <div class="field">Avatar
           <div class="emoji-grid">${AVATARS.map(a => `<button type="button" data-av="${a}" class="${a === p.avatar ? "on" : ""}">${a}</button>`).join("")}</div>
-          <input name="avatarCustom" maxlength="4" placeholder="…or type/paste any emoji" />
+          <input name="avatarCustom" placeholder="…or type/paste any emoji" />
         </div>
         <div class="field">Color
           <div class="swatches">${COLORS.map(c => `<button type="button" class="swatch ${c === p.color ? "on" : ""}" data-col="${c}" style="background:${c}" aria-label="${c}"></button>`).join("")}
@@ -183,7 +183,9 @@ function renderMe(view) {
     p.avatar = b.dataset.av;
     $$("[data-av]", view).forEach(x => x.classList.toggle("on", x === b)); preview();
   });
-  $("[name=avatarCustom]", view).oninput = (e) => { if (e.target.value.trim()) { p.avatar = e.target.value.trim(); preview(); } };
+  // B14: one whole emoji, however many code points it's made of.
+  limitGraphemes($("[name=avatarCustom]", view), 1);
+  $("[name=avatarCustom]", view).addEventListener("input", (e) => { const v = firstGraphemes(e.target.value, 1); if (v) { p.avatar = v; preview(); } });
   $$("[data-col]", view).forEach(b => b.onclick = () => {
     p.color = b.dataset.col; $("[name=color]", view).value = p.color;
     $$("[data-col]", view).forEach(x => x.classList.toggle("on", x === b)); preview();
