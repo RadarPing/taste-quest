@@ -20,6 +20,7 @@ const TEMPLATES = [
 export async function renderAchievements(view, ctx) {
   const { store, user } = ctx;
   let items = await store.list("achievements", user.uid);
+  if (!view.isConnected) return; // B01: left this page while it loaded
   const f = { tab: "active", cat: "", q: "", sort: "created" };
 
   view.innerHTML = `
@@ -154,7 +155,10 @@ export async function renderAchievements(view, ctx) {
     await reload();
   }
 
-  async function reload() { items = await store.list("achievements", user.uid); draw(); }
+  async function reload() {
+    items = await store.list("achievements", user.uid);
+    if (view.isConnected) draw(); // B01
+  }
 
   /* ---------------- editor with icon designer ---------------- */
   function edit(existing, template) {

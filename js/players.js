@@ -54,7 +54,9 @@ export async function renderPlayers(view, ctx) {
 
   async function load() {
     await ctx.refreshProfiles();
+    if (!view.isConnected) return; // B01: page was left; don't write into the next one
     const [a, stats] = await Promise.all([store.listActivity(60), statsFor(store)]);
+    if (!view.isConnected) return;
     acts = a;
     drawFeed();
     const players = Object.values(ctx.profiles).map(p => ({ p, s: stats[p.id] || { places: 0, visits: 0, unlocked: 0, points: 0 } }))
@@ -71,16 +73,18 @@ export async function renderPlayers(view, ctx) {
   }
   $("#refresh").onclick = load;
   await load();
-  const timer = setInterval(load, 30000);
+  const timer = setInterval(() => load().catch(e => console.warn("Feed refresh failed", e)), 30000);
   return () => clearInterval(timer);
 }
 
 export async function renderPlayer(view, ctx, id) {
   const { store } = ctx;
   await ctx.refreshProfiles();
+  if (!view.isConnected) return; // B01
   const p = ctx.profiles[id];
   if (!p) { view.innerHTML = `<div class="empty"><div class="big">🤷</div><p>Player not found.</p><a class="btn" href="#/players">Back</a></div>`; return; }
   const [places, achs, acts] = await Promise.all([store.list("places", id), store.list("achievements", id), store.listActivity(100)]);
+  if (!view.isConnected) return; // B01
   const unlocked = achs.filter(a => a.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   const goals = achs.filter(a => !a.done);
   const pts = unlocked.reduce((s, a) => s + (+a.points || 0), 0);
@@ -130,7 +134,7 @@ export async function renderPlayer(view, ctx, id) {
 
   let map = null;
   if (window.L) {
-    map = L.map("player-map").setView(DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM);
+    map = L.map($("#player-map", view)).setView(DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
     const grp = L.featureGroup().addTo(map);
     for (const x of places.filter(x => x.lat != null)) {
@@ -138,8 +142,10 @@ export async function renderPlayer(view, ctx, id) {
         html: `<div class="place-pin" style="background:${safeColor(x.color)}"><span>${esc(x.emoji || CATEGORIES[x.category] || "📍")}</span></div>` }) })
         .bindPopup(`<b>${esc(x.name)}</b><br>${priceTag(x.price)} ${stars(x.rating)}`).addTo(grp);
     }
-    if (grp.getLayers().length) map.fitBounds(grp.getBounds().pad(0.25), { maxZoom: 15 });
+    // B01: no zoom animation on first view; removing a map mid-animation throws in Leaflet.
+    if (grp.getLayers().length) map.fitBounds(grp.getBounds().pad(0.25), { maxZoom: 15, animate: false });
     setTimeout(() => map?.invalidateSize(), 60);
   }
-  return () => map?.remove();
+  // map = null also stops the delayed invalidateSize() above from touching a removed map.
+  return () => { map?.remove(); map = null; };
 }

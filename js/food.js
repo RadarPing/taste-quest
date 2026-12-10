@@ -17,6 +17,7 @@ const setPref = (k, v) => { try { localStorage.setItem("tq-food-" + k, v); } cat
 export async function renderFood(view, ctx) {
   const { store, user } = ctx;
   let places = await store.list("places", user.uid);
+  if (!view.isConnected) return; // B01: left this page while it loaded
   let mode = pref("mode", "map");
   const f = { q: "", category: "", price: "", minRating: "0", status: "", tag: "", fav: false, sort: pref("sort", "recent"), group: pref("group", "none") };
   let map = null, layer = null, showFilters = false;
@@ -149,7 +150,8 @@ export async function renderFood(view, ctx) {
       pop.querySelector("button").onclick = () => showPlace(p);
       m.bindPopup(pop);
     }
-    if (fit && pinned.length) map.fitBounds(layer.getBounds().pad(0.2), { maxZoom: 15 });
+    // B01: no zoom animation on first view; removing a map mid-animation throws in Leaflet.
+    if (fit && pinned.length) map.fitBounds(layer.getBounds().pad(0.2), { maxZoom: 15, animate: false });
     const missing = list.length - pinned.length;
     $(".map-missing", body)?.remove();
     if (missing) body.insertAdjacentHTML("beforeend", `<p class="muted map-missing">📍 ${missing} place(s) have no map location — edit them to add one, or check the List view.</p>`);
@@ -194,6 +196,7 @@ export async function renderFood(view, ctx) {
 
   async function reload() {
     places = await store.list("places", user.uid);
+    if (!view.isConnected) return; // B01
     fillSelects();
     draw();
   }

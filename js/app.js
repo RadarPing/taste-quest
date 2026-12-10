@@ -115,27 +115,40 @@ function drawMe() { $("#me-btn").innerHTML = avatar(ctx.profile); }
 
 /* ---------------- Router ---------------- */
 let cleanup = null;
+// B01: each navigation gets a number; a render that finishes after a newer one started is stale.
+let navId = 0;
 async function route() {
   if (!ctx.user) return;
+  const nav = ++navId;
   const [, section = "food", arg] = location.hash.split("/");
   $$(".nav-link").forEach(a => a.classList.toggle("active", a.dataset.route === section || (section === "player" && a.dataset.route === "players")));
   closeAllModals();
   cleanup?.(); cleanup = null;
   const view = $("#view");
   view.innerHTML = "";
+  // B01: each visit renders into its own box. Leaving the page detaches the box, so a
+  // render that finishes late writes into a box nobody sees instead of the new page.
+  // Pages check page.isConnected after each await.
+  const page = document.createElement("div");
+  page.className = "page";
+  view.append(page);
   const titles = { food: "🗺️ Food Map & Diary", achievements: "🏆 Achievements", players: "👥 Players", player: "👤 Player", me: "🙂 My Profile" };
   $("#page-title").textContent = titles[section] || "Taste Quest";
+  let done = null;
   try {
-    if (section === "food") cleanup = await renderFood(view, ctx);
-    else if (section === "achievements") cleanup = await renderAchievements(view, ctx);
-    else if (section === "players") cleanup = await renderPlayers(view, ctx);
-    else if (section === "player") cleanup = await renderPlayer(view, ctx, arg);
-    else if (section === "me") renderMe(view);
+    if (section === "food") done = await renderFood(page, ctx);
+    else if (section === "achievements") done = await renderAchievements(page, ctx);
+    else if (section === "players") done = await renderPlayers(page, ctx);
+    else if (section === "player") done = await renderPlayer(page, ctx, arg);
+    else if (section === "me") renderMe(page);
     else ctx.go("#/food");
   } catch (e) {
+    if (nav !== navId) return; // a page we already left failed: nobody is looking at it
     console.error(e);
-    view.innerHTML = `<div class="empty"><div class="big">😵</div><p>Something broke loading this page.</p><pre class="muted">${esc(e.message)}</pre></div>`;
+    page.innerHTML = `<div class="empty"><div class="big">😵</div><p>Something broke loading this page.</p><pre class="muted">${esc(e.message)}</pre></div>`;
   }
+  if (nav !== navId) { done?.(); return; } // stale: stop its timers/maps, leave #view alone
+  cleanup = done;
   view.focus({ preventScroll: true });
 }
 window.addEventListener("hashchange", route);

@@ -601,6 +601,44 @@ def _(h: Harness):
     check(p.locator("text=Something broke").count() == 0, "error card replaced the Achievements page")
 
 
+@test("B01 clicking quickly between all four pages ten times: no errors, right page")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Click Spot"); add_achievement(p, "Click Goal")
+    for m, ms in [("list", 120), ("listActivity", 180), ("listAll", 90)]:
+        slow_store(p, m, ms)
+    before = len(h.errors)
+    order = ["achievements", "players", "me", "food"]
+    for _round in range(10):
+        for r in order:
+            p.click(f".nav-link[data-route={r}]")
+            p.wait_for_timeout(35)
+    p.click(".nav-link[data-route=achievements]")       # end on a page that loads slowly
+    p.wait_for_selector("#a-list .ach-card:has-text('Click Goal')")
+    p.wait_for_timeout(1500)                             # let every stale render finish
+    check(len(h.errors) == before, f"console errors: {h.errors[before:][:2]}")
+    check(p.locator("#view > .page").count() == 1, f"{p.locator('#view > .page').count()} page boxes in #view")
+    check(p.locator("#a-list").count() == 1 and p.locator("#feed, #food-map, #me-form").count() == 0,
+          "another page's content leaked into Achievements")
+    check(p.locator("text=Something broke").count() == 0, "error card shown")
+    check(p.evaluate("window.__activeIntervals()") == 0, "a Players timer kept running after leaving")
+
+
+@test("B01 leaving a player page right away doesn't throw (map cleanup)")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    before = len(h.errors)
+    for _i in range(5):
+        p.evaluate("location.hash = '#/player/demo-maya'")
+        p.wait_for_selector("#player-map .leaflet-container, #player-map.leaflet-container")
+        p.evaluate("location.hash = '#/me'")
+        p.wait_for_selector("#me-form")
+    p.wait_for_timeout(400)
+    check(len(h.errors) == before, f"console errors: {h.errors[before:][:2]}")
+
+
 @test("B11 first login renders the Food page once")
 def _(h: Harness):
     p = h.page()
