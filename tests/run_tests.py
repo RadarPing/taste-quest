@@ -466,6 +466,8 @@ HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 PROFILE_KEYS = {"id", "name", "avatar", "color", "bio", "joinedAt", "welcomed"}
 ACTIVITY_KEYS = {"uid", "type", "icon", "text", "at"}
 ACTIVITY_TYPES = {"join", "place", "visit", "goal", "achievement"}
+PHOTO_KEYS = {"uid", "placeId", "visitId", "thumb", "w", "h", "createdAt"}
+JPEG = re.compile(r"data:image/jpeg;base64,[A-Za-z0-9+/=]+")
 
 
 def rule_violations(db: dict) -> list[str]:
@@ -493,6 +495,16 @@ def rule_violations(db: dict) -> list[str]:
         keys = set(d) - {"id"}  # LocalStore adds id; Firestore keeps it as the document name
         if not (keys <= ACTIVITY_KEYS and d.get("type") in ACTIVITY_TYPES and strlen(d.get("text"), 0, 200)):
             bad.append(f"activity {d.get('type')!r}: keys={sorted(keys)} text={len(d.get('text') or '')} chars")
+    # P01: photos (details + thumbnail) and photoData (full size)
+    jpeg = lambda v, n: isinstance(v, str) and len(v) <= n and JPEG.fullmatch(v) is not None
+    for d in db.get("photos", {}).values():
+        keys = set(d) - {"id"}
+        if not (keys <= PHOTO_KEYS and strlen(d.get("placeId"), 1, 64) and strlen(d.get("visitId"), 1, 64)
+                and jpeg(d.get("thumb"), 60000) and intin(d.get("w"), 1, 4096) and intin(d.get("h"), 1, 4096)):
+            bad.append(f"photo {d.get('id')}: keys={sorted(keys)} thumb={len(d.get('thumb') or '')} chars w={d.get('w')} h={d.get('h')}")
+    for pid, d in db.get("photoData", {}).items():
+        if not (set(d) <= {"uid", "data"} and jpeg(d.get("data"), 900000)):
+            bad.append(f"photoData {pid}: keys={sorted(d)} data={len(d.get('data') or '')} chars")
     return bad
 
 
@@ -2105,6 +2117,196 @@ def _(h: Harness):
     p.fill("#auth-form [name=password]", "whatever1")
     p.click("#auth-submit"); p.wait_for_selector("#auth-error:not([hidden])")
     check(not p.is_visible("#auth-info"), "reset note still showing next to a login error")
+
+
+_PHOTO_DIR: Path | None = None
+
+
+def photo_files() -> dict:
+    """P01 test pictures, made once: a small PNG, a big phone-sized JPEG (10 MB+), and a
+    file that isn't a picture."""
+    global _PHOTO_DIR
+    if _PHOTO_DIR is None:
+        import os
+        from PIL import Image
+        _PHOTO_DIR = Path(tempfile.mkdtemp(prefix="tq-photos-"))
+        Image.new("RGB", (800, 600), (255, 120, 60)).save(_PHOTO_DIR / "small.png")
+        w, h = 4032, 3024
+        Image.frombytes("RGB", (w, h), os.urandom(w * h * 3)).save(_PHOTO_DIR / "big.jpg", quality=100)
+        for i in range(4):
+            Image.new("RGB", (640, 480), (40 * i, 160, 90)).save(_PHOTO_DIR / f"p{i}.png")
+        (_PHOTO_DIR / "notes.txt").write_text("not a picture")
+    d = _PHOTO_DIR
+    return {k: str(d / f) for k, f in (("small", "small.png"), ("big", "big.jpg"), ("txt", "notes.txt"),
+                                        ("p0", "p0.png"), ("p1", "p1.png"), ("p2", "p2.png"), ("p3", "p3.png"))}
+
+
+def photos_db(p: Page) -> list:
+    return p.evaluate("""() => Object.values(tq.store.db.photos || {}).map(ph => ({ ...ph,
+        dataLen: (tq.store.db.photoData[ph.id]?.data || '').length,
+        dataHead: (tq.store.db.photoData[ph.id]?.data || '').slice(0, 23) }))""")
+
+
+def form_thumbs(p: Page) -> int:
+    return p.locator("#visit-photos .photo-thumb").count()
+
+
+def pick(p: Page, *files: str, expect: int) -> None:
+    p.set_input_files("#photo-input", list(files))
+    p.wait_for_function("n => document.querySelectorAll('#visit-photos .photo-thumb').length === n && !document.querySelector('#photo-add').disabled || n >= 3", arg=expect)
+    p.wait_for_function("n => document.querySelectorAll('#visit-photos .photo-thumb').length === n", arg=expect)
+
+
+@test("P01 a visit's photos are shrunk, saved, shown and opened full size (even a 10 MB phone photo)")
+def _(h: Harness):
+    f = photo_files()
+    check(Path(f["big"]).stat().st_size > 10_000_000, f"test photo is only {Path(f['big']).stat().st_size} bytes")
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Photo Spot", status="visited")
+    list_mode(p); reload(p); go(p, "#/food")
+    before = len(h.errors)
+    open_place(p, "Photo Spot")
+    pick(p, f["small"], expect=1)
+    pick(p, f["big"], expect=2)
+    # ✕ removes one before saving; a file that isn't a picture is refused with a toast
+    p.click("#visit-photos .photo-thumb >> nth=0 >> .photo-del")
+    check(form_thumbs(p) == 1, "✕ didn't remove the photo")
+    p.set_input_files("#photo-input", [f["txt"]])
+    p.wait_for_selector(".toast:has-text(\"Couldn't read that photo\")")
+    pick(p, f["small"], expect=2)
+    p.fill("#visit-form [name=dish]", "Tacos")
+    p.click("#visit-submit")
+    p.wait_for_function("() => Object.keys(tq.store.db.photos || {}).length === 2")
+    place = [x for x in my_places(p) if x["name"] == "Photo Spot"][0]
+    vid = place["visits"][0]["id"]
+    phs = photos_db(p)
+    for ph in phs:
+        check(ph["visitId"] == vid and ph["placeId"] == place["id"] and ph["uid"] == place["uid"], f"photo linked wrong: {ph}")
+        check(ph["dataHead"] == "data:image/jpeg;base64,", f"full photo not a JPEG: {ph['dataHead']}")
+        check(0 < ph["dataLen"] <= 700_000, f"full photo is {ph['dataLen']} characters")
+        check(ph["thumb"].startswith("data:image/jpeg;base64,") and len(ph["thumb"]) <= 60_000, f"thumbnail is {len(ph['thumb'])} characters")
+        check(max(ph["w"], ph["h"]) <= 1280, f"full photo is {ph['w']}x{ph['h']}")
+        check(set(ph) - {"dataLen", "dataHead"} == {"id", "uid", "placeId", "visitId", "thumb", "w", "h", "createdAt"}, f"photo fields: {sorted(ph)}")
+    raw = p.evaluate("({ photos: tq.store.db.photos, photoData: tq.store.db.photoData })")
+    bad = rule_violations({"profiles": {}, "places": {}, "achievements": {}, "activity": {}, **raw})
+    check(not bad, f"photos the rules would refuse: {bad}")
+    big = max(phs, key=lambda x: x["w"])
+    check((big["w"], big["h"]) == (1280, 960), f"big photo kept its shape? {big['w']}x{big['h']}")
+    # After a reload: the visit shows both thumbnails, and one opens full size.
+    reload(p); go(p, "#/food"); open_place(p, "Photo Spot")
+    p.wait_for_function("() => document.querySelectorAll('#visits .visit-photos .photo-thumb').length === 2")
+    check(form_thumbs(p) == 0, "the new-visit form shows old photos")
+    p.click("#visits .photo-open >> nth=0")
+    p.wait_for_selector(".photo-full img")
+    src = p.get_attribute(".photo-full img", "src")
+    first = p.evaluate("id => tq.store.db.photoData[id].data", p.get_attribute("#visits .photo-open >> nth=0", "data-photo"))
+    check(src == first, "full-size view didn't show the full photo")
+    p.keyboard.press("Escape")
+    check(modals(p) == 1, f"{modals(p)} popups after Escape on the photo")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("P01 at most 3 photos a visit; editing a visit adds and removes photos")
+def _(h: Harness):
+    f = photo_files()
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Three Max", status="visited")
+    list_mode(p); reload(p); go(p, "#/food"); open_place(p, "Three Max")
+    p.set_input_files("#photo-input", [f["p0"], f["p1"], f["p2"], f["p3"]])
+    p.wait_for_selector(".toast:has-text('Up to 3 photos per visit')")
+    p.wait_for_function("() => document.querySelectorAll('#visit-photos .photo-thumb').length === 3")
+    check(p.locator("#photo-add").is_disabled(), "Add photo still enabled at 3")
+    p.click("#visit-submit")
+    p.wait_for_function("() => Object.keys(tq.store.db.photos || {}).length === 3")
+    # Edit: the visit's 3 photos are in the form; remove one, add one, save.
+    p.wait_for_selector("#visits [data-edit-visit]")
+    p.wait_for_function("() => document.querySelectorAll('#visits .photo-thumb').length === 3")
+    p.click("#visits [data-edit-visit]")
+    check(form_thumbs(p) == 3, f"edit form shows {form_thumbs(p)} photos")
+    old = sorted(x["id"] for x in photos_db(p))
+    gone = p.get_attribute("#visit-photos .photo-del >> nth=0", "data-photo-del")
+    p.click("#visit-photos .photo-del >> nth=0")
+    pick(p, f["small"], expect=3)
+    p.click("#visit-submit")
+    p.wait_for_selector(".toast:has-text('Visit updated')")
+    now = photos_db(p)
+    ids = sorted(x["id"] for x in now)
+    check(len(now) == 3 and gone not in ids and len(set(ids) & set(old)) == 2, f"after edit: {ids} (removed {gone})")
+    check(p.evaluate("id => !(id in tq.store.db.photoData)", gone), "removed photo's full-size copy left behind")
+    # Cancel edit drops unsaved picks.
+    p.click("#visits [data-edit-visit]")
+    p.click("#visit-photos .photo-del >> nth=0")
+    p.click("#visit-cancel-edit")
+    check(form_thumbs(p) == 0, "Cancel edit left photos in the form")
+    check(len(photos_db(p)) == 3, "Cancel edit deleted a photo")
+
+
+@test("P01 deleting a visit deletes its photos and Undo restores them; deleting a place deletes all")
+def _(h: Harness):
+    f = photo_files()
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Undo Spot", status="visited")
+    list_mode(p); reload(p); go(p, "#/food"); open_place(p, "Undo Spot")
+    pick(p, f["p0"], f["p1"], expect=2)
+    p.click("#visit-submit")
+    p.wait_for_function("() => Object.keys(tq.store.db.photos || {}).length === 2")
+    p.fill("#visit-form [name=dish]", "Second visit, no photos")
+    p.click("#visit-submit")
+    p.wait_for_function("() => document.querySelectorAll('#visits .visit').length === 2")
+    before = {x["id"]: x["dataLen"] for x in photos_db(p)}
+    p.wait_for_function("() => document.querySelectorAll('#visits .photo-thumb').length === 2")
+    p.click("#visits .visit:has(.photo-thumb) [data-del-visit]")
+    p.wait_for_selector(".toast-action")
+    check(photos_db(p) == [] and p.evaluate("Object.keys(tq.store.db.photoData).length") == 0, "photos left after deleting the visit")
+    p.click(".toast-action")
+    p.wait_for_selector(".toast:has-text('Visit restored')")
+    after = {x["id"]: x["dataLen"] for x in photos_db(p)}
+    check(after == before, f"Undo restored {after}, expected {before}")
+    p.wait_for_function("() => document.querySelectorAll('#visits .photo-thumb').length === 2")
+    p.click("#del-place"); p.click("[data-yes]")
+    p.wait_for_function("() => Object.keys(tq.store.db.photos || {}).length === 0 && Object.keys(tq.store.db.photoData || {}).length === 0")
+
+
+@test("P01 friends see the photos on your page; a full demo store says so and keeps the visit")
+def _(h: Harness):
+    f = photo_files()
+    p = h.page()
+    h.signup(p, name="Shooter")
+    me = p.evaluate("tq.user.uid")
+    add_place(p, "Shared Spot", status="visited")
+    list_mode(p); reload(p); go(p, "#/food"); open_place(p, "Shared Spot")
+    pick(p, f["p0"], expect=1)
+    p.click("#visit-submit")
+    p.wait_for_function("() => Object.keys(tq.store.db.photos || {}).length === 1")
+    p.keyboard.press("Escape")
+    p.evaluate("tq.store.signOut()"); p.wait_for_selector("#auth-screen:not([hidden])")
+    h.signup(p, name="Friend")
+    go(p, f"#/player/{me}")
+    p.wait_for_selector(".place-card .visit-photos .photo-thumb")
+    p.click(".place-card .photo-open")
+    p.wait_for_selector(".photo-full img")
+    check(p.get_attribute(".photo-full img", "src").startswith("data:image/jpeg;base64,"), "friend can't open the photo")
+    p.keyboard.press("Escape")
+    # Demo storage full: the visit saves, the photo doesn't, and the toast explains.
+    add_place(p, "Full Spot", status="visited")
+    list_mode(p); reload(p); go(p, "#/food"); open_place(p, "Full Spot")
+    pick(p, f["p1"], expect=1)
+    # Stand-in for a full browser store: refuse any save that adds pictures to the database.
+    p.evaluate("""() => { const real = Storage.prototype.setItem;
+        const pics = (v) => String(v).split('data:image').length;
+        const now = pics(localStorage.getItem('tq-db-v1'));
+        Storage.prototype.setItem = function (k, v) {
+            if (k === 'tq-db-v1' && pics(v) > now) throw new DOMException('full', 'QuotaExceededError');
+            return real.call(this, k, v); }; }""")
+    p.fill("#visit-form [name=dish]", "Kept anyway")
+    p.click("#visit-submit")
+    p.wait_for_selector(".toast:has-text('storage in this browser is full')")
+    place = [x for x in my_places(p) if x["name"] == "Full Spot"][0]
+    check(len(place["visits"]) == 1 and place["visits"][0]["dish"] == "Kept anyway", "visit lost when the photo didn't fit")
+    check(len([x for x in photos_db(p) if x["placeId"] == place["id"]]) == 0, "a photo was half-saved")
 
 
 # --------------------------------------------------------------------------- #

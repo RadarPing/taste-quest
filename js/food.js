@@ -3,6 +3,7 @@
 import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, today, ratingInput, priceInput, safeColor, busy, onSave, firstGraphemes, limitGraphemes, safeUrl, clickable } from "./ui.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
 import { checkTracked } from "./achievements.js";
+import { MAX_PHOTOS, shrinkPhoto, thumbsHTML, wireThumbs } from "./photos.js";
 
 export const CATEGORIES = {
   "Restaurant": "🍽️", "Food truck": "🚚", "Café": "☕", "Bakery": "🥐", "BBQ": "🍖",
@@ -263,13 +264,14 @@ export async function renderFood(view, ctx) {
 
   // Q01: put a deleted visit back. Uses the latest saved copy of the place, so visits logged
   // since the delete are kept; does nothing if the visit is already there.
-  async function undoVisit(placeId, visit) {
+  async function undoVisit(placeId, visit, photos = []) {
     try {
       await reload();
       const cur = places.find(x => x.id === placeId);
       if (!cur) { toast("That place was deleted, so the visit can't come back"); return; }
       if ((cur.visits || []).some(v => v.id === visit.id)) return;
       await store.update("places", placeId, { visits: [...(cur.visits || []), visit] });
+      for (const ph of photos) await store.addPhoto(ph); // P01: same ids, so nothing is doubled
       toast("Visit restored ↩️");
       await reload();
       if (placePopup?.id === placeId) { placePopup.close(); showPlace(places.find(x => x.id === placeId)); }
@@ -307,6 +309,10 @@ export async function renderFood(view, ctx) {
             <label class="field">What did you have?<input name="dish" placeholder="Brisket, 2 tacos al pastor…" /></label>
             <label class="field">Notes<input name="note" placeholder="Vibe, who you went with, would you go back?" /></label>
             <div class="field">Rating this visit<div id="visit-rating"></div></div>
+            <div class="field">Photos <span class="muted" style="font-weight:600">(up to ${MAX_PHOTOS})</span>
+              <div id="visit-photos"></div>
+              <input type="file" id="photo-input" accept="image/*" multiple hidden />
+              <button type="button" class="btn btn-sm" id="photo-add" style="width:fit-content">📷 Add photo</button></div>
             <div style="display:flex;gap:8px;align-items:center">
               <button class="btn btn-blue" type="submit" id="visit-submit">＋ Log visit</button>
               <button type="button" class="btn btn-sm btn-ghost" id="visit-cancel-edit" hidden>Cancel edit</button></div>
@@ -318,6 +324,7 @@ export async function renderFood(view, ctx) {
                 <button class="btn btn-sm btn-ghost" data-del-visit="${esc(v.id)}" title="Delete visit">🗑️</button></div>
               ${v.dish ? `<div><b>🍴 ${esc(v.dish)}</b></div>` : ""}
               ${v.note ? `<div class="muted">${esc(v.note)}</div>` : ""}
+              <div class="visit-photos" data-vid="${esc(v.id)}"></div>
             </div>`).join("") || `<p class="muted">No visits logged yet.</p>`}
           </div>
           <div class="modal-foot">
@@ -327,10 +334,62 @@ export async function renderFood(view, ctx) {
         let vr = 0;
         ratingInput($("#visit-rating", body), 0, v => vr = v);
 
+        // P01: this place's photos (thumbnails), loaded after the popup opens
+        let placePhotos = [];
+        let pending = [], kept = [], removed = []; // the visit form's photos: new, already saved, to delete
+        const photoFind = (id) => [...placePhotos, ...pending].find(ph => (ph.id || ph.key) === id);
+        wireThumbs(body, store, photoFind);
+        const drawFormPhotos = () => {
+          $("#visit-photos", body).innerHTML = thumbsHTML([...kept, ...pending], { removable: true });
+          $("#photo-add", body).disabled = kept.length + pending.length >= MAX_PHOTOS;
+        };
+        const drawVisitPhotos = () => $$(".visit-photos", body).forEach(el => {
+          el.innerHTML = thumbsHTML(placePhotos.filter(ph => ph.visitId === el.dataset.vid));
+        });
+        store.listPhotos({ uid: p.uid, placeId: p.id }).then(list => {
+          placePhotos = list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+          if (body.isConnected) drawVisitPhotos();
+        }).catch(err => console.warn("Photos failed to load", err));
+        $("#photo-add", body).onclick = () => $("#photo-input", body).click();
+        $("#photo-input", body).onchange = (e) => busy($("#photo-add", body), async () => {
+          const files = [...e.target.files];
+          e.target.value = "";
+          const room = MAX_PHOTOS - kept.length - pending.length;
+          if (files.length > room) toast(`Up to ${MAX_PHOTOS} photos per visit`);
+          for (const f of files.slice(0, Math.max(0, room))) {
+            try { pending.push({ key: "new-" + Math.random().toString(36).slice(2), ...(await shrinkPhoto(f)) }); }
+            catch (err) { console.warn("Photo couldn't be read", err); toast("Couldn't read that photo. Try a JPEG or PNG."); }
+          }
+          drawFormPhotos();
+        }).finally(drawFormPhotos);
+        $("#visit-photos", body).addEventListener("click", (e) => {
+          const b = e.target.closest("[data-photo-del]");
+          if (!b) return;
+          const id = b.dataset.photoDel;
+          pending = pending.filter(ph => ph.key !== id);
+          const k = kept.find(ph => ph.id === id);
+          if (k) { kept = kept.filter(ph => ph !== k); removed.push(k); }
+          drawFormPhotos();
+        });
+        // Saves the form's new photos and deletes removed ones. A failure stops with a toast;
+        // the visit itself is already saved.
+        const savePhotos = async (visitId) => {
+          try {
+            for (const ph of removed) await store.removePhoto(ph.id);
+            for (const ph of pending) await store.addPhoto({ uid: user.uid, placeId: p.id, visitId, thumb: ph.thumb, data: ph.data, w: ph.w, h: ph.h });
+          } catch (err) {
+            console.warn("Photo save failed", err);
+            toast(err?.code === "local/full" ? err.message : "Couldn't save a photo. Please try again.", 5000);
+          }
+        };
+
         // Q08: ✏️ fills the visit form with that visit; saving then replaces it by its id
         let editingId = null;
         const vform = $("#visit-form", body);
         const fillVisitForm = (v) => {
+          pending = []; removed = []; // P01
+          kept = v ? placePhotos.filter(ph => ph.visitId === v.id) : [];
+          drawFormPhotos();
           editingId = v ? v.id : null;
           vform.date.value = v ? v.date : today();
           vform.spent.value = v?.spent ? String(v.spent) : "";
@@ -357,6 +416,7 @@ export async function renderFood(view, ctx) {
             if (!list.some(v => v.id === editingId)) { toast("That visit was deleted"); fillVisitForm(null); return; }
             const changes = { date: fd.date, spent: fd.spent ? +fd.spent : 0, dish: fd.dish.trim(), note: fd.note.trim(), rating: vr };
             await store.update("places", p.id, { visits: list.map(v => v.id === editingId ? { ...v, ...changes } : v) });
+            await savePhotos(editingId); // P01
             toast("Visit updated ✏️");
             close(); await reload();
             showPlace(places.find(x => x.id === p.id));
@@ -368,6 +428,7 @@ export async function renderFood(view, ctx) {
           if (!p.rating && vr) patch.rating = vr;
           await store.update("places", p.id, patch);
           await ctx.log("visit", p.emoji || "🍴", `visited ${p.name}${visit.dish ? ` and had ${visit.dish}` : ""}`);
+          await savePhotos(visit.id); // P01
           toast("Visit logged 🍴");
           close(); await reload();
           showPlace(places.find(x => x.id === p.id));
@@ -375,14 +436,24 @@ export async function renderFood(view, ctx) {
         });
         $$("[data-del-visit]", body).forEach(b => b.onclick = () => busy(b, async () => {
           const gone = (p.visits || []).find(v => v.id === b.dataset.delVisit);
+          // P01: its photos go too, kept in memory (full size included) so Undo can put them back
+          const photos = [];
+          for (const ph of placePhotos.filter(x => x.visitId === b.dataset.delVisit)) {
+            const { id, uid, placeId, visitId, thumb, w, h } = ph;
+            photos.push({ id, uid, placeId, visitId, thumb, w, h, data: await store.getPhotoData(id) });
+          }
           await store.update("places", p.id, { visits: (p.visits || []).filter(v => v.id !== b.dataset.delVisit) });
+          for (const ph of photos) await store.removePhoto(ph.id);
+          const back = photos.filter(ph => ph.data);
           close(); await reload(); showPlace(places.find(x => x.id === p.id));
-          if (gone) toast("Visit deleted", 5000, { label: "Undo", run: () => undoVisit(p.id, gone) }); // Q01
+          if (gone) toast("Visit deleted", 5000, { label: "Undo", run: () => undoVisit(p.id, gone, back) }); // Q01
         }));
         $("#edit-place", body).onclick = () => { close(); editPlace(p); };
         $("#del-place", body).onclick = (e) => busy(e.currentTarget, async () => {
           if (!(await confirmBox(`Delete “${p.name}” and its ${visits.length} visit(s)?`))) return;
           await store.remove("places", p.id);
+          // P01: and every photo of it (looked up again, in case the list above is still loading)
+          for (const ph of await store.listPhotos({ uid: user.uid, placeId: p.id })) await store.removePhoto(ph.id);
           close(); toast("Deleted"); reload();
         });
       },

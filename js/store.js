@@ -1,7 +1,7 @@
 // Data layer with one interface and two backends:
 //   LocalStore    – localStorage, works offline / with zero setup (demo)
 //   FirebaseStore – Firebase Auth + Firestore, real multiplayer
-// Collections: profiles, places, achievements, activity
+// Collections: profiles, places, achievements, activity, photos + photoData (P01)
 
 import { FIREBASE_CONFIG } from "./config.js";
 import { localDate } from "./ui.js";
@@ -148,6 +148,33 @@ class LocalStore {
     delete this.db[col][id];
     this.#save();
   }
+  // P01: photos. `photos/{id}` holds the details and a small thumbnail; `photoData/{id}`
+  // (same id) holds the full-size picture, loaded only when someone opens it.
+  #col(name) { return (this.db[name] ||= {}); }
+  async listPhotos(match) {
+    return Object.values(this.#col("photos")).filter(ph => Object.entries(match).every(([k, v]) => ph[k] === v));
+  }
+  async getPhotoData(id) { return this.#col("photoData")[id]?.data || null; }
+  async addPhoto({ id, data, ...meta }) {
+    id ||= uid();
+    this.#refresh(); // B10
+    this.#col("photos")[id] = { ...meta, id, createdAt: Date.now() };
+    this.#col("photoData")[id] = { uid: meta.uid, data };
+    try { localStorage.setItem(this.#key, JSON.stringify(this.db)); }
+    catch (e) { // demo storage is only ~5 MB: undo, and say so
+      delete this.db.photos[id]; delete this.db.photoData[id];
+      const err = new Error("The demo's storage in this browser is full, so the photo wasn't saved. Photos have room to spare in online mode.");
+      err.code = "local/full";
+      throw err;
+    }
+    return id;
+  }
+  async removePhoto(id) {
+    this.#refresh(); // B10
+    delete this.#col("photos")[id]; delete this.#col("photoData")[id];
+    this.#save();
+  }
+
   async listActivity(limit = 50) {
     return Object.values(this.db.activity).sort((a, b) => b.at - a.at).slice(0, limit);
   }
@@ -252,6 +279,31 @@ class FirebaseStore {
     await this.F.updateDoc(this.F.doc(this.db, col, id), { ...patch, updatedAt: this.F.serverTimestamp() });
   }
   async remove(col, id) { await this.F.deleteDoc(this.F.doc(this.db, col, id)); }
+  // P01: see LocalStore. Both documents are written (and deleted) together in one batch.
+  async listPhotos(match) {
+    const { collection, query, where, getDocs } = this.F;
+    const snap = await getDocs(query(collection(this.db, "photos"), ...Object.entries(match).map(([k, v]) => where(k, "==", v))));
+    return snap.docs.map(d => fromDoc(d.data(), d.id));
+  }
+  async getPhotoData(id) {
+    const s = await this.F.getDoc(this.F.doc(this.db, "photoData", id));
+    return s.exists() ? s.data().data : null;
+  }
+  async addPhoto({ id, data, ...meta }) {
+    const { doc, collection, writeBatch, serverTimestamp } = this.F;
+    const ref = id ? doc(this.db, "photos", id) : doc(collection(this.db, "photos"));
+    const b = writeBatch(this.db);
+    b.set(ref, { ...meta, createdAt: serverTimestamp() });
+    b.set(doc(this.db, "photoData", ref.id), { uid: meta.uid, data });
+    await b.commit();
+    return ref.id;
+  }
+  async removePhoto(id) {
+    const b = this.F.writeBatch(this.db);
+    b.delete(this.F.doc(this.db, "photos", id));
+    b.delete(this.F.doc(this.db, "photoData", id));
+    await b.commit();
+  }
   // B12: needs a composite index (uid ascending, at descending). The first run logs a
   // Firestore error whose link creates it in one click.
   async listActivityFor(uid, max = 15) {

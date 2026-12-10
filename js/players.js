@@ -1,6 +1,7 @@
 // Multiplayer: shared activity feed, leaderboard, and read-only player pages.
 import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, safeColor, own, clickable } from "./ui.js";
 import { iconHTML } from "./fx.js";
+import { thumbsHTML, wireThumbs } from "./photos.js";
 import { CATEGORIES, STATUSES } from "./food.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
 
@@ -128,11 +129,22 @@ export async function renderPlayer(view, ctx, id) {
         <div class="meta">${priceTag(x.price)} ${stars(x.rating)} <span class="chip">${esc(STATUSES[x.status] || "")}</span></div>
         ${x.address ? `<div class="addr">📍 ${esc(x.address)}</div>` : ""}
         ${x.notes ? `<div class="muted" style="font-size:.9rem">${esc(x.notes)}</div>` : ""}
-        ${(x.visits || []).slice(-2).reverse().map(v => `<div class="visit"><div class="when">${fmtDate(v.date)} ${v.rating ? stars(v.rating) : ""}</div>${v.dish ? `🍴 ${esc(v.dish)}` : ""} ${v.note ? `<span class="muted">${esc(v.note)}</span>` : ""}</div>`).join("")}
+        ${(x.visits || []).slice(-2).reverse().map(v => `<div class="visit"><div class="when">${fmtDate(v.date)} ${v.rating ? stars(v.rating) : ""}</div>${v.dish ? `🍴 ${esc(v.dish)}` : ""} ${v.note ? `<span class="muted">${esc(v.note)}</span>` : ""}<div class="visit-photos" data-pid="${esc(x.id)}" data-vid="${esc(v.id)}"></div></div>`).join("")}
       </article>`).join("") || `<p class="muted">No places logged yet.</p>`}</div>
 
     <h3 class="section-title">📣 Recent activity</h3>
     <ul class="feed">${mine.map(a => `<li><span class="ico">${esc(a.icon || "")}</span><div class="txt">${esc(a.text)}</div><span class="time">${timeAgo(a.at)}</span></li>`).join("") || `<li class="muted">No activity yet.</li>`}</ul>`;
+
+  // P01: thumbnails on the recent visits shown above; tap one for the full photo
+  let photos = [];
+  wireThumbs(view, ctx.store, (pid) => photos.find(ph => ph.id === pid));
+  ctx.store.listPhotos({ uid: id }).then(list => {
+    photos = list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    if (!view.isConnected) return; // B01
+    $$(".visit-photos", view).forEach(el => {
+      el.innerHTML = thumbsHTML(photos.filter(ph => ph.placeId === el.dataset.pid && ph.visitId === el.dataset.vid));
+    });
+  }).catch(err => console.warn("Photos failed to load", err));
 
   let map = null;
   if (window.L) {

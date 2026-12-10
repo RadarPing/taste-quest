@@ -56,6 +56,32 @@ service cloud.firestore {
       allow delete: if owns();
     }
 
+    // P01: visit photos. `photos` holds the details and a small JPEG thumbnail; `photoData`
+    // (same id) the full-size JPEG, shrunk in the browser first. Firestore allows 1 MiB a
+    // document, so both have size caps. Photos are added or deleted, never changed.
+    function jpeg(v, maxLen) {
+      return v is string && v.size() <= maxLen && v.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
+    }
+    function validPhoto(d) {
+      return d.keys().hasOnly(['uid', 'placeId', 'visitId', 'thumb', 'w', 'h', 'createdAt'])
+        && strLen(d.placeId, 1, 64) && strLen(d.visitId, 1, 64)
+        && jpeg(d.thumb, 60000)
+        && intIn(d.w, 1, 4096) && intIn(d.h, 1, 4096)
+        && d.createdAt == request.time;
+    }
+    match /photos/{id} {
+      allow read: if signedIn();
+      allow create: if creating() && validPhoto(request.resource.data);
+      allow delete: if owns();
+    }
+    match /photoData/{id} {
+      allow read: if signedIn();
+      allow create: if creating()
+        && request.resource.data.keys().hasOnly(['uid', 'data'])
+        && jpeg(request.resource.data.data, 900000);
+      allow delete: if owns();
+    }
+
     // Activity feed: append-only, posts only as yourself, stamped with the server time.
     match /activity/{id} {
       allow read: if signedIn();

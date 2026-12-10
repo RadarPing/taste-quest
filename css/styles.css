@@ -257,6 +257,15 @@ input[type="checkbox"] { width: auto; accent-color: var(--pink); }
 
 .visit { border-left: 4px solid var(--orange); padding: 6px 0 6px 12px; margin: 8px 0; }
 .visit .when { font-weight: 800; font-size: .85rem; color: var(--ink-2); }
+/* P01: visit photos */
+.photo-strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.photo-thumb { position: relative; display: inline-block; }
+.photo-open { padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 10px; overflow: hidden; display: block; }
+.photo-open img { width: 72px; height: 72px; object-fit: cover; display: block; border-radius: 10px; }
+.photo-del { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; border: 0;
+  background: var(--danger); color: #fff; font-weight: 900; font-size: .7rem; line-height: 22px; padding: 0; cursor: pointer; }
+.photo-full { display: flex; justify-content: center; }
+.photo-full img { max-width: 100%; max-height: 75vh; border-radius: 12px; display: block; }
 .pick-map { height: 220px; border-radius: var(--radius-sm); margin-bottom: .75rem; }
 .rating-input { display: flex; gap: 2px; }
 .rating-input button { background: none; border: 0; font-size: 1.6rem; cursor: pointer; color: var(--line); padding: 0 2px; }
