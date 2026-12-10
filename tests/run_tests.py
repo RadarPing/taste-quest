@@ -1206,6 +1206,37 @@ def _(h: Harness):
     check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
 
 
+def ach_titles(p: Page) -> list[str]:
+    return p.eval_on_selector_all("#a-list .ach-card h3", "els => els.map(e => e.textContent.trim())")
+
+
+@test("B20 Unlocked tab defaults to Unlocked date, and A-Z sorts it A-Z")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    # Unlocked in the order B, C, A (oldest first), so neither A-Z nor Newest matches the unlock order.
+    now = p.evaluate("Date.now()")
+    for title, mins_ago in (("Bravo Bites", 30), ("Charlie Chow", 20), ("Alpha Eats", 10)):
+        add_achievement(p, title, done=True, doneAt=now - mins_ago * 60000, firstUnlockedAt=now - mins_ago * 60000)
+    add_achievement(p, "Delta Dinner")
+    reload(p); go(p, "#/achievements")
+    p.click("[data-tab=done]")
+    check(p.input_value("#a-sort") == "unlocked", f"Unlocked tab's sort shows {p.input_value('#a-sort')!r}")
+    got = ach_titles(p)
+    check(got[:3] == ["Alpha Eats", "Charlie Chow", "Bravo Bites"] and len(got) == 3, f"default Unlocked order: {got}")
+    p.select_option("#a-sort", "title")
+    got = ach_titles(p)
+    check(got == ["Alpha Eats", "Bravo Bites", "Charlie Chow"], f"A-Z on the Unlocked tab gave {got}")
+    # Dan's pick is kept when switching tabs and back.
+    p.click("[data-tab=all]"); p.click("[data-tab=done]")
+    check(p.input_value("#a-sort") == "title", "switching tabs dropped the chosen sort")
+    check(ach_titles(p) == ["Alpha Eats", "Bravo Bites", "Charlie Chow"], f"after switching tabs: {ach_titles(p)}")
+    # The new option also works on All: unlocked ones newest first, the locked one last.
+    p.click("[data-tab=all]"); p.select_option("#a-sort", "unlocked")
+    got = ach_titles(p)
+    check(got == ["Alpha Eats", "Charlie Chow", "Bravo Bites", "Delta Dinner"], f"Unlocked date on All: {got}")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

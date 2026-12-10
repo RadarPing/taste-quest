@@ -21,7 +21,9 @@ export async function renderAchievements(view, ctx) {
   const { store, user } = ctx;
   let items = await store.list("achievements", user.uid);
   if (!view.isConnected) return; // B01: left this page while it loaded
-  const f = { tab: "active", cat: "", q: "", sort: "created" };
+  // B20: sort is null until Dan picks one; then the tab's default is used (Unlocked date on Unlocked, Newest elsewhere)
+  const f = { tab: "active", cat: "", q: "", sort: null };
+  const sortKey = () => f.sort || (f.tab === "done" ? "unlocked" : "created");
 
   view.innerHTML = `
     <div class="card" style="margin-bottom:14px">
@@ -41,7 +43,7 @@ export async function renderAchievements(view, ctx) {
       <select id="a-cat" style="width:auto"></select>
       <select id="a-sort" style="width:auto">
         <option value="created">Newest</option><option value="due">Due date</option>
-        <option value="points">Most points</option><option value="title">A–Z</option>
+        <option value="points">Most points</option><option value="title">A–Z</option><option value="unlocked">Unlocked date</option>
       </select>
       <button class="btn btn-primary" id="a-new">＋ New achievement</button>
     </div>
@@ -55,6 +57,7 @@ export async function renderAchievements(view, ctx) {
 
   function draw() {
     $$("[data-tab]", view).forEach(b => b.classList.toggle("active", b.dataset.tab === f.tab));
+    $("#a-sort").value = sortKey(); // B20: the menu shows the sort actually in use
     const cats = [...new Set([...CATS, ...items.map(i => i.category).filter(Boolean)])];
     $("#a-cat").innerHTML = `<option value="">All categories</option>` + cats.map(c => `<option ${c === f.cat ? "selected" : ""}>${esc(c)}</option>`).join("");
 
@@ -70,14 +73,15 @@ export async function renderAchievements(view, ctx) {
       (f.tab === "all" || (f.tab === "done" ? i.done : !i.done)) &&
       (!f.cat || i.category === f.cat) &&
       (!f.q || `${i.title} ${i.description}`.toLowerCase().includes(f.q)));
+    const newest = (a, b) => (b.createdAt || 0) - (a.createdAt || 0);
     const by = {
-      created: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
+      created: newest,
       due: (a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"),
       points: (a, b) => (b.points || 0) - (a.points || 0),
       title: (a, b) => a.title.localeCompare(b.title),
-    }[f.sort];
-    list.sort(by);
-    if (f.tab === "done") list.sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+      unlocked: (a, b) => (b.doneAt || 0) - (a.doneAt || 0) || newest(a, b), // B20: locked ones go last
+    }[sortKey()];
+    list.sort(by); // B20: no second sort on the Unlocked tab, so Dan's choice sticks
 
     const host = $("#a-list");
     if (!items.length) {
