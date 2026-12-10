@@ -7,12 +7,24 @@ export const esc = (s = "") => String(s)
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-export function toast(msg, ms = 2600) {
+// Q01: optional `action` = { label, run } adds a button (e.g. Undo). It runs at most once and
+// closes the toast; after `ms` the toast and its button are gone.
+export function toast(msg, ms = 2600, action) {
   const el = document.createElement("div");
   el.className = "toast";
   el.textContent = msg;
+  if (action) {
+    el.classList.add("has-action");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "toast-action";
+    btn.textContent = action.label;
+    btn.onclick = () => { if (!el.isConnected) return; el.remove(); action.run(); };
+    el.append(btn);
+  }
   $("#toast-root").append(el);
   setTimeout(() => el.remove(), ms);
+  return el;
 }
 
 // B04: run a save once per tap. The button is disabled before the first await, so a

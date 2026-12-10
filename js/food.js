@@ -204,8 +204,29 @@ export async function renderFood(view, ctx) {
   }
 
   /* ---------- place detail ---------- */
+  let placePopup = null; // Q01: { id, close } of the open place popup, so Undo can refresh it
+
+  // Q01: put a deleted visit back. Uses the latest saved copy of the place, so visits logged
+  // since the delete are kept; does nothing if the visit is already there.
+  async function undoVisit(placeId, visit) {
+    try {
+      await reload();
+      const cur = places.find(x => x.id === placeId);
+      if (!cur) { toast("That place was deleted, so the visit can't come back"); return; }
+      if ((cur.visits || []).some(v => v.id === visit.id)) return;
+      await store.update("places", placeId, { visits: [...(cur.visits || []), visit] });
+      toast("Visit restored ↩️");
+      await reload();
+      if (placePopup?.id === placeId) { placePopup.close(); showPlace(places.find(x => x.id === placeId)); }
+    } catch (err) {
+      console.warn("Undo failed", err);
+      toast("Couldn't undo. Please try again.");
+    }
+  }
+
   function showPlace(p) {
-    openModal({
+    const close = openModal({
+      onClose: () => { if (placePopup?.close === close) placePopup = null; },
       title: `${p.emoji || CATEGORIES[p.category] || "📍"} ${p.name}`,
       render(body, close) {
         const visits = [...(p.visits || [])].sort((a, b) => b.date.localeCompare(a.date));
@@ -259,8 +280,10 @@ export async function renderFood(view, ctx) {
           showPlace(places.find(x => x.id === p.id));
         });
         $$("[data-del-visit]", body).forEach(b => b.onclick = () => busy(b, async () => {
+          const gone = (p.visits || []).find(v => v.id === b.dataset.delVisit);
           await store.update("places", p.id, { visits: (p.visits || []).filter(v => v.id !== b.dataset.delVisit) });
           close(); await reload(); showPlace(places.find(x => x.id === p.id));
+          if (gone) toast("Visit deleted", 5000, { label: "Undo", run: () => undoVisit(p.id, gone) }); // Q01
         }));
         $("#edit-place", body).onclick = () => { close(); editPlace(p); };
         $("#del-place", body).onclick = (e) => busy(e.currentTarget, async () => {
@@ -270,6 +293,7 @@ export async function renderFood(view, ctx) {
         });
       },
     });
+    placePopup = { id: p.id, close };
   }
 
   /* ---------- add / edit ---------- */

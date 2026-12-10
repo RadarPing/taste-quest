@@ -1237,6 +1237,65 @@ def _(h: Harness):
     check(got == ["Alpha Eats", "Charlie Chow", "Bravo Bites", "Delta Dinner"], f"Unlocked date on All: {got}")
 
 
+def visit_ids(p: Page, name: str) -> list[str]:
+    return [v["id"] for x in my_places(p) if x["name"] == name for v in x.get("visits", [])]
+
+
+@test("Q01 deleting a visit shows Undo for 5 s, and Undo puts it back")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Undo Diner", status="visited", visits=[
+        {"id": "v1", "date": "2026-12-01", "spent": 12, "dish": "Brisket", "note": "", "rating": 4},
+        {"id": "v2", "date": "2026-12-05", "spent": 0, "dish": "Tacos", "note": "", "rating": 0}])
+    list_mode(p); reload(p)
+    before = len(h.errors)
+    open_place(p, "Undo Diner")
+    p.click("[data-del-visit=v1]")
+    p.wait_for_function("() => !document.querySelector('[data-del-visit=v1]')")
+    check(visit_ids(p, "Undo Diner") == ["v2"], f"after delete: {visit_ids(p, 'Undo Diner')}")
+    undo = p.locator(".toast .toast-action", has_text="Undo")
+    check(undo.count() == 1, "no Undo button in a toast")
+    check("Visit deleted" in p.locator(".toast.has-action").inner_text(), "toast doesn't say Visit deleted")
+    undo.click()
+    p.wait_for_selector("[data-del-visit=v1]")  # the open popup shows it again
+    ids = visit_ids(p, "Undo Diner")
+    check(sorted(ids) == ["v1", "v2"], f"after undo: {ids}")
+    v1 = [v for x in my_places(p) if x["name"] == "Undo Diner" for v in x["visits"] if v["id"] == "v1"][0]
+    check(v1["dish"] == "Brisket" and v1["spent"] == 12 and v1["rating"] == 4, f"restored visit changed: {v1}")
+    check(modals(p) == 1, f"{modals(p)} popups open after undo")
+    check(p.locator(".toast-action").count() == 0, "Undo button still there after use")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("Q01 Undo goes away after 5 s, and a used Undo can't add the visit twice")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Timer Taqueria", status="visited", visits=[
+        {"id": "t1", "date": "2026-12-01", "spent": 0, "dish": "", "note": "", "rating": 0}])
+    list_mode(p); reload(p)
+    open_place(p, "Timer Taqueria")
+    p.click("[data-del-visit=t1]")
+    p.wait_for_selector(".toast-action")
+    p.wait_for_timeout(4500)
+    check(p.locator(".toast-action").count() == 1, "Undo vanished before 5 s")
+    p.wait_for_timeout(900)
+    check(p.locator(".toast-action").count() == 0, "Undo still showing after 5 s")
+    check(visit_ids(p, "Timer Taqueria") == [], "visit came back without Undo")
+    # Second round: double-click Undo, the visit comes back once.
+    p.evaluate("""async () => { const s = tq.store, x = Object.values(s.db.places).find(x => x.name === 'Timer Taqueria');
+        await s.update('places', x.id, { visits: [{ id: 't2', date: '2026-12-02', spent: 0, dish: '', note: '', rating: 0 }] }); }""")
+    p.keyboard.press("Escape"); list_mode(p); reload(p)
+    open_place(p, "Timer Taqueria")
+    p.click("[data-del-visit=t2]")
+    p.wait_for_selector(".toast-action")
+    p.locator(".toast-action").dblclick()
+    p.wait_for_selector("[data-del-visit=t2]")
+    p.wait_for_timeout(300)
+    check(visit_ids(p, "Timer Taqueria") == ["t2"], f"double Undo gave {visit_ids(p, 'Timer Taqueria')}")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #
