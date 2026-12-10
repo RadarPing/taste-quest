@@ -14,6 +14,20 @@ const PIN_COLORS = ["#ff4f8b", "#ff8a3d", "#ffc93c", "#2ec4a0", "#3d8bff", "#8b5
 const pref = (k, d) => { try { return localStorage.getItem("tq-food-" + k) ?? d; } catch { return d; } };
 const setPref = (k, v) => { try { localStorage.setItem("tq-food-" + k, v); } catch { /* ignore */ } };
 const dropPref = (k) => { try { localStorage.removeItem("tq-food-" + k); } catch { /* ignore */ } };
+// Q06: "food  TRUCK" and "Foodtruck" are the same category as "Food truck". Returns the
+// existing spelling when the typed one matches it ignoring case and spaces: a built-in
+// category first, otherwise the spelling most of Dan's other places use. Else the typed text.
+const catKey = (c) => c.toLowerCase().replace(/\s+/g, "");
+export function matchCategory(typed, otherPlaces) {
+  const k = catKey(typed);
+  if (!k) return typed;
+  const builtIn = Object.keys(CATEGORIES).find(c => catKey(c) === k);
+  if (builtIn) return builtIn;
+  const counts = new Map();
+  for (const p of otherPlaces) if (p.category && catKey(p.category) === k) counts.set(p.category, (counts.get(p.category) || 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? typed;
+}
+
 const NO_FILTERS = { qText: "", category: "", price: "", minRating: "0", status: "", tag: "", fav: false };
 
 // Q03: the saved filters, checked against what's possible now. A value that no longer fits
@@ -451,7 +465,7 @@ export async function renderFood(view, ctx) {
           if (!fd.get("name").trim()) { toast("Give the place a name first"); return; } // B15
           const data = {
             uid: user.uid,
-            name: fd.get("name").trim(), category: fd.get("category").trim() || "Other", status: fd.get("status"),
+            name: fd.get("name").trim(), category: matchCategory(fd.get("category").trim().replace(/\s+/g, " "), places.filter(x => x.id !== existing?.id)) || "Other", status: fd.get("status"), // Q06
             address: fd.get("address").trim(), emoji: firstGraphemes(fd.get("emoji"), 1), color: p.color,
             lat: p.lat, lng: p.lng, price: p.price, rating: p.rating,
             tags: fd.get("tags").split(",").map(t => t.trim().toLowerCase()).filter(Boolean),

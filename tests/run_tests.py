@@ -1471,6 +1471,44 @@ def _(h: Harness):
     check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
 
 
+def save_new_place(p: Page, name: str, category: str) -> dict:
+    open_add_place(p)
+    p.fill("#place-form [name=name]", name)
+    p.fill("#place-form [name=category]", category)
+    p.click("#place-form [type=submit]")
+    p.wait_for_function("() => !document.querySelector('#place-form')")
+    return [x for x in my_places(p) if x["name"] == name][0]
+
+
+@test("Q06 a typed category that matches an existing one ignoring case and spaces uses its spelling")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Older One", category="Late Night Eats")
+    add_place(p, "Older Two", category="Late Night Eats")
+    add_place(p, "Odd One", category="late night eats")
+    list_mode(p); reload(p)
+    before = len(h.errors)
+    cases = [("A", "food truck", "Food truck"), ("B", "  FOODTRUCK ", "Food truck"), ("C", "bbq", "BBQ"),
+             ("D", "LATE   night eats", "Late Night Eats"), ("E", "latenighteats", "Late Night Eats"),
+             ("F", "Brand  New   Thing", "Brand New Thing"), ("G", "", "Other")]
+    for name, typed, want in cases:
+        got = save_new_place(p, f"Place {name}", typed)["category"]
+        check(got == want, f"typed {typed!r}: saved {got!r}, wanted {want!r}")
+    # The category filter now lists one "Late Night Eats", not several spellings.
+    cats = p.eval_on_selector_all("#f-category option", "os => os.map(o => o.textContent)")
+    check(cats.count("Late Night Eats") == 1 and "LATE   night eats" not in cats, f"category options: {cats}")
+    # Renaming the only place with a custom category to a new capitalisation keeps the new one.
+    add_place(p, "Solo", category="tiny diner"); reload(p)
+    open_place(p, "Solo"); p.click("#edit-place"); p.wait_for_selector("#place-form")
+    p.fill("#place-form [name=category]", "Tiny Diner")
+    p.click("#place-form [type=submit]")
+    p.wait_for_function("() => !document.querySelector('#place-form')")
+    got = [x for x in my_places(p) if x["name"] == "Solo"][0]["category"]
+    check(got == "Tiny Diner", f"renaming its own category gave {got!r}")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #
