@@ -1974,6 +1974,71 @@ def _(h: Harness):
     check(active_tab(p) == "active" and p.input_value("#a-sort") == "created", f"junk values used: {active_tab(p)}, {p.input_value('#a-sort')}")
 
 
+def day(p: Page, offset: int) -> str:
+    return p.evaluate("d => { const x = new Date(); x.setDate(x.getDate() + d); return x.toLocaleDateString('en-CA'); }", offset)
+
+
+@test("Q13 Due soon tab lists what's due within 3 days (and overdue); the menu badge counts them")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    for title, off in (("Overdue", -1), ("Today", 0), ("In three", 3), ("In four", 4)):
+        add_achievement(p, title, dueDate=day(p, off))
+    add_achievement(p, "No date")
+    add_achievement(p, "Done today", dueDate=day(p, 0), done=True, doneAt=p.evaluate("Date.now()"), firstUnlockedAt=p.evaluate("Date.now()"))
+    reload(p)  # lands on the Food page: the badge is filled at login, before Achievements is opened
+    p.wait_for_function("() => document.querySelector('#due-badge') && !document.querySelector('#due-badge').hidden")
+    check(p.inner_text("#due-badge") == "3", f"badge says {p.inner_text('#due-badge')!r}")
+    before = len(h.errors)
+    go(p, "#/achievements")
+    p.click("[data-tab=soon]")
+    check(ach_titles(p) == ["Overdue", "Today", "In three"], f"Due soon lists {ach_titles(p)}")
+    check(p.input_value("#a-sort") == "due", f"Due soon sort: {p.input_value('#a-sort')}")
+    # Completing one updates the list and the badge.
+    p.click(".ach-card:has-text('Today') [data-check]")
+    p.wait_for_function("() => document.querySelector('#due-badge').textContent === '2'")
+    p.wait_for_function("() => document.querySelectorAll('#a-list .ach-card').length === 2")
+    # Giving the far one a near date adds it.
+    p.click("[data-tab=all]")
+    p.click(".ach-card:has-text('In four') [data-edit]"); p.wait_for_selector("#ach-form")
+    p.fill("#ach-form [name=dueDate]", day(p, 1))
+    p.click("#ach-form [type=submit]")
+    p.wait_for_function("() => document.querySelector('#due-badge').textContent === '3'")
+    # Logging out hides it.
+    p.evaluate("tq.store.signOut()")
+    p.wait_for_selector("#auth-screen:not([hidden])")
+    check(p.locator("#due-badge").is_hidden(), "badge still showing after logout")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("Q13 no badge with nothing due; the Due soon tab says so and is remembered (Q12)")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_achievement(p, "Far off", dueDate=day(p, 30))
+    reload(p)
+    p.wait_for_timeout(300)
+    check(p.locator("#due-badge").is_hidden(), "badge shown with nothing due")
+    go(p, "#/achievements"); p.click("[data-tab=soon]")
+    check("Nothing due in the next 3 days" in p.inner_text("#a-list"), f"empty text: {p.inner_text('#a-list')!r}")
+    reload(p); go(p, "#/achievements")
+    check(p.get_attribute("[data-tab].active", "data-tab") == "soon", "Due soon tab not remembered")
+
+
+@test("Q13 the badge shows on the collapsed desktop menu and in the open one")
+def _(h: Harness):
+    p = h.page()  # 1280 px wide: the menu docks as a rail
+    h.signup(p)
+    add_achievement(p, "Soon", dueDate=day(p, 1))
+    for menu in ("0", "1"):
+        p.evaluate("m => localStorage.setItem('tq-menu', m)", menu)
+        reload(p)
+        p.wait_for_function("() => !document.querySelector('#due-badge').hidden")
+        box = p.locator("#due-badge").bounding_box()
+        check(box is not None and box["width"] > 0, f"badge not visible with tq-menu={menu}")
+        check(p.inner_text("#due-badge") == "1", f"badge text {p.inner_text('#due-badge')!r}")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

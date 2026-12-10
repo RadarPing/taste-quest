@@ -167,7 +167,12 @@ input[type="checkbox"] { width: auto; accent-color: var(--pink); }
 }
 .nav-link:hover { background: var(--bg-2); }
 .nav-link.active { background: linear-gradient(135deg, rgba(255, 79, 139, .16), rgba(255, 138, 61, .16)); color: var(--pink); }
-.nav-ico { font-size: 1.35rem; width: 28px; text-align: center; flex: none; }
+.nav-ico { font-size: 1.35rem; width: 28px; text-align: center; flex: none; position: relative; }
+/* Q13: count of achievements due soon, on the menu icon so it shows on the collapsed rail too */
+.nav-badge { position: absolute; top: -6px; right: -8px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px;
+  background: var(--pink); color: #fff; font-size: .68rem; font-weight: 900; line-height: 18px; text-align: center; font-family: inherit; }
+/* the collapsed rail hides each link's last span (its label); the badge must stay (hidden still wins via [hidden]) */
+.sidebar .nav-link .nav-ico .nav-badge { display: block; }
 .sidebar-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; flex-wrap: wrap; }
 .scrim { position: fixed; inset: 0; background: rgba(20, 10, 30, .35); z-index: 950; }
 

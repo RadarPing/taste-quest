@@ -2,7 +2,7 @@
 import { createStore } from "./store.js";
 import { $, $$, esc, toast, avatar, closeAllModals, confirmBox, onSave, friendlyAuthError, firstGraphemes, limitGraphemes, own } from "./ui.js";
 import { renderFood } from "./food.js";
-import { renderAchievements } from "./achievements.js";
+import { renderAchievements, setDueBadge } from "./achievements.js";
 import { renderPlayers, renderPlayer } from "./players.js";
 
 const store = await createStore();
@@ -63,6 +63,7 @@ store.onAuth(async (user) => {
     navId++;
     cleanup?.(); cleanup = null;
     ctx.leaveGuard = null; // Q09
+    setDueBadge([]); // Q13: nothing to show when logged out
     closeAllModals();
     $("#view").innerHTML = "";
     $("#app").hidden = true;
@@ -84,6 +85,7 @@ store.onAuth(async (user) => {
   $("#auth-screen").hidden = true;
   $("#app").hidden = false;
   $("#backend-badge").textContent = store.mode === "local" ? "🧪 Local demo" : "🌐 Online";
+  refreshDueBadge(); // Q13
   // B11: setting location.hash would fire hashchange and render a second time (two maps).
   // replaceState changes the URL without that event, so route() runs exactly once.
   if (!location.hash) history.replaceState(null, "", "#/food");
@@ -107,6 +109,18 @@ wide.addEventListener("change", () => setMenu(false));
 $$(".nav-link").forEach(a => a.addEventListener("click", () => { if (!wide.matches) setMenu(false); }));
 $("#logout-btn").onclick = () => store.signOut();
 $("#me-btn").onclick = () => ctx.go("#/me");
+
+// Q13: the menu's "due soon" number. The Achievements page updates it as it changes; this
+// covers login and coming back to the app later (the date may have moved on).
+async function refreshDueBadge() {
+  const uid = ctx.user?.uid;
+  if (!uid) return;
+  try {
+    const items = await store.list("achievements", uid);
+    if (ctx.user?.uid === uid) setDueBadge(items);
+  } catch (e) { console.warn("Due-soon count failed", e); }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshDueBadge(); });
 
 function drawMe() { $("#me-btn").innerHTML = avatar(ctx.profile); }
 

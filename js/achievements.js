@@ -1,6 +1,6 @@
 // Achievements: a to-do list where each item is a custom-designed badge
 // that "unlocks" with a celebration animation when completed.
-import { $, $$, esc, toast, openModal, confirmBox, fmtDate, today, onSave, firstGraphemes, limitGraphemes } from "./ui.js";
+import { $, $$, esc, toast, openModal, confirmBox, fmtDate, today, localDate, onSave, firstGraphemes, limitGraphemes } from "./ui.js";
 import { ANIMATIONS, SHAPES, iconHTML, celebrate, particles } from "./fx.js";
 
 const EMOJIS = ["🏆", "🥇", "⭐", "🔥", "💎", "👑", "🎯", "🚀", "🌮", "🍕", "🍣", "🍜", "🍔", "🌶️", "🍩", "🧁", "☕", "🍺", "🥑", "🍳", "🗺️", "🚶", "🏃", "💪", "📚", "🎨", "🎸", "🌱", "🧠", "❤️", "🐉", "🦄"];
@@ -75,7 +75,22 @@ export function checkTracked(ctx) {
 }
 
 // Q12: tab and sort are remembered in this browser, like the food page's view and sort
-const TABS = ["active", "done", "all"], SORTS = ["created", "due", "points", "title", "unlocked"];
+// Q13: "due soon" = not unlocked and due within the next 3 days, or already overdue (local dates, B05)
+export function dueSoon(a, now = new Date()) {
+  const limit = new Date(now); limit.setDate(limit.getDate() + 3);
+  return !a.done && typeof a.dueDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(a.dueDate) && a.dueDate <= localDate(limit);
+}
+// Q13: the number on the Achievements menu link
+export function setDueBadge(items) {
+  const el = document.getElementById("due-badge");
+  if (!el) return;
+  const n = (items || []).filter(a => dueSoon(a)).length;
+  el.textContent = n > 99 ? "99+" : String(n);
+  el.hidden = !n;
+  el.title = n ? `${n} due soon` : "";
+}
+
+const TABS = ["active", "done", "all", "soon"], SORTS = ["created", "due", "points", "title", "unlocked"];
 const achPref = (k, ok) => { try { const v = localStorage.getItem("tq-ach-" + k); return ok.includes(v) ? v : null; } catch { return null; } };
 const setAchPref = (k, v) => { try { localStorage.setItem("tq-ach-" + k, v); } catch { /* ignore */ } };
 
@@ -83,11 +98,12 @@ export async function renderAchievements(view, ctx) {
   const { store, user } = ctx;
   let [items, places] = await Promise.all([store.list("achievements", user.uid), store.list("places", user.uid)]);
   items = migrate(items); // Q11
+  setDueBadge(items); // Q13
   if (!view.isConnected) return; // B01: left this page while it loaded
   // B20: sort is null until Dan picks one; then the tab's default is used (Unlocked date on Unlocked, Newest elsewhere)
   // Q12: a saved sort is one Dan picked; with none, B20's per-tab default still applies
   const f = { tab: achPref("tab", TABS) || "active", cat: "", q: "", sort: achPref("sort", SORTS) };
-  const sortKey = () => f.sort || (f.tab === "done" ? "unlocked" : "created");
+  const sortKey = () => f.sort || (f.tab === "done" ? "unlocked" : f.tab === "soon" ? "due" : "created"); // Q13: soonest first
 
   view.innerHTML = `
     <div class="card" style="margin-bottom:14px">
@@ -101,6 +117,7 @@ export async function renderAchievements(view, ctx) {
       <div class="seg">
         <button data-tab="active">🎯 In progress</button>
         <button data-tab="done">🏆 Unlocked</button>
+        <button data-tab="soon">⏰ Due soon</button>
         <button data-tab="all">All</button>
       </div>
       <input type="search" class="grow" id="a-q" placeholder="Search achievements…" />
@@ -136,7 +153,7 @@ export async function renderAchievements(view, ctx) {
     $("#bar").style.width = `${pts % 100}%`;
 
     let list = items.filter(i =>
-      (f.tab === "all" || (f.tab === "done" ? i.done : !i.done)) &&
+      (f.tab === "all" || (f.tab === "soon" ? dueSoon(i) : f.tab === "done" ? i.done : !i.done)) &&
       (!f.cat || i.category === f.cat) &&
       (!f.q || `${i.title} ${i.description}`.toLowerCase().includes(f.q)));
     const newest = (a, b) => (b.createdAt || 0) - (a.createdAt || 0);
@@ -157,7 +174,7 @@ export async function renderAchievements(view, ctx) {
       return;
     }
     if (!list.length) {
-      host.innerHTML = `<div class="empty"><div class="big">${f.tab === "done" ? "🔒" : "🎉"}</div><p>${f.tab === "done" ? "Nothing unlocked yet — go get one!" : f.tab === "active" ? "All caught up! Everything's unlocked." : "No matches."}</p></div>`;
+      host.innerHTML = `<div class="empty"><div class="big">${f.tab === "done" ? "🔒" : "🎉"}</div><p>${f.tab === "done" ? "Nothing unlocked yet — go get one!" : f.tab === "active" ? "All caught up! Everything's unlocked." : f.tab === "soon" ? "Nothing due in the next 3 days." : "No matches."}</p></div>`;
       return;
     }
     host.innerHTML = `<div class="grid-cards">${list.map(card).join("")}</div>`;
@@ -249,6 +266,7 @@ export async function renderAchievements(view, ctx) {
   async function reload() {
     const [a, pl] = await Promise.all([store.list("achievements", user.uid), store.list("places", user.uid)]);
     items = migrate(a); places = pl; // Q11, Q10
+    setDueBadge(items); // Q13
     if (view.isConnected) draw(); // B01
   }
 
