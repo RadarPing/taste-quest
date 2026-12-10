@@ -70,6 +70,12 @@ function friendlyAuthError(err) {
 store.onAuth(async (user) => {
   ctx.user = user;
   if (!user) {
+    // B08: shut down the page that was open (Players timer, maps) and anything it left
+    // on screen. navId++ also marks any render still loading as stale (B01).
+    navId++;
+    cleanup?.(); cleanup = null;
+    closeAllModals();
+    $("#view").innerHTML = "";
     $("#app").hidden = true;
     $("#auth-screen").hidden = false;
     return;

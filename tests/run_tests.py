@@ -662,6 +662,24 @@ def _(h: Harness):
     check(n == 0, f"{n} timer(s) still running after logout")
 
 
+@test("B08 log out with a popup open, log in as someone else: no leftovers")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, "Alpha")
+    add_place(p, "Alpha Diner"); list_mode(p); reload(p)
+    open_place(p, "Alpha Diner")                         # leave a popup open
+    p.evaluate("tq.store.signOut()")
+    p.wait_for_selector("#auth-screen:not([hidden])")
+    check(modals(p) == 0, f"{modals(p)} popup(s) still open on the login screen")
+    check(p.locator("#view").inner_html().strip() == "", "the old page is still in #view behind the login screen")
+    h.signup(p, "Bravo")                                 # list mode is still saved from Alpha's run
+    p.wait_for_selector(".place-card, #view .empty")
+    check(p.locator(".place-card:has-text('Alpha Diner')").count() == 0, "Alpha's place shows for Bravo")
+    check(modals(p) == 0, "a popup from Alpha's session is open")
+    check(p.locator("#view > .page").count() == 1, f"{p.locator('#view > .page').count()} page boxes in #view")
+    check(p.evaluate("tq.profile.name") == "Bravo", "profile is not Bravo's")
+
+
 # ---- Phase 3 ----------------------------------------------------------------- #
 
 @test("B04 double-tap Log visit saves one visit")
