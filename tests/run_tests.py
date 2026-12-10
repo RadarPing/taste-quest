@@ -808,6 +808,20 @@ def _(h: Harness):
     check(names == ["From Tab A", "From Tab B"], f"saved places: {names}")
 
 
+@test("B10 a tab sees a place saved in another tab without reloading")
+def _(h: Harness):
+    ctx = h.context()
+    a = h.page(ctx)
+    h.signup(a)
+    b = h.page(ctx)
+    h.open(b, "#/food")
+    wait_ready(b)
+    add_place(a, "Seen In B")
+    b.wait_for_function("() => Object.values(tq.store.db.places).some(p => p.name === 'Seen In B')", timeout=3000)
+    names = b.evaluate("tq.store.list('places', tq.user.uid).then(l => l.map(p => p.name))")
+    check(names == ["Seen In B"], f"tab B lists {names}")
+
+
 @test("B14 pin emoji keeps 🧑‍🍳")
 def _(h: Harness):
     p = h.page()

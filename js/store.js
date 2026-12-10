@@ -48,6 +48,14 @@ class LocalStore {
   constructor() {
     this.db = this.#load();
     if (!this.db.seeded) this.#seed();
+    // B10: another tab saved; pick up its data so reads here aren't stale.
+    addEventListener("storage", (e) => { if (e.key === this.#key) this.#refresh(); });
+  }
+  // B10: re-read what's in localStorage now. Every write calls this right before it
+  // changes its one document, so the save keeps whatever other tabs added meanwhile.
+  #refresh() {
+    const fresh = this.#load();
+    if (fresh.seeded) this.db = fresh;
   }
   #load() {
     try {
@@ -85,7 +93,9 @@ class LocalStore {
     if (Object.values(this.db.users).some(u => u.email === email)) throw new Error("That email already has an account. Try logging in.");
     const id = uid();
     const salt = uid();
-    this.db.users[id] = { email, salt, pw: await this.#hash(password, salt) };
+    const pw = await this.#hash(password, salt);
+    this.#refresh(); // B10
+    this.db.users[id] = { email, salt, pw };
     this.db.profiles[id] = defaultProfile(id, name || email.split("@")[0]);
     this.#save();
     localStorage.setItem(this.#sessKey, id);
@@ -107,6 +117,7 @@ class LocalStore {
 
   async getProfile(id) { return this.db.profiles[id] || null; }
   async saveProfile(id, data) {
+    this.#refresh(); // B10
     this.db.profiles[id] = { ...this.db.profiles[id], ...data, id };
     this.#save();
   }
@@ -118,15 +129,18 @@ class LocalStore {
   async listAll(col) { return Object.values(this.db[col]); }
   async add(col, data) {
     const id = uid();
+    this.#refresh(); // B10
     this.db[col][id] = { ...data, id, createdAt: Date.now(), updatedAt: Date.now() };
     this.#save();
     return id;
   }
   async update(col, id, patch) {
+    this.#refresh(); // B10
     this.db[col][id] = { ...this.db[col][id], ...patch, id, updatedAt: Date.now() };
     this.#save();
   }
   async remove(col, id) {
+    this.#refresh(); // B10
     delete this.db[col][id];
     this.#save();
   }
@@ -135,6 +149,7 @@ class LocalStore {
   }
   async addActivity(entry) {
     const id = uid();
+    this.#refresh(); // B10
     // One browser, so the local clock is fine here (B03).
     this.db.activity[id] = { ...entry, text: clipFeedText(entry.text), id, at: Date.now() };
     this.#save();
