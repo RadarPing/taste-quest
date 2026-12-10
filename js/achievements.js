@@ -1,6 +1,6 @@
 // Achievements: a to-do list where each item is a custom-designed badge
 // that "unlocks" with a celebration animation when completed.
-import { $, $$, esc, toast, openModal, confirmBox, fmtDate, today } from "./ui.js";
+import { $, $$, esc, toast, openModal, confirmBox, fmtDate, today, onSave } from "./ui.js";
 import { ANIMATIONS, SHAPES, iconHTML, celebrate, particles } from "./fx.js";
 
 const EMOJIS = ["🏆", "🥇", "⭐", "🔥", "💎", "👑", "🎯", "🚀", "🌮", "🍕", "🍣", "🍜", "🍔", "🌶️", "🍩", "🧁", "☕", "🍺", "🥑", "🍳", "🗺️", "🚶", "🏃", "💪", "📚", "🎨", "🎸", "🌱", "🧠", "❤️", "🐉", "🦄"];
@@ -239,8 +239,7 @@ export async function renderAchievements(view, ctx) {
         $("[data-cancel]", body).onclick = close;
         paint();
 
-        $("#ach-form", body).onsubmit = async (e) => {
-          e.preventDefault();
+        $("#ach-form", body).onsubmit = onSave(async (e) => {
           const fd = new FormData(e.target);
           const oldSteps = existing?.steps || [];
           const steps = fd.get("steps").split("\n").map(s => s.trim()).filter(Boolean)
@@ -258,7 +257,7 @@ export async function renderAchievements(view, ctx) {
             toast("Achievement created 🎯");
           }
           close(); reload();
-        };
+        });
       },
     });
   }

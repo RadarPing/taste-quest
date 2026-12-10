@@ -1,6 +1,6 @@
 // App shell: auth screen, collapsible menu, hash routing, profile editing.
 import { createStore } from "./store.js";
-import { $, $$, esc, toast, avatar, closeAllModals } from "./ui.js";
+import { $, $$, esc, toast, avatar, closeAllModals, onSave } from "./ui.js";
 import { renderFood } from "./food.js";
 import { renderAchievements } from "./achievements.js";
 import { renderPlayers, renderPlayer } from "./players.js";
@@ -42,11 +42,8 @@ $$("[data-auth-tab]").forEach(btn => btn.onclick = () => {
   $("#auth-error").hidden = true;
 });
 
-$("#auth-form").onsubmit = async (e) => {
-  e.preventDefault();
+$("#auth-form").onsubmit = onSave(async (e) => {
   const f = Object.fromEntries(new FormData(e.target));
-  const btn = $("#auth-submit");
-  btn.disabled = true;
   $("#auth-error").hidden = true;
   try {
     if (authMode === "signup") await store.signUp(f);
@@ -55,8 +52,8 @@ $("#auth-form").onsubmit = async (e) => {
   } catch (err) {
     $("#auth-error").textContent = friendlyAuthError(err);
     $("#auth-error").hidden = false;
-  } finally { btn.disabled = false; }
-};
+  }
+});
 
 function friendlyAuthError(err) {
   const code = err.code || "";
@@ -201,8 +198,7 @@ function renderMe(view) {
     $$("[data-col]", view).forEach(x => x.classList.toggle("on", x === b)); preview();
   });
   $("[name=color]", view).oninput = (e) => { p.color = e.target.value; preview(); };
-  $("#me-form").onsubmit = async (e) => {
-    e.preventDefault();
+  $("#me-form").onsubmit = onSave(async (e) => {
     const f = new FormData(e.target);
     const data = { name: f.get("name").trim(), bio: f.get("bio").trim(), avatar: p.avatar, color: p.color };
     await store.saveProfile(ctx.user.uid, data);
@@ -210,7 +206,7 @@ function renderMe(view) {
     await ctx.refreshProfiles();
     $("#me-name").textContent = data.name;
     toast("Profile saved ✨");
-  };
+  });
 }
 
 // expose for debugging in the console

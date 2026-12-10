@@ -17,6 +17,18 @@ export function toast(msg, ms = 2600) {
 
 const openClosers = new Set();
 /** Close every open modal (used when navigating to another section). */
+// B04: run a save once per tap. The button is disabled before the first await, so a
+// second tap (or Enter) while saving does nothing; it is re-enabled even if the save fails.
+export async function busy(btn, fn) {
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  try { return await fn(); }
+  finally { btn.disabled = false; }
+}
+const submitBtn = (form) => form.querySelector("[type=submit]") || form.querySelector("button:not([type])");
+// B04: onsubmit handler wrapper: preventDefault, then busy() on the form's submit button.
+export const onSave = (fn) => (e) => { e.preventDefault(); return busy(submitBtn(e.target), () => fn(e)); };
+
 export function closeAllModals() { [...openClosers].forEach(c => c()); }
 
 /** Opens a modal. `render(body, close)` fills it. Returns close(). */

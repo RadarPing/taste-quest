@@ -1,6 +1,6 @@
 // Food Map & Diary: a little database of food places with a map view,
 // a list view (with grouping), filters, and a visit history per place.
-import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, today, ratingInput, priceInput, safeColor } from "./ui.js";
+import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, today, ratingInput, priceInput, safeColor, busy, onSave } from "./ui.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
 
 export const CATEGORIES = {
@@ -244,8 +244,7 @@ export async function renderFood(view, ctx) {
           </div>`;
         let vr = 0;
         ratingInput($("#visit-rating", body), 0, v => vr = v);
-        $("#visit-form", body).onsubmit = async (e) => {
-          e.preventDefault();
+        $("#visit-form", body).onsubmit = onSave(async (e) => {
           const fd = Object.fromEntries(new FormData(e.target));
           const visit = { id: Date.now().toString(36), date: fd.date, spent: fd.spent ? +fd.spent : 0, dish: fd.dish.trim(), note: fd.note.trim(), rating: vr };
           const patch = { visits: [...(p.visits || []), visit] };
@@ -256,17 +255,17 @@ export async function renderFood(view, ctx) {
           toast("Visit logged 🍴");
           close(); await reload();
           showPlace(places.find(x => x.id === p.id));
-        };
-        $$("[data-del-visit]", body).forEach(b => b.onclick = async () => {
+        });
+        $$("[data-del-visit]", body).forEach(b => b.onclick = () => busy(b, async () => {
           await store.update("places", p.id, { visits: (p.visits || []).filter(v => v.id !== b.dataset.delVisit) });
           close(); await reload(); showPlace(places.find(x => x.id === p.id));
-        });
+        }));
         $("#edit-place", body).onclick = () => { close(); editPlace(p); };
-        $("#del-place", body).onclick = async () => {
+        $("#del-place", body).onclick = (e) => busy(e.currentTarget, async () => {
           if (!(await confirmBox(`Delete “${p.name}” and its ${visits.length} visit(s)?`))) return;
           await store.remove("places", p.id);
           close(); toast("Deleted"); reload();
-        };
+        });
       },
     });
   }
@@ -359,8 +358,7 @@ export async function renderFood(view, ctx) {
           });
         };
 
-        $("#place-form", body).onsubmit = async (e) => {
-          e.preventDefault();
+        $("#place-form", body).onsubmit = onSave(async (e) => {
           const fd = new FormData(e.target);
           const data = {
             uid: user.uid,
@@ -382,7 +380,7 @@ export async function renderFood(view, ctx) {
             toast("Place added 🎉");
           }
           close(); reload();
-        };
+        });
       },
     });
   }

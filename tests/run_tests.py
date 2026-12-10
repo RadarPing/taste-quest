@@ -682,6 +682,39 @@ def _(h: Harness):
 
 # ---- Phase 3 ----------------------------------------------------------------- #
 
+@test("B04 double-click Save on place, achievement and profile forms saves once")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    list_mode(p); reload(p)
+    for m in ("add", "update", "saveProfile"):
+        slow_store(p, m, 400)
+    open_add_place(p)
+    p.fill("#place-form [name=name]", "Once Only")
+    p.dblclick("#place-form button[type=submit]")
+    p.wait_for_selector(".place-card:has-text('Once Only')")
+    p.wait_for_timeout(900)
+    check(len(my_places(p)) == 1, f"{len(my_places(p))} places saved")
+    check(len(my_activity(p, "place")) == 1, f"{len(my_activity(p, 'place'))} place posts")
+    go(p, "#/achievements")
+    p.click("#a-new")
+    p.fill("#ach-form [name=title]", "Once Goal")
+    p.dblclick("#ach-form button[type=submit]")
+    p.wait_for_selector(".ach-card:has-text('Once Goal')")
+    p.wait_for_timeout(900)
+    check(len(my_achievements(p)) == 1, f"{len(my_achievements(p))} achievements saved")
+    check(len(my_activity(p, "goal")) == 1, f"{len(my_activity(p, 'goal'))} goal posts")
+    go(p, "#/me")
+    p.fill("#me-form [name=name]", "Twice Clicked")
+    p.evaluate("""() => { window.__saves = 0; const s = tq.store.saveProfile.bind(tq.store);
+                         tq.store.saveProfile = (...a) => { window.__saves++; return s(...a); }; }""")
+    p.dblclick("#me-form button[type=submit]")
+    p.wait_for_timeout(1200)
+    check(p.evaluate("window.__saves") == 1, f"profile saved {p.evaluate('window.__saves')} times")
+    check(my_profile(p)["name"] == "Twice Clicked", "profile name didn't save")
+    check(p.locator("#me-form button[type=submit]").is_enabled(), "Save button stayed disabled after saving")
+
+
 @test("B04 double-tap Log visit saves one visit")
 def _(h: Harness):
     p = h.page()
