@@ -83,13 +83,13 @@ export async function renderPlayer(view, ctx, id) {
   if (!view.isConnected) return; // B01
   const p = ctx.profiles[id];
   if (!p) { view.innerHTML = `<div class="empty"><div class="big">🤷</div><p>Player not found.</p><a class="btn" href="#/players">Back</a></div>`; return; }
-  const [places, achs, acts] = await Promise.all([store.list("places", id), store.list("achievements", id), store.listActivity(100)]);
+  // B12: ask for this player's posts directly; the old "newest 100 of everyone" missed them.
+  const [places, achs, mine] = await Promise.all([store.list("places", id), store.list("achievements", id), store.listActivityFor(id, 15)]);
   if (!view.isConnected) return; // B01
   const unlocked = achs.filter(a => a.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   const goals = achs.filter(a => !a.done);
   const pts = unlocked.reduce((s, a) => s + (+a.points || 0), 0);
   const visits = places.reduce((s, x) => s + (x.visits?.length || 0), 0);
-  const mine = acts.filter(a => a.uid === id).slice(0, 15);
   const isMe = id === ctx.user.uid;
   const topPlaces = [...places].sort((a, b) => (!!b.favorite - !!a.favorite) || (b.rating || 0) - (a.rating || 0));
 

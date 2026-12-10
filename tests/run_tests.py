@@ -822,6 +822,25 @@ def _(h: Harness):
     check(names == ["Seen In B"], f"tab B lists {names}")
 
 
+@test("B12 a player's page shows their posts even under 120 newer posts by others")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    p.evaluate("""() => {
+        const db = tq.store.db, me = tq.user.uid, t0 = Date.now() - 3600e3;
+        db.activity['b12-mine'] = { id: 'b12-mine', uid: me, type: 'place', icon: '📍', text: 'B12 my old post', at: t0 };
+        for (let i = 0; i < 120; i++)
+            db.activity['b12-' + i] = { id: 'b12-' + i, uid: 'demo-maya', type: 'visit', icon: '🌮', text: 'spam ' + i, at: t0 + 1000 + i };
+        localStorage.setItem('tq-db-v1', JSON.stringify(db));
+    }""")
+    reload(p)
+    uid = p.evaluate("tq.user.uid")
+    go(p, f"#/player/{uid}")
+    p.wait_for_selector(".profile-head")
+    check(p.locator(".feed li:has-text('B12 my old post')").count() == 1, "the player's own post is missing from their page")
+    check(p.locator(".feed li:has-text('spam')").count() == 0, "another player's posts show on this page")
+
+
 @test("B14 pin emoji keeps 🧑‍🍳")
 def _(h: Harness):
     p = h.page()

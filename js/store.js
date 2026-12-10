@@ -147,6 +147,10 @@ class LocalStore {
   async listActivity(limit = 50) {
     return Object.values(this.db.activity).sort((a, b) => b.at - a.at).slice(0, limit);
   }
+  // B12: one player's newest posts, however many newer posts other players have made.
+  async listActivityFor(uid, limit = 15) {
+    return Object.values(this.db.activity).filter(a => a.uid === uid).sort((a, b) => b.at - a.at).slice(0, limit);
+  }
   async addActivity(entry) {
     const id = uid();
     this.#refresh(); // B10
@@ -242,6 +246,13 @@ class FirebaseStore {
     await this.F.updateDoc(this.F.doc(this.db, col, id), { ...patch, updatedAt: this.F.serverTimestamp() });
   }
   async remove(col, id) { await this.F.deleteDoc(this.F.doc(this.db, col, id)); }
+  // B12: needs a composite index (uid ascending, at descending). The first run logs a
+  // Firestore error whose link creates it in one click.
+  async listActivityFor(uid, max = 15) {
+    const { collection, query, where, orderBy, limit, getDocs } = this.F;
+    const snap = await getDocs(query(collection(this.db, "activity"), where("uid", "==", uid), orderBy("at", "desc"), limit(max)));
+    return snap.docs.map(d => fromDoc(d.data(), d.id));
+  }
   async listActivity(max = 50) {
     const { collection, query, orderBy, limit, getDocs } = this.F;
     const snap = await getDocs(query(collection(this.db, "activity"), orderBy("at", "desc"), limit(max)));
