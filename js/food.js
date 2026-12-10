@@ -148,8 +148,10 @@ export async function renderFood(view, ctx) {
       const pop = document.createElement("div");
       pop.innerHTML = `<h3>${esc(p.name)}</h3><div>${priceTag(p.price)} · ${stars(p.rating)}</div>
         <div class="muted" style="margin:.3rem 0">${esc(p.category || "")} · ${STATUSES[p.status] || ""}</div>
-        <button class="btn btn-sm btn-primary">Open</button>`;
-      pop.querySelector("button").onclick = () => showPlace(p);
+        <button class="btn btn-sm btn-primary" data-pop="open">Open</button>
+        <button class="btn btn-sm btn-blue" data-pop="visit">＋ Log visit</button>`;
+      pop.querySelector("[data-pop=open]").onclick = () => showPlace(p);
+      pop.querySelector("[data-pop=visit]").onclick = () => { map?.closePopup(); showPlace(p, { logVisit: true }); }; // Q02
       m.bindPopup(pop);
     }
     // B01: no zoom animation on first view; removing a map mid-animation throws in Leaflet.
@@ -224,8 +226,9 @@ export async function renderFood(view, ctx) {
     }
   }
 
-  function showPlace(p) {
+  function showPlace(p, { logVisit = false } = {}) {
     const close = openModal({
+      focus: logVisit ? "#visit-form [name=dish]" : undefined, // Q02: straight to the visit form
       onClose: () => { if (placePopup?.close === close) placePopup = null; },
       title: `${p.emoji || CATEGORIES[p.category] || "📍"} ${p.name}`,
       render(body, close) {

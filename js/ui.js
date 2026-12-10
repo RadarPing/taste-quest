@@ -119,8 +119,9 @@ export function safeUrl(v) {
 
 export function closeAllModals() { [...modalStack].reverse().forEach(c => c()); }
 
-/** Opens a modal. `render(body, close)` fills it. Returns close(). */
-export function openModal({ title, render, onClose }) {
+/** Opens a modal. `render(body, close)` fills it. Returns close().
+ *  `focus` (optional, Q02): a selector to focus and scroll into view instead of the first field. */
+export function openModal({ title, render, onClose, focus }) {
   const back = document.createElement("div");
   back.className = "modal-back";
   back.innerHTML = `
@@ -140,7 +141,11 @@ export function openModal({ title, render, onClose }) {
   modalStack.push(close);
   $("#modal-root").append(back);
   render($(".modal-body", back), close);
-  setTimeout(() => $("input, select, textarea", back)?.focus({ preventScroll: true }), 50);
+  setTimeout(() => {
+    const el = (focus && $(focus, back)) || $("input, select, textarea", back);
+    el?.focus({ preventScroll: true });
+    if (focus && el) el.scrollIntoView({ block: "center" });
+  }, 50);
   return close;
 }
 

@@ -1296,6 +1296,39 @@ def _(h: Harness):
     check(visit_ids(p, "Timer Taqueria") == ["t2"], f"double Undo gave {visit_ids(p, 'Timer Taqueria')}")
 
 
+@test("Q02 Log visit in the map pin popup opens the place with the visit form focused")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    long_notes = "\n".join(f"Line {i} of notes" for i in range(60))  # pushes the visit form down
+    add_place(p, "Pin Popup Pho", notes=long_notes)
+    p.evaluate("localStorage.setItem('tq-food-mode', 'map')"); reload(p)
+    before = len(h.errors)
+    p.wait_for_selector(".place-pin")
+    p.click(".place-pin")
+    p.wait_for_selector(".leaflet-popup [data-pop=visit]")
+    check(p.locator(".leaflet-popup [data-pop=open]").count() == 1, "the Open button is gone")
+    p.click(".leaflet-popup [data-pop=visit]")
+    p.wait_for_selector("#visit-form")
+    p.wait_for_function("() => document.activeElement?.matches('#visit-form [name=dish]')")
+    check(modals(p) == 1, f"{modals(p)} popups open")
+    p.wait_for_timeout(300)  # Leaflet fades a closed popup out over 200 ms before removing it
+    check(p.locator(".leaflet-popup").count() == 0, "the map popup is still open")
+    in_view = p.evaluate("""() => { const r = document.querySelector('#visit-form [name=dish]').getBoundingClientRect();
+        const m = document.querySelector('.modal').getBoundingClientRect(); return r.top >= m.top && r.bottom <= m.bottom; }""")
+    check(in_view, "the visit form isn't scrolled into view")
+    p.keyboard.type("Pho tai")
+    p.click("#visit-form [type=submit]")
+    p.wait_for_function("() => document.querySelectorAll('#visits .visit').length === 1")
+    v = [x for x in my_places(p) if x["name"] == "Pin Popup Pho"][0]["visits"]
+    check(len(v) == 1 and v[0]["dish"] == "Pho tai", f"visits saved: {v}")
+    # Open still behaves as before: the place popup with the first field (the date) focused.
+    p.keyboard.press("Escape")
+    p.click(".place-pin"); p.click(".leaflet-popup [data-pop=open]")
+    p.wait_for_function("() => document.activeElement?.matches('#visit-form [name=date]')")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #
