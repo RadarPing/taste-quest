@@ -161,7 +161,7 @@ export async function renderFood(view, ctx) {
     let fit = false;
     if (!map) {
       fit = true;
-      body.innerHTML = `<div class="map-wrap"><div id="food-map"></div><div class="map-hint">Right-click the map, or tap 📍 Drop pin here, to add a place</div><button type="button" class="btn btn-sm map-drop" id="drop-pin">📍 Drop pin here</button></div>`;
+      body.innerHTML = `<div class="map-wrap"><div id="food-map"></div><div class="map-hint">Right-click the map, or tap 📍 Drop pin here, to add a place</div><div class="map-actions"><button type="button" class="btn btn-sm" id="near-me">🧭 Near me</button><button type="button" class="btn btn-sm" id="drop-pin">📍 Drop pin here</button></div></div>`;
       if (!window.L) { body.innerHTML = `<div class="empty"><div class="big">🗺️</div>Map library couldn't load (offline?). Try the List view.</div>`; return; }
       map = L.map("food-map").setView(DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
@@ -169,6 +169,11 @@ export async function renderFood(view, ctx) {
       map.on("contextmenu", (e) => editPlace(null, { lat: e.latlng.lat, lng: e.latlng.lng }));
       // B19: iPhone Safari has no long-press contextmenu, so a button adds a place at the map's center
       $("#drop-pin", body).onclick = () => { if (!map) return; const c = map.getCenter(); editPlace(null, { lat: c.lat, lng: c.lng }); };
+      // Q04: center the map on where Dan is (then Drop pin here adds a place there)
+      $("#near-me", body).onclick = (e) => busy(e.currentTarget, async () => {
+        const at = await myLocation();
+        if (at && map) map.setView([at.lat, at.lng], 16, { animate: false });
+      });
       setTimeout(() => $(".map-hint", body)?.remove(), 5000);
       setTimeout(() => map?.invalidateSize(), 50);
     }
@@ -362,6 +367,7 @@ export async function renderFood(view, ctx) {
             </label>
             <div id="geo-results"></div>
             <div class="field">Map pin <span class="muted" style="font-weight:600">— tap the map to place / move it</span>
+              <button type="button" class="btn btn-sm" id="pin-near" style="margin-left:auto">🧭 Near me</button>
               <div id="pick-map" class="pick-map"></div>
             </div>
             <div class="row">
@@ -403,6 +409,15 @@ export async function renderFood(view, ctx) {
           setTimeout(() => pickMap?.invalidateSize(), 120);
           if (at && !p.address) reverseGeocode(at.lat, at.lng).then(a => { if (a && !$("[name=address]", body).value) $("[name=address]", body).value = a; });
         } else $("#pick-map", body).outerHTML = `<p class="muted">Map unavailable offline.</p>`;
+
+        // Q04: put the pin where Dan is; fill the address if it's empty
+        $("#pin-near", body).onclick = (e) => busy(e.currentTarget, async () => {
+          const at = await myLocation();
+          if (!at || !body.isConnected) return;
+          setPin(at.lat, at.lng, true);
+          const addr = $("[name=address]", body);
+          if (!addr.value.trim()) addr.value = await reverseGeocode(at.lat, at.lng) || "";
+        });
 
         $("#geo", body).onclick = async () => {
           const q = $("[name=address]", body).value.trim() || $("[name=name]", body).value.trim();
@@ -452,6 +467,24 @@ export async function renderFood(view, ctx) {
 
   draw();
   return () => destroyMap();
+}
+
+/* ---------- Q04: where am I? ---------- */
+// Resolves to { lat, lng }, or null after showing a toast that says why (no permission,
+// no signal, too slow, or no location support). Never hangs: gives up after 10 s.
+function myLocation() {
+  if (!navigator.geolocation) { toast("This browser can't share your location"); return Promise.resolve(null); }
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      (err) => {
+        toast(err.code === 1 ? "Location is blocked. Allow it for this site in your browser settings to use Near me."
+          : err.code === 3 ? "Finding your location took too long. Try again."
+          : "Couldn't find your location right now.");
+        resolve(null);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+  });
 }
 
 /* ---------- OpenStreetMap Nominatim geocoding (free, be gentle) ---------- */

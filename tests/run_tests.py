@@ -1387,6 +1387,55 @@ def _(h: Harness):
     check(visible_cards(p) == ["🌮Only Place"], "a damaged saved copy broke the page")
 
 
+HERE = {"latitude": 30.2500, "longitude": -97.7500}  # a spot in Austin away from the default center
+
+
+@test("Q04 Near me centers the food map and sets the pin in the add form")
+def _(h: Harness):
+    p = h.page(geolocation=HERE, permissions=["geolocation"])
+    h.signup(p)
+    list_mode(p); reload(p)
+    p.evaluate("void L.Map.addInitHook(function () { window.__lastMap = this; })")
+    p.click("[data-mode=map]")
+    p.wait_for_selector("#near-me")
+    p.wait_for_timeout(300)
+    before = len(h.errors)
+    p.click("#near-me")
+    p.wait_for_function("""([la, lo]) => { const c = window.__lastMap.getCenter();
+        return Math.abs(c.lat - la) < 1e-4 && Math.abs(c.lng - lo) < 1e-4; }""", arg=[HERE["latitude"], HERE["longitude"]])
+    check(not p.is_disabled("#near-me"), "Near me button stayed disabled")
+    # In the add form: Near me sets the pin, and saving keeps it.
+    open_add_place(p)
+    p.fill("#place-form [name=name]", "Right Here Ramen")
+    p.click("#pin-near")
+    p.wait_for_function("() => document.querySelectorAll('#pick-map .leaflet-marker-icon').length === 1")
+    p.click("#place-form [type=submit]")
+    p.wait_for_function("() => !document.querySelector('#place-form')")
+    x = [x for x in my_places(p) if x["name"] == "Right Here Ramen"][0]
+    check(abs(x["lat"] - HERE["latitude"]) < 1e-6 and abs(x["lng"] - HERE["longitude"]) < 1e-6, f"saved pin {x['lat']},{x['lng']}")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("Q04 Near me with location blocked shows a toast and changes nothing")
+def _(h: Harness):
+    p = h.page(geolocation=HERE)  # no permission granted: the browser refuses
+    h.signup(p)
+    list_mode(p); reload(p)
+    p.evaluate("void L.Map.addInitHook(function () { window.__lastMap = this; })")
+    p.click("[data-mode=map]")
+    p.wait_for_selector("#near-me"); p.wait_for_timeout(300)
+    start = p.evaluate("(() => { const c = window.__lastMap.getCenter(); return [c.lat, c.lng]; })()")
+    p.click("#near-me")
+    p.wait_for_selector(".toast:has-text('Location is blocked')")
+    end = p.evaluate("(() => { const c = window.__lastMap.getCenter(); return [c.lat, c.lng]; })()")
+    check(start == end, f"the map moved: {start} -> {end}")
+    open_add_place(p)
+    p.click("#pin-near")
+    p.wait_for_function("() => document.querySelectorAll('.toast').length >= 2")
+    check(p.locator("#pick-map .leaflet-marker-icon").count() == 0, "a pin was set without a location")
+    check(not p.is_disabled("#pin-near"), "the form's Near me button stayed disabled")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #
