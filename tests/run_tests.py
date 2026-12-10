@@ -1834,6 +1834,112 @@ def _(h: Harness):
     check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
 
 
+def ach(p: Page, title: str) -> dict:
+    return [x for x in my_achievements(p) if x["title"] == title][0]
+
+
+def unlock_posts(p: Page, title: str) -> int:
+    return len([a for a in my_activity(p, "achievement") if title in a["text"]])
+
+
+def new_tracked(p: Page, title: str, by: str, value: str, goal: int) -> None:
+    go(p, "#/achievements")
+    p.click("#a-new"); p.wait_for_selector("#ach-form")
+    p.fill("#ach-form [name=title]", title)
+    p.check("#ach-form [name=trackOn]")
+    p.select_option("#ach-form [name=trackBy]", by)
+    p.fill("#ach-form [name=trackValue]", value)
+    p.fill("#ach-form [name=trackGoal]", str(goal))
+    p.click("#ach-form [type=submit]")
+    p.wait_for_function("() => !document.querySelector('#ach-form')")
+
+
+@test("Q10 a tracked achievement counts Been there / Regular places and unlocks when a place reaches the goal")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Patio One", status="visited", tags=["patio"])
+    add_place(p, "Patio Two", status="regular", tags=["Patio"])      # tag case doesn't matter
+    add_place(p, "Patio Wish", status="wishlist", tags=["patio"])    # wishlist doesn't count
+    add_place(p, "Patio Nope", status="nope", tags=["patio"])        # never again doesn't count
+    add_place(p, "No Tag", status="visited", tags=["indoor"])
+    reload(p)
+    before = len(h.errors)
+    new_tracked(p, "Patio Season", "tag", "patio", 3)
+    p.wait_for_selector(".ach-card:has-text('Patio Season') .track-line")
+    line = p.inner_text(".ach-card:has-text('Patio Season') .track-line")
+    check("2 / 3" in line and "#patio" in line, f"progress line: {line!r}")
+    check(p.locator(".ach-card:has-text('Patio Season') .check").is_disabled(), "✓ can still be clicked on a tracked achievement")
+    check(p.locator(".ach-card:has-text('Patio Season') .steps").count() == 0, "steps shown on a tracked achievement")
+    check(not ach(p, "Patio Season")["done"], "unlocked before the goal")
+    # Log a visit to the wishlist place: it becomes Been there, the third one.
+    list_mode(p); go(p, "#/food")
+    open_place(p, "Patio Wish")
+    p.fill("#visit-form [name=dish]", "Spritz")
+    p.click("#visit-form [type=submit]")
+    p.wait_for_selector(".unlock")  # the normal celebration, on the food page
+    p.wait_for_function("() => Object.values(tq.store.db.achievements).find(a => a.title === 'Patio Season')?.done === true")
+    p.wait_for_timeout(300)
+    check(unlock_posts(p, "Patio Season") == 1, f"{unlock_posts(p, 'Patio Season')} unlock posts")
+    # Opening Achievements again doesn't unlock or post a second time.
+    p.keyboard.press("Escape")
+    go(p, "#/achievements"); p.wait_for_timeout(500)
+    check(unlock_posts(p, "Patio Season") == 1, "a second unlock post after reopening")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("Q10 by category, ignoring case; editing a place or saving the achievement can reach the goal")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Taco A", status="visited", category="Tacos")
+    add_place(p, "Taco B", status="wishlist", category="Tacos")
+    reload(p)
+    # Goal already met when saved: it unlocks right away.
+    new_tracked(p, "First Taco", "category", "tacos", 1)
+    p.wait_for_function("() => Object.values(tq.store.db.achievements).find(a => a.title === 'First Taco')?.done === true")
+    check(unlock_posts(p, "First Taco") == 1, "no unlock post for a goal met on save")
+    # Goal 2: reached by editing Taco B's status to Regular spot in the place form.
+    new_tracked(p, "Taco Pair", "category", "TACOS", 2)
+    check(not ach(p, "Taco Pair")["done"], "Taco Pair unlocked too early")
+    list_mode(p); go(p, "#/food")
+    open_place(p, "Taco B"); p.click("#edit-place"); p.wait_for_selector("#place-form")
+    p.select_option("#place-form [name=status]", "regular")
+    p.click("#place-form [type=submit]")
+    p.wait_for_function("() => Object.values(tq.store.db.achievements).find(a => a.title === 'Taco Pair')?.done === true")
+    t = ach(p, "Taco Pair")["track"]
+    check(t == {"by": "category", "value": "TACOS", "goal": 2}, f"saved rule: {t}")
+
+
+@test("Q10 opening Achievements unlocks a goal reached elsewhere; the editor checks its fields")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Elsewhere", status="visited", tags=["brunch"])
+    add_achievement(p, "Brunch Fan", track={"by": "tag", "value": "brunch", "goal": 1})
+    add_achievement(p, "Untracked", steps=[{"id": "x", "text": "a step", "done": False}])
+    reload(p)
+    go(p, "#/achievements")
+    p.wait_for_function("() => Object.values(tq.store.db.achievements).find(a => a.title === 'Brunch Fan')?.done === true")
+    check(not ach(p, "Untracked")["done"], "an untracked achievement unlocked")
+    # Editor: tracking on hides steps; an empty tag/category isn't saved; off brings steps back.
+    p.click("#a-new"); p.wait_for_selector("#ach-form")
+    p.fill("#ach-form [name=title]", "Half Set Up")
+    check(p.is_visible("#steps-field") and not p.is_visible("#track-fields"), "wrong fields shown at first")
+    p.check("#ach-form [name=trackOn]")
+    check(not p.is_visible("#steps-field") and p.is_visible("#track-fields"), "tracking on didn't swap the fields")
+    opts = p.eval_on_selector_all("#track-list option", "os => os.map(o => o.value)")
+    check(opts == ["brunch"], f"tag suggestions: {opts}")
+    p.click("#ach-form [type=submit]")
+    p.wait_for_selector(".toast:has-text('Pick a tag or category')")
+    check(not [a for a in my_achievements(p) if a["title"] == "Half Set Up"], "saved without a tag or category")
+    p.uncheck("#ach-form [name=trackOn]")
+    check(p.is_visible("#steps-field"), "steps didn't come back")
+    p.click("#ach-form [type=submit]")
+    p.wait_for_function("() => !document.querySelector('#ach-form')")
+    check(ach(p, "Half Set Up").get("track") is None, f"untracked saved with a rule: {ach(p, 'Half Set Up').get('track')}")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

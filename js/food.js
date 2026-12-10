@@ -2,6 +2,7 @@
 // a list view (with grouping), filters, and a visit history per place.
 import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, today, ratingInput, priceInput, safeColor, busy, onSave, firstGraphemes, limitGraphemes, safeUrl, clickable } from "./ui.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
+import { checkTracked } from "./achievements.js";
 
 export const CATEGORIES = {
   "Restaurant": "🍽️", "Food truck": "🚚", "Café": "☕", "Bakery": "🥐", "BBQ": "🍖",
@@ -370,6 +371,7 @@ export async function renderFood(view, ctx) {
           toast("Visit logged 🍴");
           close(); await reload();
           showPlace(places.find(x => x.id === p.id));
+          if (patch.status) checkTracked(ctx); // Q10: now Been there, so it may count
         });
         $$("[data-del-visit]", body).forEach(b => b.onclick = () => busy(b, async () => {
           const gone = (p.visits || []).find(v => v.id === b.dataset.delVisit);
@@ -534,6 +536,7 @@ export async function renderFood(view, ctx) {
             toast("Place added 🎉");
           }
           close(); reload();
+          checkTracked(ctx); // Q10: a status, tag or category change may reach a goal
         });
       },
     });

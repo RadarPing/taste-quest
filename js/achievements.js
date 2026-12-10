@@ -29,9 +29,55 @@ export function withStepIds(steps) {
 const newStepId = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const migrate = (list) => list.map(a => ({ ...a, steps: withStepIds(a.steps) }));
 
+// Q10: an achievement can count places from the food diary:
+// a.track = { by: "tag" | "category", value, goal }. Places marked Been there or Regular
+// spot count; tags and categories match ignoring case and spaces (like Q06).
+const COUNTED = ["visited", "regular"];
+const norm = (v) => String(v ?? "").toLowerCase().replace(/\s+/g, "");
+export const clampGoal = (v) => Math.min(500, Math.max(1, Math.round(+v) || 1));
+export const isTracked = (a) => !!(a?.track && norm(a.track.value) && (a.track.by === "tag" || a.track.by === "category"));
+export function trackCount(track, places) {
+  const want = norm(track?.value);
+  if (!want) return 0;
+  return places.filter(p => COUNTED.includes(p.status) &&
+    (track.by === "category" ? norm(p.category) === want : (p.tags || []).some(t => norm(t) === want))).length;
+}
+const trackLabel = (t) => t.by === "category" ? `in ${t.value}` : `tagged #${t.value}`;
+
+// Unlock: used by ✓, the last step, and the automatic check. B07: only the first unlock posts.
+async function unlock(ctx, a) {
+  const steps = withStepIds(a.steps).map(s => ({ ...s, done: true }));
+  const first = !a.firstUnlockedAt;
+  await ctx.store.update("achievements", a.id, { done: true, doneAt: Date.now(), steps, firstUnlockedAt: a.firstUnlockedAt || Date.now() });
+  celebrate(a);
+  if (first) await ctx.log("achievement", a.icon?.emoji || "🏆", `unlocked “${a.title}” (+${a.points || 0} pts)`);
+}
+
+// Q10: unlock every tracked achievement whose goal is reached. Runs one at a time (a second
+// call waits for the first), reads fresh data each time, so nothing unlocks twice.
+// Resolves to the ids it unlocked.
+let checking = Promise.resolve([]);
+export function checkTracked(ctx) {
+  checking = checking.then(async () => {
+    if (!ctx.user) return [];
+    const uid = ctx.user.uid;
+    const [achs, places] = await Promise.all([ctx.store.list("achievements", uid), ctx.store.list("places", uid)]);
+    const unlocked = [];
+    for (const a of migrate(achs)) {
+      if (a.done || !isTracked(a) || trackCount(a.track, places) < clampGoal(a.track.goal)) continue;
+      if (ctx.user?.uid !== uid) break; // logged out meanwhile
+      await unlock(ctx, a);
+      unlocked.push(a.id);
+    }
+    return unlocked;
+  }).catch((e) => { console.warn("Automatic achievement check failed", e); return []; });
+  return checking;
+}
+
 export async function renderAchievements(view, ctx) {
   const { store, user } = ctx;
-  let items = migrate(await store.list("achievements", user.uid)); // Q11
+  let [items, places] = await Promise.all([store.list("achievements", user.uid), store.list("places", user.uid)]);
+  items = migrate(items); // Q11
   if (!view.isConnected) return; // B01: left this page while it loaded
   // B20: sort is null until Dan picks one; then the tab's default is used (Unlocked date on Unlocked, Newest elsewhere)
   const f = { tab: "active", cat: "", q: "", sort: null };
@@ -62,6 +108,8 @@ export async function renderAchievements(view, ctx) {
     <div id="a-list"></div>`;
 
   $$("[data-tab]", view).forEach(b => b.onclick = () => { f.tab = b.dataset.tab; draw(); });
+  // Q10: places may have changed since the last check (another device, old data)
+  checkTracked(ctx).then(ids => { if (ids.length && view.isConnected) reload(); });
   $("#a-q").oninput = (e) => { f.q = e.target.value.toLowerCase(); draw(); };
   $("#a-cat").onchange = (e) => { f.cat = e.target.value; draw(); };
   $("#a-sort").onchange = (e) => { f.sort = e.target.value; draw(); };
@@ -119,7 +167,10 @@ export async function renderAchievements(view, ctx) {
   }
 
   function card(a) {
-    const steps = a.steps || [];
+    const tracked = isTracked(a); // Q10: progress comes from the places list, not steps
+    const goal = tracked ? clampGoal(a.track.goal) : 0;
+    const have = tracked ? trackCount(a.track, places) : 0;
+    const steps = tracked ? [] : (a.steps || []);
     const sd = steps.filter(s => s.done).length;
     const overdue = !a.done && a.dueDate && a.dueDate < today();
     return `<article class="card ach-card ${a.done ? "done" : ""}">
@@ -133,6 +184,9 @@ export async function renderAchievements(view, ctx) {
           ${a.done ? `<span class="chip">✅ ${new Date(a.doneAt).toLocaleDateString()}</span>`
                    : a.dueDate ? `<span class="chip" style="${overdue ? "color:var(--danger)" : ""}">📅 ${fmtDate(a.dueDate)}</span>` : ""}
         </div>
+        ${tracked ? `
+          <div class="progress" style="height:8px;margin:8px 0 4px"><div style="width:${Math.min(1, have / goal) * 100}%"></div></div>
+          <div class="muted track-line" style="font-size:.85rem;font-weight:700">🔄 ${Math.min(have, goal)} / ${goal} places ${esc(trackLabel(a.track))}</div>` : ""}
         ${steps.length ? `
           <div class="progress" style="height:8px;margin:8px 0 4px"><div style="width:${(sd / steps.length) * 100}%"></div></div>
           <ul class="steps">${steps.map((s, i) => `<li class="${s.done ? "ok" : ""}"><input type="checkbox" data-step="${esc(a.id)}" data-sid="${esc(s.id)}" ${s.done ? "checked" : ""} ${a.done ? "disabled" : ""} /><span>${esc(s.text)}</span></li>`).join("")}</ul>` : ""}
@@ -142,7 +196,9 @@ export async function renderAchievements(view, ctx) {
           <button class="btn btn-sm btn-ghost" data-del="${esc(a.id)}">🗑️</button>
         </div>
       </div>
-      <button class="check" data-check="${esc(a.id)}" title="${a.done ? "Mark as not done" : "Complete!"}" aria-label="${a.done ? "Mark as not done" : "Complete"}">✓</button>
+      ${tracked // Q10: tracked ones unlock by themselves; ✓ only shows the state
+        ? `<button class="check" disabled title="Unlocks by itself from your food diary" aria-label="${a.done ? "Unlocked" : "Unlocks by itself"}">✓</button>`
+        : `<button class="check" data-check="${esc(a.id)}" title="${a.done ? "Mark as not done" : "Complete!"}" aria-label="${a.done ? "Mark as not done" : "Complete"}">✓</button>`}
     </article>`;
   }
 
@@ -166,11 +222,7 @@ export async function renderAchievements(view, ctx) {
       await store.update("achievements", a.id, { done: false, doneAt: null, firstUnlockedAt: a.firstUnlockedAt || a.doneAt || Date.now() });
       toast("Re-locked 🔒");
     } else {
-      const steps = (a.steps || []).map(s => ({ ...s, done: true }));
-      const first = !a.firstUnlockedAt; // B07: only the first unlock goes to the feed
-      await store.update("achievements", a.id, { done: true, doneAt: Date.now(), steps, firstUnlockedAt: a.firstUnlockedAt || Date.now() });
-      celebrate(a);
-      if (first) await ctx.log("achievement", a.icon?.emoji || "🏆", `unlocked “${a.title}” (+${a.points || 0} pts)`);
+      await unlock(ctx, a);
     }
     await reload();
   }
@@ -189,7 +241,8 @@ export async function renderAchievements(view, ctx) {
   }
 
   async function reload() {
-    items = migrate(await store.list("achievements", user.uid)); // Q11
+    const [a, pl] = await Promise.all([store.list("achievements", user.uid), store.list("places", user.uid)]);
+    items = migrate(a); places = pl; // Q11, Q10
     if (view.isConnected) draw(); // B01
   }
 
@@ -202,6 +255,7 @@ export async function renderAchievements(view, ctx) {
       icon: { emoji: "🏆", shape: "circle", bg1: "#ff4f8b", bg2: "#ffc93c", border: "#ffffff", shine: true, ...(base.icon || {}) },
     };
     const startSteps = withStepIds(a.steps); // Q11: templates have plain strings
+    const tracked0 = isTracked(a); // Q10
     const stepRow = (s) => `<div class="step-row" data-sid="${esc(s.id)}">
       <input name="step" maxlength="120" value="${esc(s.text)}" placeholder="A step" aria-label="Step" />
       <button type="button" class="btn btn-sm btn-ghost" data-step-del aria-label="Remove step">✕</button></div>`;
@@ -220,7 +274,20 @@ export async function renderAchievements(view, ctx) {
               <label class="field">Points<input name="points" type="number" min="0" max="1000" value="${esc(a.points)}" /></label>
               <label class="field">Due date<input name="dueDate" type="date" value="${esc(a.dueDate || "")}" /></label>
             </div>
-            <div class="field">Steps <span class="muted" style="font-weight:600">(optional — finishing all of them unlocks it)</span>
+            <div class="field track-box">
+              <label style="display:flex;flex-direction:row;gap:.5rem;align-items:center"><input type="checkbox" name="trackOn" ${tracked0 ? "checked" : ""} /> 🔄 Track automatically from my food diary</label>
+              <div id="track-fields" ${tracked0 ? "" : "hidden"}>
+                <div class="row">
+                  <label class="field">Count places by<select name="trackBy">
+                    <option value="tag" ${a.track?.by !== "category" ? "selected" : ""}>Tag</option>
+                    <option value="category" ${a.track?.by === "category" ? "selected" : ""}>Category</option></select></label>
+                  <label class="field">Which one<input name="trackValue" list="track-list" maxlength="40" value="${esc(a.track?.value || "")}" placeholder="patio, Tacos…" /><datalist id="track-list"></datalist></label>
+                  <label class="field">Goal<input name="trackGoal" type="number" min="1" max="500" value="${esc(a.track?.goal || 5)}" /></label>
+                </div>
+                <p class="muted" style="font-size:.85rem;margin:.2rem 0 0">Counts places marked ✅ Been there or 💖 Regular spot. It unlocks by itself when the goal is reached.</p>
+              </div>
+            </div>
+            <div class="field" id="steps-field" ${tracked0 ? "hidden" : ""}>Steps <span class="muted" style="font-weight:600">(optional — finishing all of them unlocks it)</span>
               <div id="step-list">${(existing ? startSteps : startSteps.map(s => ({ ...s, id: newStepId(), done: false }))).map(stepRow).join("")}</div>
               <button type="button" class="btn btn-sm" id="step-add" style="align-self:flex-start">＋ Add step</button></div>
 
@@ -293,6 +360,20 @@ export async function renderAchievements(view, ctx) {
           if (e.key === "Enter" && e.target.name === "step") { e.preventDefault(); addStep(); }
         });
 
+        // Q10: tracking on hides the steps (progress comes from places); the list offers
+        // Dan's own tags or categories
+        const fillTrackList = () => {
+          const by = $("[name=trackBy]", body).value;
+          const opts = by === "category" ? places.map(p => p.category) : places.flatMap(p => p.tags || []);
+          $("#track-list", body).innerHTML = [...new Set(opts.filter(Boolean))].sort().map(v => `<option value="${esc(v)}">`).join("");
+        };
+        fillTrackList();
+        $("[name=trackBy]", body).onchange = fillTrackList;
+        $("[name=trackOn]", body).onchange = (e) => {
+          $("#track-fields", body).hidden = !e.target.checked;
+          $("#steps-field", body).hidden = e.target.checked;
+        };
+
         const snap = () => JSON.stringify([[...new FormData($("#ach-form", body))], $$(".step-row", stepList).map(r => r.dataset.sid), a.icon, a.animation, a.sound]);
         const clean = snap();
         isDirty = () => body.isConnected && snap() !== clean;
@@ -307,8 +388,15 @@ export async function renderAchievements(view, ctx) {
             .map(r => ({ id: r.dataset.sid, text: r.querySelector("input").value.trim() }))
             .filter(s => s.text)
             .map(s => ({ ...s, done: oldSteps.find(o => o.id === s.id)?.done || false }));
+          // Q10: the automatic rule, or null
+          let track = null;
+          if (fd.get("trackOn") === "on") {
+            const value = fd.get("trackValue").trim().replace(/\s+/g, " ");
+            if (!value) { toast("Pick a tag or category to count"); return; }
+            track = { by: fd.get("trackBy") === "category" ? "category" : "tag", value, goal: clampGoal(fd.get("trackGoal")) };
+          }
           const data = {
-            uid: user.uid,
+            uid: user.uid, track,
             title: fd.get("title").trim(), description: fd.get("description").trim(),
             category: fd.get("category").trim(), points: clampPoints(fd.get("points")), dueDate: fd.get("dueDate"),
             steps, icon: a.icon, animation: a.animation, sound: a.sound,
@@ -319,7 +407,9 @@ export async function renderAchievements(view, ctx) {
             await ctx.log("goal", a.icon.emoji, `set a new goal: “${data.title}”`);
             toast("Achievement created 🎯");
           }
-          close(); reload();
+          close();
+          if (track) await checkTracked(ctx); // Q10: the goal may already be reached
+          reload();
         });
       },
     });
