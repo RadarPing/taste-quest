@@ -68,7 +68,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 | B02 | Safe colors in `style=` attributes | 1 Shared data | T00 | Done | 2026-12-10 | 935aec5 |
 | B03 | Server timestamps and feed limits | 1 Shared data | T00 | Done | 2026-12-10 | 4e7b2eb |
 | S01 | Tighten `firestore.rules` | 1 Shared data | B02, B03 | Done | 2026-12-10 | 3e313f6 |
-| B07 | Unlock posts once, points capped | 1 Shared data | S01 | Not started | | |
+| B07 | Unlock posts once, points capped | 1 Shared data | S01 | Done | 2026-12-10 | a0cb6dd |
 | B01 | Navigation race in `route()` | 2 Navigation | T00 | Done | 2026-12-10 | b356c5f |
 | B11 | First login renders twice | 2 Navigation | B01 | Done | 2026-12-10 | cefcd99 |
 | B08 | Clean up on logout | 2 Navigation | B01 | Done | 2026-12-10 | 1d6d971 |
@@ -212,7 +212,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 3. Add a test: complete, re-lock and complete again; the feed has exactly one unlock post.
 
 **Done when**
-- [ ] The new test passes, and so does the whole suite
+- [x] The new test passes, and so does the whole suite (no new failures; the remaining 9 are the T00 baseline for tasks not yet done)
 
 ---
 
@@ -441,6 +441,7 @@ Newest at the top. One row per finished (or blocked) task.
 
 | Date | Task | Commit | What changed | How it was verified |
 | --- | --- | --- | --- | --- |
+| 2026-12-10 | B07 | a0cb6dd | `achievements.js` `toggleDone`: completing stores `firstUnlockedAt` (kept from then on), and the "unlocked" feed post is written only when it was empty. Re-locking also fills `firstUnlockedAt`, from `doneAt` for achievements completed before B07, so old unlocks don't post again either. The celebration still plays on every completion; only the feed post is once-only. Points from the form go through `clampPoints` (whole number, 0–1000), matching the input's min/max and the S01 rule; no rules change was needed because `achievements` has no key list. | T00 test "complete, re-lock, complete again posts one unlock": without the fix it fails (2 posts); with it, it passes. New: "an achievement unlocked before B07 doesn't post again after re-lock" (done, no `firstUnlockedAt`): fails without (1 post), passes with. New: "points are saved as a whole number 0–1000 even if the form limits are bypassed" (min/max removed, typed 5000 / 12.6 / −5 → 1000 / 13 / 0): fails without (5000 saved), passes with. Full suite: 32 passed, 9 failed; the 9 are the remaining T00 baseline (B14 ×3, B15 ×3, B16, B17, B18), nothing new. Not pushed. |
 | 2026-12-10 | S01, B12 (Dan's online check) | — | No code change. S01 and B12 moved from Needs Dan to Done. | Dan reported (in chat, 2026-12-10) that he published `firestore.rules`, ran the steps at http://localhost:5173 against the real Firebase (served from branch `update-2026-12` in online mode, checked by Claude before he started), created the `activity` index, and that it all works. Dan did the online checks himself; Claude has no console access and did not see the results. If anything turns out wrong online, reopen the task. |
 | 2026-12-10 | B12 (**Needs Dan**) | 5778f0a | `store.js`: `listActivityFor(uid, n)` on both stores. LocalStore filters by `uid`, sorts newest first, slices. FirebaseStore uses `where("uid","==",uid)`, `orderBy("at","desc")`, `limit(n)`. `players.js` `renderPlayer` now uses `listActivityFor(id, 15)` instead of fetching the newest 100 posts by everyone and filtering, which missed a player's posts once 100 newer ones existed. | New test "a player's page shows their posts even under 120 newer posts by others" (one own post an hour old, 120 newer posts by demo-maya): without the fix it fails (own post missing); with it, it passes, and no one else's posts show. Full suite: 29 passed, 10 failed; the 10 are the remaining T00 baseline, nothing new. **Online not verified:** the Firestore query needs a composite index (`activity`: `uid` asc, `at` desc) that only Dan can create; steps are under B12. |
 | 2026-12-10 | B10 | c1f5d02 | `store.js` `LocalStore`: new `#refresh()` re-reads `tq-db-v1` from localStorage (ignored if the stored copy isn't seeded, e.g. cleared). It runs (1) on the `storage` event for that key, so other tabs' saves show up here, and (2) at the start of every write (`signUp` after its password hash, `saveProfile`, `add`, `update`, `remove`, `addActivity`), right before the write changes its one document. That is the "merge": each write applies its single change to the latest saved data instead of to this tab's old copy. | T00 test "two tabs in demo mode both save": without the fix it fails (only "From Tab B" is saved); with it, it passes (both). New: "a tab sees a place saved in another tab without reloading" (tests the `storage` listener): fails without the fix, passes with it. Full suite: 28 passed, 10 failed; the 10 are the remaining T00 baseline (B10 left it), nothing new. Demo mode only; online mode doesn't use `LocalStore`. Not handled: two tabs editing the *same* document at the same moment (last save wins), which is normal for a demo store. |
