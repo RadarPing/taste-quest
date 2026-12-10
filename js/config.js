@@ -20,7 +20,15 @@
 //
 // (The Firebase web config is NOT a secret — it's safe to commit.
 //  Your data is protected by the Firestore security rules in README.md.)
-export const FIREBASE_CONFIG = null;
+export const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAUEO1N_48AY6ygM2FOR8foJveoblKMfyg",
+  authDomain: "taste-quest-744cb.firebaseapp.com",
+  projectId: "taste-quest-744cb",
+  storageBucket: "taste-quest-744cb.firebasestorage.app",
+  messagingSenderId: "242901889960",
+  appId: "1:242901889960:web:f0ff9c94eda1c84364e39d",
+  measurementId: "G-VG92L6SR3X",
+};
 
 // Where the map opens before you've logged any places.
 export const DEFAULT_MAP_CENTER = [30.2672, -97.7431]; // Austin, TX
