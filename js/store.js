@@ -1,0 +1,223 @@
+// Data layer with one interface and two backends:
+//   LocalStore    – localStorage, works offline / with zero setup (demo)
+//   FirebaseStore – Firebase Auth + Firestore, real multiplayer
+// Collections: profiles, places, achievements, activity
+
+import { FIREBASE_CONFIG } from "./config.js";
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+
+/* ------------------------------------------------------------ */
+/* Local demo backend                                            */
+/* ------------------------------------------------------------ */
+class LocalStore {
+  mode = "local";
+  #key = "tq-db-v1";
+  #sessKey = "tq-session";
+  #listeners = [];
+
+  constructor() {
+    this.db = this.#load();
+    if (!this.db.seeded) this.#seed();
+  }
+  #load() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(this.#key));
+      if (raw && raw.profiles) return raw;
+    } catch { /* fall through */ }
+    return { users: {}, profiles: {}, places: {}, achievements: {}, activity: {} };
+  }
+  #save() {
+    try { localStorage.setItem(this.#key, JSON.stringify(this.db)); }
+    catch (e) { console.warn("Could not save", e); }
+  }
+  async #hash(pw, salt) {
+    const data = new TextEncoder().encode(salt + ":" + pw);
+    const buf = await crypto.subtle.digest("SHA-256", data);
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  #emit() {
+    const u = this.currentUser();
+    this.#listeners.forEach(cb => cb(u));
+  }
+
+  currentUser() {
+    let id = null;
+    try { id = localStorage.getItem(this.#sessKey); } catch { /* ignore */ }
+    if (!id || !this.db.users[id]) return null;
+    return { uid: id, email: this.db.users[id].email };
+  }
+  onAuth(cb) {
+    this.#listeners.push(cb);
+    queueMicrotask(() => cb(this.currentUser()));
+  }
+  async signUp({ email, password, name }) {
+    email = email.trim().toLowerCase();
+    if (Object.values(this.db.users).some(u => u.email === email)) throw new Error("That email already has an account. Try logging in.");
+    const id = uid();
+    const salt = uid();
+    this.db.users[id] = { email, salt, pw: await this.#hash(password, salt) };
+    this.db.profiles[id] = defaultProfile(id, name || email.split("@")[0]);
+    this.#save();
+    localStorage.setItem(this.#sessKey, id);
+    this.#emit();
+  }
+  async signIn({ email, password }) {
+    email = email.trim().toLowerCase();
+    const entry = Object.entries(this.db.users).find(([, u]) => u.email === email);
+    if (!entry) throw new Error("No account with that email on this browser.");
+    const [id, u] = entry;
+    if ((await this.#hash(password, u.salt)) !== u.pw) throw new Error("Wrong password.");
+    localStorage.setItem(this.#sessKey, id);
+    this.#emit();
+  }
+  async signOut() {
+    localStorage.removeItem(this.#sessKey);
+    this.#emit();
+  }
+
+  async getProfile(id) { return this.db.profiles[id] || null; }
+  async saveProfile(id, data) {
+    this.db.profiles[id] = { ...this.db.profiles[id], ...data, id };
+    this.#save();
+  }
+  async listProfiles() { return Object.values(this.db.profiles); }
+
+  async list(col, ownerId) {
+    return Object.values(this.db[col]).filter(d => d.uid === ownerId);
+  }
+  async listAll(col) { return Object.values(this.db[col]); }
+  async add(col, data) {
+    const id = uid();
+    this.db[col][id] = { ...data, id, createdAt: Date.now(), updatedAt: Date.now() };
+    this.#save();
+    return id;
+  }
+  async update(col, id, patch) {
+    this.db[col][id] = { ...this.db[col][id], ...patch, id, updatedAt: Date.now() };
+    this.#save();
+  }
+  async remove(col, id) {
+    delete this.db[col][id];
+    this.#save();
+  }
+  async listActivity(limit = 50) {
+    return Object.values(this.db.activity).sort((a, b) => b.at - a.at).slice(0, limit);
+  }
+  async addActivity(entry) {
+    const id = uid();
+    this.db.activity[id] = { ...entry, id, at: Date.now() };
+    this.#save();
+  }
+
+  // A couple of pretend friends so the multiplayer board isn't empty in demo mode.
+  #seed() {
+    const now = Date.now(), H = 3600e3, D = 24 * H;
+    const friends = [
+      { id: "demo-maya", name: "Maya", avatar: "🦊", color: "#ff8a3d", bio: "Taco truck cartographer." },
+      { id: "demo-leo", name: "Leo", avatar: "🐙", color: "#3d8bff", bio: "Will drive 40 minutes for ramen." },
+    ];
+    for (const f of friends) this.db.profiles[f.id] = { ...defaultProfile(f.id, f.name), ...f, demo: true };
+    const P = (o) => { const id = uid(); this.db.places[id] = { id, createdAt: now - 5 * D, updatedAt: now, visits: [], tags: [], favorite: false, status: "visited", ...o }; return id; };
+    P({ uid: "demo-maya", name: "Veracruz All Natural", category: "Food truck", emoji: "🌮", color: "#ff8a3d", address: "E Cesar Chavez St, Austin, TX", lat: 30.2585, lng: -97.7262, price: 1, rating: 5, tags: ["tacos", "breakfast"], favorite: true, notes: "Migas taco. That's it. That's the note.", visits: [{ id: uid(), date: new Date(now - 2 * D).toISOString().slice(0, 10), rating: 5, spent: 12, note: "Migas x2" }] });
+    P({ uid: "demo-maya", name: "Franklin Barbecue", category: "BBQ", emoji: "🍖", color: "#e5484d", address: "900 E 11th St, Austin, TX", lat: 30.2701, lng: -97.7313, price: 3, rating: 0, status: "wishlist", tags: ["bbq", "line"], notes: "Bring a chair. Get there at 7." });
+    P({ uid: "demo-leo", name: "Ramen Tatsu-Ya", category: "Restaurant", emoji: "🍜", color: "#8b5cf6", address: "N Lamar Blvd, Austin, TX", lat: 30.3329, lng: -97.7213, price: 2, rating: 4, tags: ["ramen", "date night"], notes: "Tonkotsu original + bomb.", visits: [{ id: uid(), date: new Date(now - 6 * D).toISOString().slice(0, 10), rating: 4, spent: 22, note: "Ol' Skool bowl" }] });
+    const A = (o) => { const id = uid(); this.db.achievements[id] = { id, createdAt: now - 7 * D, updatedAt: now, steps: [], category: "Food", points: 10, icon: { emoji: "🏆", shape: "circle", bg1: "#ff4f8b", bg2: "#ffc93c", border: "#ffffff", shine: true }, animation: "confetti", done: false, ...o }; return id; };
+    A({ uid: "demo-maya", title: "Taco Tour", description: "Try 10 different taco trucks.", points: 50, done: true, doneAt: now - 3 * H, icon: { emoji: "🌮", shape: "hexagon", bg1: "#ff8a3d", bg2: "#ffc93c", border: "#fff", shine: true } });
+    A({ uid: "demo-leo", title: "Spice Lord", description: "Finish a level-10 spicy bowl.", points: 30, icon: { emoji: "🌶️", shape: "shield", bg1: "#e5484d", bg2: "#ff8a3d", border: "#fff", shine: true }, animation: "fireworks" });
+    const act = (o) => { const id = uid(); this.db.activity[id] = { id, ...o }; };
+    act({ uid: "demo-maya", type: "achievement", icon: "🌮", text: "unlocked “Taco Tour”", at: now - 3 * H });
+    act({ uid: "demo-leo", type: "visit", icon: "🍜", text: "visited Ramen Tatsu-Ya", at: now - 6 * D });
+    act({ uid: "demo-maya", type: "place", icon: "🍖", text: "added Franklin Barbecue to their wishlist", at: now - 5 * D });
+    this.db.seeded = true;
+    this.#save();
+  }
+}
+
+/* ------------------------------------------------------------ */
+/* Firebase backend                                              */
+/* ------------------------------------------------------------ */
+const FB = "https://www.gstatic.com/firebasejs/10.12.2/";
+
+class FirebaseStore {
+  mode = "firebase";
+  async init(config) {
+    const app = await import(FB + "firebase-app.js");
+    this.A = await import(FB + "firebase-auth.js");
+    this.F = await import(FB + "firebase-firestore.js");
+    this.app = app.initializeApp(config);
+    this.auth = this.A.getAuth(this.app);
+    this.db = this.F.getFirestore(this.app);
+    return this;
+  }
+  currentUser() {
+    const u = this.auth.currentUser;
+    return u ? { uid: u.uid, email: u.email } : null;
+  }
+  onAuth(cb) {
+    this.A.onAuthStateChanged(this.auth, u => cb(u ? { uid: u.uid, email: u.email } : null));
+  }
+  async signUp({ email, password, name }) {
+    const cred = await this.A.createUserWithEmailAndPassword(this.auth, email.trim(), password);
+    await this.saveProfile(cred.user.uid, defaultProfile(cred.user.uid, name || email.split("@")[0]));
+  }
+  async signIn({ email, password }) {
+    await this.A.signInWithEmailAndPassword(this.auth, email.trim(), password);
+  }
+  async signOut() { await this.A.signOut(this.auth); }
+
+  async getProfile(id) {
+    const s = await this.F.getDoc(this.F.doc(this.db, "profiles", id));
+    return s.exists() ? { ...s.data(), id } : null;
+  }
+  async saveProfile(id, data) {
+    await this.F.setDoc(this.F.doc(this.db, "profiles", id), { ...data, id }, { merge: true });
+  }
+  async listProfiles() { return this.listAll("profiles"); }
+
+  async list(col, ownerId) {
+    const { collection, query, where, getDocs } = this.F;
+    const snap = await getDocs(query(collection(this.db, col), where("uid", "==", ownerId)));
+    return snap.docs.map(d => ({ ...d.data(), id: d.id }));
+  }
+  async listAll(col) {
+    const snap = await this.F.getDocs(this.F.collection(this.db, col));
+    return snap.docs.map(d => ({ ...d.data(), id: d.id }));
+  }
+  async add(col, data) {
+    const ref = await this.F.addDoc(this.F.collection(this.db, col), { ...data, createdAt: Date.now(), updatedAt: Date.now() });
+    return ref.id;
+  }
+  async update(col, id, patch) {
+    await this.F.updateDoc(this.F.doc(this.db, col, id), { ...patch, updatedAt: Date.now() });
+  }
+  async remove(col, id) { await this.F.deleteDoc(this.F.doc(this.db, col, id)); }
+  async listActivity(max = 50) {
+    const { collection, query, orderBy, limit, getDocs } = this.F;
+    const snap = await getDocs(query(collection(this.db, "activity"), orderBy("at", "desc"), limit(max)));
+    return snap.docs.map(d => ({ ...d.data(), id: d.id }));
+  }
+  async addActivity(entry) {
+    await this.F.addDoc(this.F.collection(this.db, "activity"), { ...entry, at: Date.now() });
+  }
+}
+
+export function defaultProfile(id, name) {
+  const avatars = ["🐻", "🐼", "🦄", "🐸", "🐯", "🐧", "🦁", "🐨", "🐵", "🦖"];
+  const colors = ["#ff4f8b", "#ff8a3d", "#2ec4a0", "#3d8bff", "#8b5cf6", "#ffc93c"];
+  return {
+    id, name,
+    avatar: avatars[Math.floor(Math.random() * avatars.length)],
+    color: colors[Math.floor(Math.random() * colors.length)],
+    bio: "",
+    joinedAt: Date.now(),
+  };
+}
+
+export async function createStore() {
+  if (FIREBASE_CONFIG) {
+    try { return await new FirebaseStore().init(FIREBASE_CONFIG); }
+    catch (e) { console.error("Firebase failed to load, falling back to local demo mode", e); }
+  }
+  return new LocalStore();
+}

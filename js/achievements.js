@@ -1,0 +1,263 @@
+// Achievements: a to-do list where each item is a custom-designed badge
+// that "unlocks" with a celebration animation when completed.
+import { $, $$, esc, toast, openModal, confirmBox, fmtDate, today } from "./ui.js";
+import { ANIMATIONS, SHAPES, iconHTML, celebrate, particles } from "./fx.js";
+
+const EMOJIS = ["🏆", "🥇", "⭐", "🔥", "💎", "👑", "🎯", "🚀", "🌮", "🍕", "🍣", "🍜", "🍔", "🌶️", "🍩", "🧁", "☕", "🍺", "🥑", "🍳", "🗺️", "🚶", "🏃", "💪", "📚", "🎨", "🎸", "🌱", "🧠", "❤️", "🐉", "🦄"];
+const GRADIENTS = [
+  ["#ff4f8b", "#ffc93c"], ["#ff8a3d", "#ffc93c"], ["#2ec4a0", "#3d8bff"], ["#3d8bff", "#8b5cf6"],
+  ["#8b5cf6", "#ff4f8b"], ["#e5484d", "#ff8a3d"], ["#14b8a6", "#a3e635"], ["#334155", "#64748b"], ["#fbbf24", "#f59e0b"],
+];
+const CATS = ["Food", "Adventure", "Health", "Social", "Skills", "Creative", "Life"];
+const TEMPLATES = [
+  { title: "Taco Tour", description: "Try 10 different taco spots.", category: "Food", points: 50, steps: [], icon: { emoji: "🌮", shape: "hexagon", bg1: "#ff8a3d", bg2: "#ffc93c" }, animation: "emojiRain" },
+  { title: "Spice Lord", description: "Finish the hottest thing on a menu.", category: "Food", points: 25, icon: { emoji: "🌶️", shape: "shield", bg1: "#e5484d", bg2: "#ff8a3d" }, animation: "shake" },
+  { title: "Breakfast Club", description: "Log 5 breakfast spots.", category: "Food", points: 20, icon: { emoji: "🍳", shape: "circle", bg1: "#fbbf24", bg2: "#f59e0b" }, animation: "confetti" },
+  { title: "Explorer", description: "Eat in 3 different neighborhoods in one week.", category: "Adventure", points: 30, steps: ["Neighborhood 1", "Neighborhood 2", "Neighborhood 3"], icon: { emoji: "🗺️", shape: "diamond", bg1: "#2ec4a0", bg2: "#3d8bff" }, animation: "fireworks" },
+  { title: "Home Chef", description: "Cook a dish you've only had at a restaurant.", category: "Skills", points: 25, icon: { emoji: "🧑‍🍳", shape: "star", bg1: "#8b5cf6", bg2: "#ff4f8b" }, animation: "starburst" },
+];
+
+export async function renderAchievements(view, ctx) {
+  const { store, user } = ctx;
+  let items = await store.list("achievements", user.uid);
+  const f = { tab: "active", cat: "", q: "", sort: "created" };
+
+  view.innerHTML = `
+    <div class="card" style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <h2 style="margin:0">Level <span id="lvl"></span> <span class="muted" style="font-size:1rem" id="pts"></span></h2>
+        <span class="muted" id="ratio" style="font-weight:800"></span>
+      </div>
+      <div class="progress" style="margin-top:8px"><div id="bar" style="width:0"></div></div>
+    </div>
+    <div class="toolbar">
+      <div class="seg">
+        <button data-tab="active">🎯 In progress</button>
+        <button data-tab="done">🏆 Unlocked</button>
+        <button data-tab="all">All</button>
+      </div>
+      <input type="search" class="grow" id="a-q" placeholder="Search achievements…" />
+      <select id="a-cat" style="width:auto"></select>
+      <select id="a-sort" style="width:auto">
+        <option value="created">Newest</option><option value="due">Due date</option>
+        <option value="points">Most points</option><option value="title">A–Z</option>
+      </select>
+      <button class="btn btn-primary" id="a-new">＋ New achievement</button>
+    </div>
+    <div id="a-list"></div>`;
+
+  $$("[data-tab]", view).forEach(b => b.onclick = () => { f.tab = b.dataset.tab; draw(); });
+  $("#a-q").oninput = (e) => { f.q = e.target.value.toLowerCase(); draw(); };
+  $("#a-cat").onchange = (e) => { f.cat = e.target.value; draw(); };
+  $("#a-sort").onchange = (e) => { f.sort = e.target.value; draw(); };
+  $("#a-new").onclick = () => edit(null);
+
+  function draw() {
+    $$("[data-tab]", view).forEach(b => b.classList.toggle("active", b.dataset.tab === f.tab));
+    const cats = [...new Set([...CATS, ...items.map(i => i.category).filter(Boolean)])];
+    $("#a-cat").innerHTML = `<option value="">All categories</option>` + cats.map(c => `<option ${c === f.cat ? "selected" : ""}>${esc(c)}</option>`).join("");
+
+    const done = items.filter(i => i.done);
+    const pts = done.reduce((s, i) => s + (+i.points || 0), 0);
+    const level = Math.floor(pts / 100) + 1;
+    $("#lvl").textContent = level;
+    $("#pts").textContent = `· ${pts} pts`;
+    $("#ratio").textContent = `${done.length} / ${items.length} unlocked · ${100 - (pts % 100)} pts to level ${level + 1}`;
+    $("#bar").style.width = `${pts % 100}%`;
+
+    let list = items.filter(i =>
+      (f.tab === "all" || (f.tab === "done" ? i.done : !i.done)) &&
+      (!f.cat || i.category === f.cat) &&
+      (!f.q || `${i.title} ${i.description}`.toLowerCase().includes(f.q)));
+    const by = {
+      created: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
+      due: (a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"),
+      points: (a, b) => (b.points || 0) - (a.points || 0),
+      title: (a, b) => a.title.localeCompare(b.title),
+    }[f.sort];
+    list.sort(by);
+    if (f.tab === "done") list.sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+
+    const host = $("#a-list");
+    if (!items.length) {
+      host.innerHTML = `<div class="empty"><div class="big">🏆</div><p>No achievements yet. Make one up, or grab a starter:</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">${TEMPLATES.map((t, i) => `<button class="btn btn-sm" data-tpl="${i}">${t.icon.emoji} ${esc(t.title)}</button>`).join("")}</div></div>`;
+      $$("[data-tpl]", host).forEach(b => b.onclick = () => edit(null, TEMPLATES[+b.dataset.tpl]));
+      return;
+    }
+    if (!list.length) {
+      host.innerHTML = `<div class="empty"><div class="big">${f.tab === "done" ? "🔒" : "🎉"}</div><p>${f.tab === "done" ? "Nothing unlocked yet — go get one!" : f.tab === "active" ? "All caught up! Everything's unlocked." : "No matches."}</p></div>`;
+      return;
+    }
+    host.innerHTML = `<div class="grid-cards">${list.map(card).join("")}</div>`;
+    $$("[data-check]", host).forEach(b => b.onclick = () => toggleDone(items.find(i => i.id === b.dataset.check)));
+    $$("[data-edit]", host).forEach(b => b.onclick = () => edit(items.find(i => i.id === b.dataset.edit)));
+    $$("[data-replay]", host).forEach(b => b.onclick = () => celebrate(items.find(i => i.id === b.dataset.replay)));
+    $$("[data-del]", host).forEach(b => b.onclick = async () => {
+      const a = items.find(i => i.id === b.dataset.del);
+      if (!(await confirmBox(`Delete “${a.title}”?`))) return;
+      await store.remove("achievements", a.id); await reload(); toast("Deleted");
+    });
+    $$("[data-step]", host).forEach(cb => cb.onchange = () => toggleStep(cb.dataset.step, +cb.dataset.i, cb.checked));
+  }
+
+  function card(a) {
+    const steps = a.steps || [];
+    const sd = steps.filter(s => s.done).length;
+    const overdue = !a.done && a.dueDate && a.dueDate < today();
+    return `<article class="card ach-card ${a.done ? "done" : ""}">
+      ${iconHTML(a.icon, "", !a.done)}
+      <div class="ach-body">
+        <h3>${esc(a.title)}</h3>
+        ${a.description ? `<p class="desc">${esc(a.description)}</p>` : ""}
+        <div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">
+          ${a.category ? `<span class="chip">${esc(a.category)}</span>` : ""}
+          <span class="chip">⭐ ${esc(a.points || 0)} pts</span>
+          ${a.done ? `<span class="chip">✅ ${new Date(a.doneAt).toLocaleDateString()}</span>`
+                   : a.dueDate ? `<span class="chip" style="${overdue ? "color:var(--danger)" : ""}">📅 ${fmtDate(a.dueDate)}</span>` : ""}
+        </div>
+        ${steps.length ? `
+          <div class="progress" style="height:8px;margin:8px 0 4px"><div style="width:${(sd / steps.length) * 100}%"></div></div>
+          <ul class="steps">${steps.map((s, i) => `<li class="${s.done ? "ok" : ""}"><input type="checkbox" data-step="${esc(a.id)}" data-i="${i}" ${s.done ? "checked" : ""} ${a.done ? "disabled" : ""} /><span>${esc(s.text)}</span></li>`).join("")}</ul>` : ""}
+        <div class="ach-actions">
+          <button class="btn btn-sm btn-ghost" data-edit="${esc(a.id)}">✏️ Edit</button>
+          ${a.done ? `<button class="btn btn-sm btn-ghost" data-replay="${esc(a.id)}">🎉 Replay</button>` : ""}
+          <button class="btn btn-sm btn-ghost" data-del="${esc(a.id)}">🗑️</button>
+        </div>
+      </div>
+      <button class="check" data-check="${esc(a.id)}" title="${a.done ? "Mark as not done" : "Complete!"}" aria-label="${a.done ? "Mark as not done" : "Complete"}">✓</button>
+    </article>`;
+  }
+
+  async function toggleDone(a) {
+    if (a.done) {
+      await store.update("achievements", a.id, { done: false, doneAt: null });
+      toast("Re-locked 🔒");
+    } else {
+      const steps = (a.steps || []).map(s => ({ ...s, done: true }));
+      await store.update("achievements", a.id, { done: true, doneAt: Date.now(), steps });
+      celebrate(a);
+      await ctx.log("achievement", a.icon?.emoji || "🏆", `unlocked “${a.title}” (+${a.points || 0} pts)`);
+    }
+    await reload();
+  }
+
+  async function toggleStep(id, i, checked) {
+    const a = items.find(x => x.id === id);
+    const steps = a.steps.map((s, j) => j === i ? { ...s, done: checked } : s);
+    if (steps.every(s => s.done)) {
+      await store.update("achievements", id, { steps });
+      a.steps = steps;
+      return toggleDone(a);
+    }
+    await store.update("achievements", id, { steps });
+    await reload();
+  }
+
+  async function reload() { items = await store.list("achievements", user.uid); draw(); }
+
+  /* ---------------- editor with icon designer ---------------- */
+  function edit(existing, template) {
+    const base = existing || template || {};
+    const a = {
+      title: "", description: "", category: "Food", points: 10, dueDate: "", animation: "confetti", sound: true,
+      ...structuredClone(base),
+      icon: { emoji: "🏆", shape: "circle", bg1: "#ff4f8b", bg2: "#ffc93c", border: "#ffffff", shine: true, ...(base.icon || {}) },
+    };
+    const stepText = (a.steps || []).map(s => typeof s === "string" ? s : s.text).join("\n");
+
+    openModal({
+      title: existing ? "Edit achievement" : "New achievement",
+      render(body, close) {
+        body.innerHTML = `
+          <form id="ach-form">
+            <label class="field">Title<input name="title" required maxlength="60" value="${esc(a.title)}" placeholder="Eat at 5 food trucks" /></label>
+            <label class="field">Description<input name="description" maxlength="160" value="${esc(a.description)}" placeholder="What does it take to unlock?" /></label>
+            <div class="row">
+              <label class="field">Category<input name="category" list="ach-cats" value="${esc(a.category)}" /><datalist id="ach-cats">${CATS.map(c => `<option value="${c}">`).join("")}</datalist></label>
+              <label class="field">Points<input name="points" type="number" min="0" max="1000" value="${esc(a.points)}" /></label>
+              <label class="field">Due date<input name="dueDate" type="date" value="${esc(a.dueDate || "")}" /></label>
+            </div>
+            <label class="field">Steps <span class="muted" style="font-weight:600">(optional, one per line — finishing all of them unlocks it)</span>
+              <textarea name="steps" rows="3" placeholder="Step 1&#10;Step 2">${esc(stepText)}</textarea></label>
+
+            <h3 class="section-title">🎨 Design the badge</h3>
+            <div class="icon-designer">
+              <div class="icon-preview"><div id="ip"></div><button type="button" class="btn btn-sm" id="try">▶ Preview unlock</button></div>
+              <div>
+                <div class="field">Emoji
+                  <div class="emoji-grid" id="ed-emoji">${EMOJIS.map(e => `<button type="button" data-e="${e}">${e}</button>`).join("")}</div>
+                  <input id="ed-custom" maxlength="8" placeholder="…or type/paste any emoji or 1–2 letters" />
+                </div>
+                <div class="field">Shape<div class="shape-grid" id="ed-shape">${SHAPES.map(s => `<button type="button" data-s="${s}" title="${s}">${iconHTML({ shape: s, emoji: "", shine: false, bg1: "#8b5cf6", bg2: "#ff4f8b" })}</button>`).join("")}</div></div>
+                <div class="field">Colors
+                  <div class="swatches" id="ed-grad">${GRADIENTS.map(([c1, c2], i) => `<button type="button" class="swatch" data-g="${i}" style="background:linear-gradient(135deg,${c1},${c2})"></button>`).join("")}</div>
+                  <div class="row">
+                    <label class="field">From<input type="color" id="ed-bg1" /></label>
+                    <label class="field">To<input type="color" id="ed-bg2" /></label>
+                    <label class="field">Border<input type="color" id="ed-bd" /></label>
+                  </div>
+                </div>
+                <label class="field" style="display:flex;flex-direction:row;gap:.5rem;align-items:center"><input type="checkbox" id="ed-shine" /> ✨ Shiny</label>
+              </div>
+            </div>
+
+            <h3 class="section-title">🎬 Completion animation</h3>
+            <div class="anim-grid" id="ed-anim">${Object.entries(ANIMATIONS).map(([k, v]) => `<button type="button" data-an="${k}">${v.label}</button>`).join("")}</div>
+            <label class="field" style="display:flex;flex-direction:row;gap:.5rem;align-items:center"><input type="checkbox" id="ed-sound" ${a.sound !== false ? "checked" : ""} /> 🔔 Play a chime</label>
+
+            <div class="modal-foot"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn btn-primary" type="submit">${existing ? "Save" : "Create"}</button></div>
+          </form>`;
+
+        const paint = () => {
+          $("#ip", body).innerHTML = iconHTML(a.icon, "lg");
+          $$("[data-e]", body).forEach(b => b.classList.toggle("on", b.dataset.e === a.icon.emoji));
+          $$("[data-s]", body).forEach(b => b.classList.toggle("on", b.dataset.s === a.icon.shape));
+          $$("[data-g]", body).forEach(b => { const [c1, c2] = GRADIENTS[+b.dataset.g]; b.classList.toggle("on", c1 === a.icon.bg1 && c2 === a.icon.bg2); });
+          $$("[data-an]", body).forEach(b => b.classList.toggle("on", b.dataset.an === a.animation));
+          $("#ed-bg1", body).value = a.icon.bg1; $("#ed-bg2", body).value = a.icon.bg2; $("#ed-bd", body).value = a.icon.border;
+          $("#ed-shine", body).checked = !!a.icon.shine;
+        };
+        $$("[data-e]", body).forEach(b => b.onclick = () => { a.icon.emoji = b.dataset.e; paint(); });
+        $("#ed-custom", body).oninput = (e) => { const v = e.target.value.trim(); if (v) { a.icon.emoji = v; paint(); } };
+        $$("[data-s]", body).forEach(b => b.onclick = () => { a.icon.shape = b.dataset.s; paint(); });
+        $$("[data-g]", body).forEach(b => b.onclick = () => { [a.icon.bg1, a.icon.bg2] = GRADIENTS[+b.dataset.g]; paint(); });
+        $("#ed-bg1", body).oninput = (e) => { a.icon.bg1 = e.target.value; paint(); };
+        $("#ed-bg2", body).oninput = (e) => { a.icon.bg2 = e.target.value; paint(); };
+        $("#ed-bd", body).oninput = (e) => { a.icon.border = e.target.value; paint(); };
+        $("#ed-shine", body).onchange = (e) => { a.icon.shine = e.target.checked; paint(); };
+        $("#ed-sound", body).onchange = (e) => { a.sound = e.target.checked; };
+        $$("[data-an]", body).forEach(b => b.onclick = () => {
+          a.animation = b.dataset.an; paint();
+          particles(ANIMATIONS[a.animation].particles, a.icon.emoji);
+        });
+        $("#try", body).onclick = () => celebrate({ ...a, title: $("[name=title]", body).value || "Your achievement", points: +$("[name=points]", body).value });
+        $("[data-cancel]", body).onclick = close;
+        paint();
+
+        $("#ach-form", body).onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const oldSteps = existing?.steps || [];
+          const steps = fd.get("steps").split("\n").map(s => s.trim()).filter(Boolean)
+            .map(text => ({ text, done: oldSteps.find(o => o.text === text)?.done || false }));
+          const data = {
+            uid: user.uid,
+            title: fd.get("title").trim(), description: fd.get("description").trim(),
+            category: fd.get("category").trim(), points: +fd.get("points") || 0, dueDate: fd.get("dueDate"),
+            steps, icon: a.icon, animation: a.animation, sound: a.sound,
+          };
+          if (existing) { await store.update("achievements", existing.id, data); toast("Saved ✨"); }
+          else {
+            await store.add("achievements", { ...data, done: false, doneAt: null });
+            await ctx.log("goal", a.icon.emoji, `set a new goal: “${data.title}”`);
+            toast("Achievement created 🎯");
+          }
+          close(); reload();
+        };
+      },
+    });
+  }
+
+  draw();
+}

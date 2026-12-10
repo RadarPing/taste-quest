@@ -1,0 +1,405 @@
+// Food Map & Diary: a little database of food places with a map view,
+// a list view (with grouping), filters, and a visit history per place.
+import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, today, ratingInput, priceInput } from "./ui.js";
+import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
+
+export const CATEGORIES = {
+  "Restaurant": "🍽️", "Food truck": "🚚", "Café": "☕", "Bakery": "🥐", "BBQ": "🍖",
+  "Tacos": "🌮", "Pizza": "🍕", "Sushi": "🍣", "Ramen": "🍜", "Burgers": "🍔",
+  "Dessert": "🍦", "Bar": "🍸", "Brewery": "🍺", "Market": "🛒", "Other": "📍",
+};
+export const STATUSES = { visited: "✅ Been there", wishlist: "📌 Want to try", regular: "💖 Regular spot", nope: "👎 Never again" };
+const PIN_COLORS = ["#ff4f8b", "#ff8a3d", "#ffc93c", "#2ec4a0", "#3d8bff", "#8b5cf6", "#e5484d", "#14b8a6"];
+
+const pref = (k, d) => { try { return localStorage.getItem("tq-food-" + k) ?? d; } catch { return d; } };
+const setPref = (k, v) => { try { localStorage.setItem("tq-food-" + k, v); } catch { /* ignore */ } };
+
+export async function renderFood(view, ctx) {
+  const { store, user } = ctx;
+  let places = await store.list("places", user.uid);
+  let mode = pref("mode", "map");
+  const f = { q: "", category: "", price: "", minRating: "0", status: "", tag: "", fav: false, sort: pref("sort", "recent"), group: pref("group", "none") };
+  let map = null, layer = null, showFilters = false;
+
+  view.innerHTML = `
+    <div class="toolbar">
+      <div class="seg" role="tablist">
+        <button data-mode="map">🗺️ Map</button>
+        <button data-mode="list">📋 List</button>
+      </div>
+      <input class="grow" type="search" id="f-q" placeholder="Search name, address, notes, dishes…" />
+      <button class="btn" id="f-toggle">⚙️ Filters <span id="f-count" class="badge" hidden></span></button>
+      <button class="btn btn-primary" id="add-place">＋ Add place</button>
+    </div>
+    <div class="filters" id="filters" hidden>
+      <label class="field">Category<select id="f-category"></select></label>
+      <label class="field">Price<select id="f-price"><option value="">Any</option><option value="1">$</option><option value="2">$$</option><option value="3">$$$</option><option value="4">$$$$</option><option value="0">Unknown</option></select></label>
+      <label class="field">Min rating<select id="f-minRating"><option value="0">Any</option><option value="3">★★★+</option><option value="4">★★★★+</option><option value="5">★★★★★</option></select></label>
+      <label class="field">Status<select id="f-status"><option value="">Any</option>${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
+      <label class="field">Tag<select id="f-tag"></select></label>
+      <label class="field">Sort<select id="f-sort">
+        <option value="recent">Recently updated</option><option value="name">Name A–Z</option>
+        <option value="rating">Highest rated</option><option value="visits">Most visited</option>
+        <option value="lastVisit">Last visited</option><option value="priceLow">Cheapest</option><option value="priceHigh">Priciest</option></select></label>
+      <label class="field">Group list by<select id="f-group">
+        <option value="none">No grouping</option><option value="category">Category</option><option value="status">Status</option>
+        <option value="price">Price</option><option value="tag">Tag</option><option value="rating">Rating</option></select></label>
+      <label class="field" style="align-self:end;flex-direction:row;display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="f-fav" /> 💖 Favorites only</label>
+      <button class="btn btn-sm btn-ghost" id="f-clear" style="align-self:end">Clear filters</button>
+    </div>
+    <div class="stats" id="food-stats"></div>
+    <div id="food-body"></div>`;
+
+  /* ---------- filter controls ---------- */
+  const fillSelects = () => {
+    const cats = [...new Set([...Object.keys(CATEGORIES), ...places.map(p => p.category).filter(Boolean)])];
+    $("#f-category").innerHTML = `<option value="">Any</option>` + cats.map(c => `<option ${c === f.category ? "selected" : ""}>${esc(c)}</option>`).join("");
+    const tags = [...new Set(places.flatMap(p => p.tags || []))].sort();
+    $("#f-tag").innerHTML = `<option value="">Any</option>` + tags.map(t => `<option ${t === f.tag ? "selected" : ""}>${esc(t)}</option>`).join("");
+  };
+  fillSelects();
+  $("#f-sort").value = f.sort; $("#f-group").value = f.group;
+  for (const k of ["category", "price", "minRating", "status", "tag", "sort", "group"]) {
+    $("#f-" + k).onchange = (e) => { f[k] = e.target.value; if (k === "sort" || k === "group") setPref(k, f[k]); draw(); };
+  }
+  $("#f-fav").onchange = (e) => { f.fav = e.target.checked; draw(); };
+  $("#f-q").oninput = (e) => { f.q = e.target.value.trim().toLowerCase(); draw(); };
+  $("#f-toggle").onclick = () => { showFilters = !showFilters; $("#filters").hidden = !showFilters; };
+  $("#f-clear").onclick = () => {
+    Object.assign(f, { q: "", category: "", price: "", minRating: "0", status: "", tag: "", fav: false });
+    $("#f-q").value = ""; $("#f-fav").checked = false;
+    for (const k of ["category", "price", "minRating", "status", "tag"]) $("#f-" + k).value = f[k];
+    draw();
+  };
+  $$("[data-mode]", view).forEach(b => b.onclick = () => { mode = b.dataset.mode; setPref("mode", mode); draw(); });
+  $("#add-place").onclick = () => editPlace(null);
+
+  /* ---------- filtering / sorting ---------- */
+  const lastVisit = (p) => (p.visits || []).reduce((m, v) => v.date > m ? v.date : m, "");
+  function filtered() {
+    let out = places.filter(p => {
+      if (f.category && p.category !== f.category) return false;
+      if (f.price !== "" && String(p.price || 0) !== f.price) return false;
+      if (+f.minRating && (p.rating || 0) < +f.minRating) return false;
+      if (f.status && p.status !== f.status) return false;
+      if (f.tag && !(p.tags || []).includes(f.tag)) return false;
+      if (f.fav && !p.favorite) return false;
+      if (f.q) {
+        const hay = [p.name, p.address, p.notes, p.category, ...(p.tags || []), ...(p.visits || []).flatMap(v => [v.note, v.dish])].join(" ").toLowerCase();
+        if (!hay.includes(f.q)) return false;
+      }
+      return true;
+    });
+    const by = {
+      recent: (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0),
+      name: (a, b) => a.name.localeCompare(b.name),
+      rating: (a, b) => (b.rating || 0) - (a.rating || 0),
+      visits: (a, b) => (b.visits?.length || 0) - (a.visits?.length || 0),
+      lastVisit: (a, b) => lastVisit(b).localeCompare(lastVisit(a)),
+      priceLow: (a, b) => (a.price || 9) - (b.price || 9),
+      priceHigh: (a, b) => (b.price || 0) - (a.price || 0),
+    }[f.sort];
+    return out.sort(by);
+  }
+  const activeFilterCount = () => ["category", "price", "status", "tag"].filter(k => f[k] !== "").length + (+f.minRating ? 1 : 0) + (f.fav ? 1 : 0);
+
+  /* ---------- draw ---------- */
+  function draw() {
+    $$("[data-mode]", view).forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
+    const n = activeFilterCount();
+    $("#f-count").hidden = !n; $("#f-count").textContent = n;
+    const list = filtered();
+    const visits = places.reduce((s, p) => s + (p.visits?.length || 0), 0);
+    const spent = places.reduce((s, p) => s + (p.visits || []).reduce((t, v) => t + (+v.spent || 0), 0), 0);
+    $("#food-stats").innerHTML = `
+      <div class="stat"><b>${places.length}</b><span>places</span></div>
+      <div class="stat"><b>${visits}</b><span>visits logged</span></div>
+      <div class="stat"><b>${places.filter(p => p.status === "wishlist").length}</b><span>on wishlist</span></div>
+      <div class="stat"><b>$${Math.round(spent)}</b><span>spent</span></div>`;
+    const body = $("#food-body");
+    if (mode === "map") drawMap(body, list);
+    else { destroyMap(); drawList(body, list); }
+  }
+
+  function destroyMap() { if (map) { map.remove(); map = null; layer = null; } }
+
+  function drawMap(body, list) {
+    let fit = false;
+    if (!map) {
+      fit = true;
+      body.innerHTML = `<div class="map-wrap"><div id="food-map"></div><div class="map-hint">Right-click / long-press the map to add a place there</div></div>`;
+      if (!window.L) { body.innerHTML = `<div class="empty"><div class="big">🗺️</div>Map library couldn't load (offline?). Try the List view.</div>`; return; }
+      map = L.map("food-map").setView(DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+      layer = L.featureGroup().addTo(map);
+      map.on("contextmenu", (e) => editPlace(null, { lat: e.latlng.lat, lng: e.latlng.lng }));
+      setTimeout(() => $(".map-hint", body)?.remove(), 5000);
+      setTimeout(() => map?.invalidateSize(), 50);
+    }
+    layer.clearLayers();
+    const pinned = list.filter(p => p.lat != null && p.lng != null);
+    for (const p of pinned) {
+      const icon = L.divIcon({ className: "", iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -34],
+        html: `<div class="place-pin" style="background:${esc(p.color || "#ff4f8b")}"><span>${esc(p.emoji || CATEGORIES[p.category] || "📍")}</span></div>` });
+      const m = L.marker([p.lat, p.lng], { icon, title: p.name }).addTo(layer);
+      const pop = document.createElement("div");
+      pop.innerHTML = `<h3>${esc(p.name)}</h3><div>${priceTag(p.price)} · ${stars(p.rating)}</div>
+        <div class="muted" style="margin:.3rem 0">${esc(p.category || "")} · ${STATUSES[p.status] || ""}</div>
+        <button class="btn btn-sm btn-primary">Open</button>`;
+      pop.querySelector("button").onclick = () => showPlace(p);
+      m.bindPopup(pop);
+    }
+    if (fit && pinned.length) map.fitBounds(layer.getBounds().pad(0.2), { maxZoom: 15 });
+    const missing = list.length - pinned.length;
+    $(".map-missing", body)?.remove();
+    if (missing) body.insertAdjacentHTML("beforeend", `<p class="muted map-missing">📍 ${missing} place(s) have no map location — edit them to add one, or check the List view.</p>`);
+  }
+
+  function card(p) {
+    const lv = lastVisit(p);
+    return `<article class="card place-card" data-id="${esc(p.id)}" style="--c:${esc(p.color || "#ff4f8b")}">
+      ${p.favorite ? `<span class="fav">💖</span>` : ""}
+      <h3><span>${esc(p.emoji || CATEGORIES[p.category] || "📍")}</span>${esc(p.name)}</h3>
+      <div class="meta">${priceTag(p.price)} ${stars(p.rating)} <span class="chip">${esc(STATUSES[p.status] || "")}</span></div>
+      ${p.address ? `<div class="addr">📍 ${esc(p.address)}</div>` : ""}
+      ${p.notes ? `<div class="muted" style="font-size:.9rem">${esc(p.notes.slice(0, 110))}${p.notes.length > 110 ? "…" : ""}</div>` : ""}
+      <div class="meta">${(p.tags || []).map(t => `<span class="chip">#${esc(t)}</span>`).join("")}</div>
+      <div class="muted" style="font-size:.8rem;font-weight:700">${p.visits?.length || 0} visit(s)${lv ? ` · last ${fmtDate(lv)}` : ""}</div>
+    </article>`;
+  }
+
+  function drawList(body, list) {
+    if (!places.length) {
+      body.innerHTML = `<div class="empty"><div class="big">🍽️</div><p>No places yet. Add your first food spot!</p><button class="btn btn-primary" id="empty-add">＋ Add place</button></div>`;
+      $("#empty-add").onclick = () => editPlace(null);
+      return;
+    }
+    if (!list.length) { body.innerHTML = `<div class="empty"><div class="big">🔍</div><p>Nothing matches those filters.</p></div>`; return; }
+    const groups = new Map();
+    const keyOf = {
+      none: () => [""],
+      category: p => [`${CATEGORIES[p.category] || "📍"} ${p.category || "Uncategorized"}`],
+      status: p => [STATUSES[p.status] || "No status"],
+      price: p => [p.price ? "$".repeat(p.price) : "Price unknown"],
+      tag: p => (p.tags?.length ? p.tags.map(t => "#" + t) : ["No tags"]),
+      rating: p => [p.rating ? "★".repeat(p.rating) : "Unrated"],
+    }[f.group];
+    for (const p of list) for (const k of keyOf(p)) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+    const keys = [...groups.keys()].sort((a, b) => f.group === "price" || f.group === "rating" ? b.localeCompare(a) : a.localeCompare(b));
+    body.innerHTML = keys.map(k => `
+      ${k ? `<h3 class="group-title">${esc(k)} <span class="badge count">${groups.get(k).length}</span></h3>` : ""}
+      <div class="grid-cards">${groups.get(k).map(card).join("")}</div>`).join("");
+    $$(".place-card", body).forEach(el => el.onclick = () => showPlace(places.find(p => p.id === el.dataset.id)));
+  }
+
+  async function reload() {
+    places = await store.list("places", user.uid);
+    fillSelects();
+    draw();
+  }
+
+  /* ---------- place detail ---------- */
+  function showPlace(p) {
+    openModal({
+      title: `${p.emoji || CATEGORIES[p.category] || "📍"} ${p.name}`,
+      render(body, close) {
+        const visits = [...(p.visits || [])].sort((a, b) => b.date.localeCompare(a.date));
+        const spent = visits.reduce((s, v) => s + (+v.spent || 0), 0);
+        const q = p.lat != null ? `${p.lat},${p.lng}` : encodeURIComponent(p.address || p.name);
+        body.innerHTML = `
+          <div class="meta" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+            ${priceTag(p.price)} ${stars(p.rating)} <span class="chip">${esc(p.category || "")}</span>
+            <span class="chip">${esc(STATUSES[p.status] || "")}</span> ${p.favorite ? `<span class="chip">💖 Favorite</span>` : ""}
+          </div>
+          ${p.address ? `<p>📍 ${esc(p.address)} · <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${q}">Directions ↗</a></p>` : ""}
+          ${p.website ? `<p>🔗 <a target="_blank" rel="noopener" href="${esc(p.website)}">${esc(p.website)}</a></p>` : ""}
+          ${p.phone ? `<p>📞 ${esc(p.phone)}</p>` : ""}
+          ${(p.tags || []).length ? `<p>${p.tags.map(t => `<span class="chip">#${esc(t)}</span>`).join(" ")}</p>` : ""}
+          ${p.notes ? `<h3 class="section-title">📝 Notes</h3><p style="white-space:pre-wrap">${esc(p.notes)}</p>` : ""}
+          <h3 class="section-title">📖 History <span class="badge">${visits.length} visit(s) · $${Math.round(spent)}</span></h3>
+          <form id="visit-form" class="card" style="background:var(--bg-2);box-shadow:none">
+            <div class="row">
+              <label class="field">Date<input type="date" name="date" value="${today()}" required /></label>
+              <label class="field">Spent ($)<input type="number" name="spent" min="0" step="0.01" placeholder="0" /></label>
+            </div>
+            <label class="field">What did you have?<input name="dish" placeholder="Brisket, 2 tacos al pastor…" /></label>
+            <label class="field">Notes<input name="note" placeholder="Vibe, who you went with, would you go back?" /></label>
+            <div class="field">Rating this visit<div id="visit-rating"></div></div>
+            <button class="btn btn-blue" type="submit">＋ Log visit</button>
+          </form>
+          <div id="visits">${visits.map(v => `
+            <div class="visit">
+              <div class="when">${fmtDate(v.date)} ${v.rating ? stars(v.rating) : ""} ${v.spent ? `· $${esc(v.spent)}` : ""}
+                <button class="btn btn-sm btn-ghost" data-del-visit="${esc(v.id)}" title="Delete visit">🗑️</button></div>
+              ${v.dish ? `<div><b>🍴 ${esc(v.dish)}</b></div>` : ""}
+              ${v.note ? `<div class="muted">${esc(v.note)}</div>` : ""}
+            </div>`).join("") || `<p class="muted">No visits logged yet.</p>`}
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-danger" id="del-place">Delete</button><span class="spacer"></span>
+            <button class="btn" id="edit-place">✏️ Edit</button>
+          </div>`;
+        let vr = 0;
+        ratingInput($("#visit-rating", body), 0, v => vr = v);
+        $("#visit-form", body).onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = Object.fromEntries(new FormData(e.target));
+          const visit = { id: Date.now().toString(36), date: fd.date, spent: fd.spent ? +fd.spent : 0, dish: fd.dish.trim(), note: fd.note.trim(), rating: vr };
+          const patch = { visits: [...(p.visits || []), visit] };
+          if (p.status === "wishlist" || !p.status) patch.status = "visited";
+          if (!p.rating && vr) patch.rating = vr;
+          await store.update("places", p.id, patch);
+          await ctx.log("visit", p.emoji || "🍴", `visited ${p.name}${visit.dish ? ` and had ${visit.dish}` : ""}`);
+          toast("Visit logged 🍴");
+          close(); await reload();
+          showPlace(places.find(x => x.id === p.id));
+        };
+        $$("[data-del-visit]", body).forEach(b => b.onclick = async () => {
+          await store.update("places", p.id, { visits: (p.visits || []).filter(v => v.id !== b.dataset.delVisit) });
+          close(); await reload(); showPlace(places.find(x => x.id === p.id));
+        });
+        $("#edit-place", body).onclick = () => { close(); editPlace(p); };
+        $("#del-place", body).onclick = async () => {
+          if (!(await confirmBox(`Delete “${p.name}” and its ${visits.length} visit(s)?`))) return;
+          await store.remove("places", p.id);
+          close(); toast("Deleted"); reload();
+        };
+      },
+    });
+  }
+
+  /* ---------- add / edit ---------- */
+  function editPlace(existing, at) {
+    const p = existing ? structuredClone(existing) : {
+      name: "", category: "Restaurant", emoji: "", color: PIN_COLORS[Math.floor(Math.random() * PIN_COLORS.length)],
+      address: "", lat: at?.lat ?? null, lng: at?.lng ?? null, price: 0, rating: 0, status: "wishlist",
+      tags: [], notes: "", favorite: false, website: "", phone: "", visits: [],
+    };
+    let pickMap = null;
+    openModal({
+      title: existing ? "Edit place" : "Add a food place",
+      onClose: () => pickMap?.remove(),
+      render(body, close) {
+        body.innerHTML = `
+          <form id="place-form">
+            <label class="field">Name<input name="name" required maxlength="80" value="${esc(p.name)}" placeholder="Joe's Tacos" /></label>
+            <div class="row">
+              <label class="field">Category<input name="category" list="cat-list" value="${esc(p.category)}" />
+                <datalist id="cat-list">${Object.keys(CATEGORIES).map(c => `<option value="${esc(c)}">`).join("")}</datalist></label>
+              <label class="field">Status<select name="status">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${k === p.status ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+            </div>
+            <div class="row">
+              <div class="field">Price level<div id="pe-price"></div></div>
+              <div class="field">Your rating<div id="pe-rating"></div></div>
+            </div>
+            <label class="field">Address
+              <div style="display:flex;gap:6px"><input name="address" value="${esc(p.address)}" placeholder="123 Main St, Austin TX" />
+              <button type="button" class="btn btn-sm" id="geo">🔎 Find</button></div>
+            </label>
+            <div id="geo-results"></div>
+            <div class="field">Map pin <span class="muted" style="font-weight:600">— tap the map to place / move it</span>
+              <div id="pick-map" class="pick-map"></div>
+            </div>
+            <div class="row">
+              <label class="field">Pin emoji<input name="emoji" maxlength="4" value="${esc(p.emoji)}" placeholder="${esc(CATEGORIES[p.category] || "📍")}" /></label>
+              <div class="field">Pin color<div class="swatches" style="margin:0">${PIN_COLORS.map(c => `<button type="button" class="swatch ${c === p.color ? "on" : ""}" data-col="${c}" style="background:${c}"></button>`).join("")}</div></div>
+            </div>
+            <label class="field">Tags <span class="muted" style="font-weight:600">(comma separated — they become your lists)</span><input name="tags" value="${esc((p.tags || []).join(", "))}" placeholder="date night, cheap eats, patio" /></label>
+            <div class="row">
+              <label class="field">Website<input name="website" type="url" value="${esc(p.website || "")}" placeholder="https://" /></label>
+              <label class="field">Phone<input name="phone" value="${esc(p.phone || "")}" /></label>
+            </div>
+            <label class="field">Notes<textarea name="notes" placeholder="Must-order dishes, parking tips, secret menu…">${esc(p.notes)}</textarea></label>
+            <label class="field" style="display:flex;flex-direction:row;gap:.5rem;align-items:center"><input type="checkbox" name="favorite" ${p.favorite ? "checked" : ""} /> 💖 Favorite</label>
+            <div class="modal-foot"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn btn-primary" type="submit">${existing ? "Save" : "Add place"}</button></div>
+          </form>`;
+        priceInput($("#pe-price", body), p.price, v => p.price = v);
+        ratingInput($("#pe-rating", body), p.rating, v => p.rating = v);
+        $$("[data-col]", body).forEach(b => b.onclick = () => { p.color = b.dataset.col; $$("[data-col]", body).forEach(x => x.classList.toggle("on", x === b)); });
+        $("[name=category]", body).oninput = (e) => { $("[name=emoji]", body).placeholder = CATEGORIES[e.target.value] || "📍"; };
+        $("[data-cancel]", body).onclick = close;
+
+        // mini map for picking a location
+        let marker = null;
+        const setPin = (lat, lng, pan) => {
+          p.lat = lat; p.lng = lng;
+          if (!pickMap) return;
+          if (marker) marker.setLatLng([lat, lng]); else marker = L.marker([lat, lng]).addTo(pickMap);
+          if (pan) pickMap.setView([lat, lng], 16);
+        };
+        if (window.L) {
+          pickMap = L.map($("#pick-map", body)).setView(p.lat != null ? [p.lat, p.lng] : DEFAULT_MAP_CENTER, p.lat != null ? 15 : DEFAULT_MAP_ZOOM);
+          L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(pickMap);
+          if (p.lat != null) setPin(p.lat, p.lng);
+          pickMap.on("click", async (e) => {
+            setPin(e.latlng.lat, e.latlng.lng);
+            const addr = $("[name=address]", body);
+            if (!addr.value.trim()) addr.value = await reverseGeocode(e.latlng.lat, e.latlng.lng) || "";
+          });
+          setTimeout(() => pickMap?.invalidateSize(), 120);
+          if (at && !p.address) reverseGeocode(at.lat, at.lng).then(a => { if (a && !$("[name=address]", body).value) $("[name=address]", body).value = a; });
+        } else $("#pick-map", body).outerHTML = `<p class="muted">Map unavailable offline.</p>`;
+
+        $("#geo", body).onclick = async () => {
+          const q = $("[name=address]", body).value.trim() || $("[name=name]", body).value.trim();
+          if (!q) return toast("Type an address or name first");
+          const out = $("#geo-results", body);
+          out.innerHTML = `<p class="muted">Searching…</p>`;
+          const results = await geocode(q);
+          if (!results.length) { out.innerHTML = `<p class="muted">No matches. Tap the map instead.</p>`; return; }
+          out.innerHTML = results.map((r, i) => `<button type="button" class="btn btn-sm btn-ghost" style="white-space:normal;text-align:left;margin:0 0 6px" data-i="${i}">📍 ${esc(r.display_name)}</button>`).join("");
+          $$("[data-i]", out).forEach(b => b.onclick = () => {
+            const r = results[+b.dataset.i];
+            $("[name=address]", body).value = r.display_name.split(",").slice(0, 4).join(",");
+            setPin(+r.lat, +r.lon, true);
+            out.innerHTML = "";
+          });
+        };
+
+        $("#place-form", body).onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const data = {
+            uid: user.uid,
+            name: fd.get("name").trim(), category: fd.get("category").trim() || "Other", status: fd.get("status"),
+            address: fd.get("address").trim(), emoji: fd.get("emoji").trim(), color: p.color,
+            lat: p.lat, lng: p.lng, price: p.price, rating: p.rating,
+            tags: fd.get("tags").split(",").map(t => t.trim().toLowerCase()).filter(Boolean),
+            website: fd.get("website").trim(), phone: fd.get("phone").trim(),
+            notes: fd.get("notes").trim(), favorite: fd.get("favorite") === "on",
+          };
+          if (existing) {
+            await store.update("places", existing.id, data);
+            toast("Saved ✨");
+          } else {
+            data.visits = [];
+            await store.add("places", data);
+            const verb = data.status === "wishlist" ? "added to their wishlist:" : "logged a new spot:";
+            await ctx.log("place", data.emoji || CATEGORIES[data.category] || "📍", `${verb} ${data.name}`);
+            toast("Place added 🎉");
+          }
+          close(); reload();
+        };
+      },
+    });
+  }
+
+  draw();
+  return () => destroyMap();
+}
+
+/* ---------- OpenStreetMap Nominatim geocoding (free, be gentle) ---------- */
+async function geocode(q) {
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(q)}`, { headers: { "Accept-Language": "en" } });
+    return r.ok ? await r.json() : [];
+  } catch { return []; }
+}
+async function reverseGeocode(lat, lng) {
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`, { headers: { "Accept-Language": "en" } });
+    if (!r.ok) return "";
+    const j = await r.json();
+    return (j.display_name || "").split(",").slice(0, 4).join(",");
+  } catch { return ""; }
+}
