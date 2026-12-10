@@ -1,8 +1,9 @@
 // Multiplayer: shared activity feed, leaderboard, and read-only player pages.
-import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, safeColor, own, clickable } from "./ui.js";
+import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, safeColor, own, clickable, openModal } from "./ui.js";
 import { iconHTML } from "./fx.js";
 import { thumbsHTML, wireThumbs } from "./photos.js";
 import { CATEGORIES, STATUSES } from "./food.js";
+import { showPlaceReadOnly } from "./placeview.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
 
 async function statsFor(store) {
@@ -33,7 +34,9 @@ export async function renderPlayers(view, ctx) {
       <section class="card">
         <h2>🏅 Leaderboard</h2>
         <p class="muted" style="margin-top:-.3rem;font-size:.85rem">Ranked by achievement points, then places logged.</p>
+        <input type="search" id="player-q" placeholder="Find a player by name…" aria-label="Find a player by name" style="width:100%;margin-bottom:8px" />
         <div id="board">Loading…</div>
+        <p class="muted" id="player-none" hidden>No player by that name.</p>
       </section>
     </div>`;
 
@@ -66,14 +69,26 @@ export async function renderPlayers(view, ctx) {
       .sort((x, y) => y.s.points - x.s.points || y.s.places - x.s.places);
     const medal = ["🥇", "🥈", "🥉"];
     $("#board").innerHTML = players.map(({ p, s }, i) => `
-      <div class="player-row" data-player="${esc(p.id)}">
+      <div class="player-row" data-player="${esc(p.id)}" data-name="${esc(String(p.name || "").toLowerCase())}">
         <span class="rank">${medal[i] || i + 1}</span>${avatar(p)}
         <span class="nm">${esc(p.name)}${p.id === ctx.user.uid ? " (you)" : ""}${p.demo ? ` <span class="badge">demo</span>` : ""}
           <small>${s.places} places · ${s.visits} visits · ${s.unlocked} unlocked</small></span>
         <b>${s.points} pts</b>
       </div>`).join("");
     $$("#board [data-player]", view).forEach(el => clickable(el, () => ctx.go(`#/player/${el.dataset.player}`))); // B18
+    findPlayers();
   }
+  // P02: the search box hides rows whose name doesn't match; ranks stay as on the full board
+  function findPlayers() {
+    const q = $("#player-q", view).value.trim().toLowerCase();
+    let shown = 0;
+    $$("#board [data-player]", view).forEach(el => {
+      const hit = !q || (el.dataset.name || "").includes(q);
+      el.hidden = !hit; if (hit) shown++;
+    });
+    $("#player-none", view).hidden = !q || shown > 0;
+  }
+  $("#player-q", view).oninput = findPlayers;
   $("#refresh").onclick = load;
   await load();
   const timer = setInterval(() => load().catch(e => console.warn("Feed refresh failed", e)), 30000);
@@ -94,7 +109,6 @@ export async function renderPlayer(view, ctx, id) {
   const pts = unlocked.reduce((s, a) => s + (+a.points || 0), 0);
   const visits = places.reduce((s, x) => s + (x.visits?.length || 0), 0);
   const isMe = id === ctx.user.uid;
-  const topPlaces = [...places].sort((a, b) => (!!b.favorite - !!a.favorite) || (b.rating || 0) - (a.rating || 0));
 
   view.innerHTML = `
     <a href="#/players" class="btn btn-sm btn-ghost" style="margin-bottom:10px">← All players</a>
@@ -115,36 +129,87 @@ export async function renderPlayer(view, ctx, id) {
     </div>
 
     <h3 class="section-title">🏆 Trophy case</h3>
-    ${unlocked.length ? `<div class="card trophy-case">${unlocked.map(a => `<div class="trophy" title="${esc(a.description || "")}">${iconHTML(a.icon)}<span>${esc(a.title)}</span></div>`).join("")}</div>` : `<p class="muted">No trophies yet.</p>`}
+    ${unlocked.length ? `<div class="card trophy-case">${unlocked.map(a => `<div class="trophy" data-ach="${esc(a.id)}" title="${esc(a.description || "")}">${iconHTML(a.icon)}<span>${esc(a.title)}</span></div>`).join("")}</div>` : `<p class="muted">No trophies yet.</p>`}
 
     ${goals.length ? `<h3 class="section-title">🎯 Working on</h3>
-      <div class="card trophy-case">${goals.map(a => `<div class="trophy" title="${esc(a.description || "")}">${iconHTML(a.icon, "", true)}<span>${esc(a.title)}</span></div>`).join("")}</div>` : ""}
+      <div class="card trophy-case">${goals.map(a => `<div class="trophy" data-ach="${esc(a.id)}" title="${esc(a.description || "")}">${iconHTML(a.icon, "", true)}<span>${esc(a.title)}</span></div>`).join("")}</div>` : ""}
 
     <h3 class="section-title">🗺️ Food map</h3>
     <div class="card" style="padding:8px"><div id="player-map"></div></div>
-    <div class="grid-cards" style="margin-top:14px">${topPlaces.map(x => `
-      <article class="card place-card" style="--c:${safeColor(x.color)};cursor:default">
-        ${x.favorite ? `<span class="fav">💖</span>` : ""}
-        <h3><span>${esc(x.emoji || CATEGORIES[x.category] || "📍")}</span>${esc(x.name)}</h3>
-        <div class="meta">${priceTag(x.price)} ${stars(x.rating)} <span class="chip">${esc(STATUSES[x.status] || "")}</span></div>
-        ${x.address ? `<div class="addr">📍 ${esc(x.address)}</div>` : ""}
-        ${x.notes ? `<div class="muted" style="font-size:.9rem">${esc(x.notes)}</div>` : ""}
-        ${(x.visits || []).slice(-2).reverse().map(v => `<div class="visit"><div class="when">${fmtDate(v.date)} ${v.rating ? stars(v.rating) : ""}</div>${v.dish ? `🍴 ${esc(v.dish)}` : ""} ${v.note ? `<span class="muted">${esc(v.note)}</span>` : ""}<div class="visit-photos" data-pid="${esc(x.id)}" data-vid="${esc(v.id)}"></div></div>`).join("")}
-      </article>`).join("") || `<p class="muted">No places logged yet.</p>`}</div>
+    <h3 class="section-title">📍 Places <span class="badge" id="pp-count">${places.length}</span></h3>
+    ${places.length ? `<div class="toolbar" id="pp-tools">
+      <input class="grow" type="search" id="pp-q" placeholder="Search name, address, tags, dishes…" aria-label="Search places" />
+      <select id="pp-cat" aria-label="Category"><option value="">All categories</option>${[...new Set(places.map(x => x.category).filter(Boolean))].sort().map(c => `<option>${esc(c)}</option>`).join("")}</select>
+      <select id="pp-status" aria-label="Status"><option value="">Any status</option>${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select>
+      <select id="pp-sort" aria-label="Sort"><option value="top">Favorites, then top rated</option><option value="recent">Recently visited</option><option value="visits">Most visits</option><option value="az">A–Z</option></select>
+    </div>` : ""}
+    <div class="grid-cards" id="pp-places"></div>
 
     <h3 class="section-title">📣 Recent activity</h3>
     <ul class="feed">${mine.map(a => `<li><span class="ico">${esc(a.icon || "")}</span><div class="txt">${esc(a.text)}</div><span class="time">${timeAgo(a.at)}</span></li>`).join("") || `<li class="muted">No activity yet.</li>`}</ul>`;
 
-  // P01: thumbnails on the recent visits shown above; tap one for the full photo
+  // P01: thumbnails on the recent visits shown on the cards; tap one for the full photo
   let photos = [];
   wireThumbs(view, ctx.store, (pid) => photos.find(ph => ph.id === pid));
+  const fillPhotos = () => $$("#pp-places .visit-photos", view).forEach(el => {
+    el.innerHTML = thumbsHTML(photos.filter(ph => ph.placeId === el.dataset.pid && ph.visitId === el.dataset.vid));
+  });
+
+  // P02: their places, searchable and sortable (not saved, so Dan's own food filters are untouched);
+  // a card opens the place read-only with its full history
+  const lastVisit = (x) => (x.visits || []).reduce((m, v) => (v.date > m ? v.date : m), "");
+  const haystack = (x) => [x.name, x.address, x.category, x.notes, ...(x.tags || []), ...(x.visits || []).flatMap(v => [v.dish, v.note])]
+    .filter(Boolean).join(" ").toLowerCase();
+  const SORTS = {
+    top: (a, b) => (!!b.favorite - !!a.favorite) || (b.rating || 0) - (a.rating || 0),
+    recent: (a, b) => lastVisit(b).localeCompare(lastVisit(a)),
+    visits: (a, b) => (b.visits?.length || 0) - (a.visits?.length || 0),
+    az: (a, b) => String(a.name).localeCompare(String(b.name)),
+  };
+  function drawPlaces() {
+    const v = (sel) => $(sel, view)?.value || "";
+    const q = v("#pp-q").trim().toLowerCase();
+    const list = places.filter(x => (!q || haystack(x).includes(q)) && (!v("#pp-cat") || x.category === v("#pp-cat"))
+      && (!v("#pp-status") || x.status === v("#pp-status"))).sort(own(SORTS, v("#pp-sort")) || SORTS.top);
+    $("#pp-count", view).textContent = list.length === places.length ? places.length : `${list.length} of ${places.length}`;
+    $("#pp-places", view).innerHTML = list.map(x => `
+      <article class="card place-card" data-pp="${esc(x.id)}" style="--c:${safeColor(x.color)}">
+        ${x.favorite ? `<span class="fav">💖</span>` : ""}
+        <h3><span>${esc(x.emoji || own(CATEGORIES, x.category) || "📍")}</span>${esc(x.name)}</h3>
+        <div class="meta">${priceTag(x.price)} ${stars(x.rating)} <span class="chip">${esc(own(STATUSES, x.status) || "")}</span></div>
+        ${x.address ? `<div class="addr">📍 ${esc(x.address)}</div>` : ""}
+        ${x.notes ? `<div class="muted" style="font-size:.9rem">${esc(x.notes)}</div>` : ""}
+        ${(x.visits || []).slice(-2).reverse().map(v => `<div class="visit"><div class="when">${fmtDate(v.date)} ${v.rating ? stars(v.rating) : ""}</div>${v.dish ? `🍴 ${esc(v.dish)}` : ""} ${v.note ? `<span class="muted">${esc(v.note)}</span>` : ""}<div class="visit-photos" data-pid="${esc(x.id)}" data-vid="${esc(v.id)}"></div></div>`).join("")}
+      </article>`).join("") || `<p class="muted">${places.length ? "No places match." : "No places logged yet."}</p>`;
+    $$("#pp-places [data-pp]", view).forEach(el => clickable(el, (e) => {
+      if (e?.target?.closest?.("[data-photo]")) return; // a photo opens itself
+      const x = places.find(y => y.id === el.dataset.pp);
+      if (x) showPlaceReadOnly(ctx, x);
+    }, `Open ${places.find(y => y.id === el.dataset.pp)?.name || "place"}`));
+    fillPhotos();
+  }
+  ["#pp-q", "#pp-cat", "#pp-status", "#pp-sort"].forEach(sel => { const el = $(sel, view); if (el) el.oninput = el.onchange = drawPlaces; });
+  drawPlaces();
+
   ctx.store.listPhotos({ uid: id }).then(list => {
     photos = list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-    if (!view.isConnected) return; // B01
-    $$(".visit-photos", view).forEach(el => {
-      el.innerHTML = thumbsHTML(photos.filter(ph => ph.placeId === el.dataset.pid && ph.visitId === el.dataset.vid));
-    });
+    if (view.isConnected) fillPhotos(); // B01
   }).catch(err => console.warn("Photos failed to load", err));
+
+  // P02: a trophy shows what it's for
+  $$("[data-ach]", view).forEach(el => clickable(el, () => {
+    const a = achs.find(x => x.id === el.dataset.ach);
+    if (!a) return;
+    openModal({
+      title: a.title,
+      render(body) {
+        body.innerHTML = `<div class="trophy-detail" style="display:flex;gap:14px;align-items:center">
+            ${iconHTML(a.icon, "", !a.done)}
+            <div><p style="margin:0">${a.description ? esc(a.description) : `<span class="muted">No description.</span>`}</p>
+              <p class="muted" style="margin:.4rem 0 0">⭐ ${+a.points || 0} pts · ${a.done ? `Unlocked ${a.doneAt ? new Date(a.doneAt).toLocaleDateString() : ""}` : "Not unlocked yet"}</p></div></div>`;
+      },
+    });
+  }, `About ${achs.find(x => x.id === el.dataset.ach)?.title || "trophy"}`));
 
   let map = null;
   if (window.L) {
@@ -154,7 +219,12 @@ export async function renderPlayer(view, ctx, id) {
     for (const x of places.filter(x => x.lat != null)) {
       L.marker([x.lat, x.lng], { icon: L.divIcon({ className: "", iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -34],
         html: `<div class="place-pin" style="background:${safeColor(x.color)}"><span>${esc(x.emoji || CATEGORIES[x.category] || "📍")}</span></div>` }) })
-        .bindPopup(`<b>${esc(x.name)}</b><br>${priceTag(x.price)} ${stars(x.rating)}`).addTo(grp);
+        .bindPopup(() => { // P02: Open shows the place read-only
+          const div = document.createElement("div");
+          div.innerHTML = `<b>${esc(x.name)}</b><br>${priceTag(x.price)} ${stars(x.rating)}<br><button class="btn btn-sm" data-pop-open style="margin-top:6px">Open</button>`;
+          div.querySelector("[data-pop-open]").onclick = () => { map?.closePopup(); showPlaceReadOnly(ctx, x); };
+          return div;
+        }).addTo(grp);
     }
     // B01: no zoom animation on first view; removing a map mid-animation throws in Leaflet.
     if (grp.getLayers().length) map.fitBounds(grp.getBounds().pad(0.25), { maxZoom: 15, animate: false });

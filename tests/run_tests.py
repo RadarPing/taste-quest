@@ -2309,6 +2309,156 @@ def _(h: Harness):
     check(len([x for x in photos_db(p) if x["placeId"] == place["id"]]) == 0, "a photo was half-saved")
 
 
+def tiny_jpeg(p: Page) -> str:
+    return p.evaluate("""() => { const c = document.createElement('canvas'); c.width = c.height = 40;
+        const g = c.getContext('2d'); g.fillStyle = '#c44'; g.fillRect(0, 0, 40, 40); return c.toDataURL('image/jpeg', 0.8); }""")
+
+
+def friend_setup(h: Harness, p: Page) -> str:
+    """Signs up "Alex" with places (one with 4 visits and a photo), then signs up "Bea", who
+    looks at Alex. Returns Alex's uid."""
+    h.signup(p, name="Alex")
+    alex = p.evaluate("tq.user.uid")
+    visits = [{"id": f"v{i}", "date": f"2026-0{i}-10", "dish": f"Dish {i}", "note": "", "spent": 10, "rating": 4} for i in range(1, 5)]
+    big = add_place(p, "Taco Palace", status="regular", category="Tacos", rating=5, favorite=True, notes="Get the al pastor",
+                    tags=["late night"], address="5 Taco Ln", website="https://taco.example", visits=visits)
+    add_place(p, "Sushi Bar", status="visited", category="Sushi", rating=3, address="9 Fish St",
+              visits=[{"id": "s1", "date": "2026-07-01", "dish": "Uni hand roll", "note": "", "spent": 30, "rating": 3}])
+    add_place(p, "Bakery One", status="wishlist", category="Bakery", address="1 Bread Rd")
+    add_place(p, "Burger Hut", status="nope", category="Burgers", rating=1)
+    add_place(p, "Another Taco", status="visited", category="Tacos", rating=2)
+    jpg = tiny_jpeg(p)
+    p.evaluate("""([pid, jpg]) => tq.store.addPhoto({ uid: tq.user.uid, placeId: pid, visitId: 'v1', thumb: jpg, data: jpg, w: 40, h: 40 })""", [big, jpg])
+    add_achievement(p, "Taco Tuesday", description="Ten taco spots", points=40, done=True, doneAt=1765400000000, firstUnlockedAt=1765400000000)
+    p.evaluate("tq.store.signOut()"); p.wait_for_selector("#auth-screen:not([hidden])")
+    h.signup(p, name="Bea")
+    return alex
+
+
+@test("P02 a friend's place opens read-only with every visit and photo")
+def _(h: Harness):
+    p = h.page()
+    alex = friend_setup(h, p)
+    before = len(h.errors)
+    go(p, f"#/player/{alex}")
+    card = ".place-card:has-text('Taco Palace')"
+    p.wait_for_selector(card)
+    check(p.locator(f"{card} .visit").count() == 2, "card should still show just the last 2 visits")
+    p.click(f"{card} h3")
+    p.wait_for_selector("#ro-visits")
+    check(p.locator("#ro-visits .visit").count() == 4, f"{p.locator('#ro-visits .visit').count()} visits in the popup")
+    whens = p.eval_on_selector_all("#ro-visits .visit b", "els => els.map(e => e.textContent)")
+    check(whens == ["🍴 Dish 4", "🍴 Dish 3", "🍴 Dish 2", "🍴 Dish 1"], f"visit order: {whens}")
+    body = p.inner_text(".modal")
+    for want in ("Get the al pastor", "#late night", "5 Taco Ln", "Directions", "taco.example", "From Alex's diary"):
+        check(want in body, f"popup missing {want!r}")
+    p.wait_for_selector("#ro-visits .photo-thumb")
+    for sel in ("#visit-form", "#edit-place", "#del-place", "[data-edit-visit]", "[data-del-visit]", "#photo-add"):
+        check(p.locator(f".modal {sel}").count() == 0, f"edit control {sel} on a friend's place")
+    p.click("#ro-visits .photo-open")
+    p.wait_for_selector(".photo-full img")
+    check(modals(p) == 2, "photo didn't open over the place")
+    p.keyboard.press("Escape"); p.keyboard.press("Escape")
+    check(modals(p) == 0, "popups left open")
+    # Keyboard: Enter on a card opens it too (B18 style)
+    p.focus(".place-card:has-text('Sushi Bar')"); p.keyboard.press("Enter")
+    p.wait_for_selector(".modal:has-text('Uni hand roll')")
+    p.keyboard.press("Escape")
+    # The map pin's popup has Open
+    p.click(".place-pin >> nth=-1")  # every test place is on the same spot; the top pin
+    p.wait_for_selector(".leaflet-popup [data-pop-open]")
+    p.click(".leaflet-popup [data-pop-open]")
+    p.wait_for_selector("#ro-visits")
+    p.keyboard.press("Escape")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("P02 Want to try copies a friend's place into my diary once, without their notes or visits")
+def _(h: Harness):
+    p = h.page()
+    alex = friend_setup(h, p)
+    go(p, f"#/player/{alex}")
+    p.click(".place-card:has-text('Taco Palace') h3")
+    p.wait_for_selector("#want-try:not([disabled])")
+    p.click("#want-try")
+    p.wait_for_selector("#want-try:has-text('In your diary')")
+    check(p.locator("#want-try").is_disabled(), "button still enabled after adding")
+    mine = [x for x in my_places(p) if x["name"] == "Taco Palace"]
+    check(len(mine) == 1, f"{len(mine)} copies")
+    c = mine[0]
+    check(c["status"] == "wishlist" and c["rating"] == 0 and c["visits"] == [] and c["notes"] == "" and c["tags"] == [] and not c["favorite"],
+          f"copy carried over the friend's own data: {c}")
+    check(c["address"] == "5 Taco Ln" and c["category"] == "Tacos" and c["website"] == "https://taco.example"
+          and c["lat"] == 30.2672 and c["lng"] == -97.7431 and c["uid"] == p.evaluate("tq.user.uid"), f"copy lost place details: {c}")
+    check(not rule_violations({"profiles": {}, "places": {c["id"]: c}, "achievements": {}, "activity": {}}), "copy breaks the rules")
+    posts = [a["text"] for a in my_activity(p, "place")]
+    check(posts == ["added to their wishlist: Taco Palace"], f"feed posts: {posts}")
+    theirs = p.evaluate("id => Object.values(tq.store.db.places).filter(x => x.uid === id && x.name === 'Taco Palace')", alex)
+    check(len(theirs) == 1 and theirs[0]["status"] == "regular" and len(theirs[0]["visits"]) == 4, "friend's place changed")
+    # Reopening: already in the diary. A different place with the same name elsewhere can still be added.
+    p.keyboard.press("Escape")
+    p.click(".place-card:has-text('Taco Palace') h3")
+    p.wait_for_selector("#want-try[disabled]:has-text('In your diary')")
+    p.keyboard.press("Escape")
+    # My own page: my places open read-only with no Want to try.
+    me = p.evaluate("tq.user.uid")
+    go(p, f"#/player/{me}")
+    p.click(".place-card:has-text('Taco Palace') h3")
+    p.wait_for_selector("#ro-visits")
+    check(p.locator("#want-try").count() == 0, "Want to try on my own place")
+    check("Your place, as friends see it" in p.inner_text(".modal"), "own place not labelled")
+
+
+@test("P02 a player's places can be searched, filtered and sorted without touching my food filters")
+def _(h: Harness):
+    p = h.page()
+    alex = friend_setup(h, p)
+    p.evaluate("localStorage.setItem('tq-food-filters', JSON.stringify({ qText: 'mine' }))")
+    go(p, f"#/player/{alex}")
+    p.wait_for_selector("#pp-places .place-card")
+    names = lambda: p.eval_on_selector_all("#pp-places .place-card h3", "els => els.map(e => e.lastChild.textContent.trim())")
+    check(len(names()) == 5 and p.inner_text("#pp-count") == "5", f"start: {names()}")
+    p.fill("#pp-q", "uni hand")  # matches a dish
+    check(names() == ["Sushi Bar"] and p.inner_text("#pp-count") == "1 of 5", f"dish search: {names()} {p.inner_text('#pp-count')}")
+    p.fill("#pp-q", "")
+    p.select_option("#pp-cat", "Tacos")
+    check(sorted(names()) == ["Another Taco", "Taco Palace"], f"category: {names()}")
+    p.select_option("#pp-status", "regular")
+    check(names() == ["Taco Palace"], f"category + status: {names()}")
+    p.select_option("#pp-cat", ""); p.select_option("#pp-status", "")
+    p.select_option("#pp-sort", "az")
+    check(names() == sorted(names()), f"A-Z: {names()}")
+    p.select_option("#pp-sort", "visits")
+    check(names()[0] == "Taco Palace", f"most visits: {names()}")
+    p.fill("#pp-q", "zzz")
+    check("No places match" in p.inner_text("#pp-places"), "no empty message")
+    check(p.evaluate("localStorage.getItem('tq-food-filters')") == '{"qText":"mine"}', "my food filters changed")
+
+
+@test("P02 players can be found by name, and a trophy shows what it's for")
+def _(h: Harness):
+    p = h.page()
+    alex = friend_setup(h, p)
+    go(p, "#/players")
+    p.wait_for_selector("#board [data-player]")
+    total = p.locator("#board [data-player]:visible").count()
+    p.fill("#player-q", "ale")
+    rows = p.eval_on_selector_all("#board [data-player]:not([hidden])", "els => els.map(e => e.dataset.player)")
+    check(rows == [alex], f"search 'ale' shows {rows}")
+    check(p.locator("#player-none").is_hidden(), "no-match note shown with a match")
+    p.fill("#player-q", "nobody-by-this-name")
+    check(p.locator("#board [data-player]:visible").count() == 0 and p.is_visible("#player-none"), "nonsense search")
+    p.fill("#player-q", "")
+    check(p.locator("#board [data-player]:visible").count() == total, "clearing the search didn't bring rows back")
+    p.fill("#player-q", "ALEX")
+    p.click("#board [data-player]:visible")
+    p.wait_for_url(f"**#/player/{alex}")
+    p.click("[data-ach]:has-text('Taco Tuesday')")
+    p.wait_for_selector(".trophy-detail")
+    t = p.inner_text(".modal")
+    check("Ten taco spots" in t and "40 pts" in t and "Unlocked" in t, f"trophy popup: {t!r}")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

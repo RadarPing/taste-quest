@@ -195,6 +195,9 @@ input[type="checkbox"] { width: auto; accent-color: var(--pink); }
 /* ============ Generic layout ============ */
 .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
 .toolbar .grow { flex: 1 1 200px; }
+/* P02: a player's place filters sit in one row on wide screens and wrap on phones */
+#pp-tools select { width: auto; flex: 1 1 150px; }
+#pp-tools input { flex: 2 1 220px; width: auto; }
 .filters {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px;
   background: var(--card); padding: 12px; border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 14px;
