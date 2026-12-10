@@ -1940,6 +1940,40 @@ def _(h: Harness):
     check(ach(p, "Half Set Up").get("track") is None, f"untracked saved with a rule: {ach(p, 'Half Set Up').get('track')}")
 
 
+def active_tab(p: Page) -> str:
+    return p.get_attribute("[data-tab].active", "data-tab")
+
+
+@test("Q12 the achievement tab and sort survive a reload and leaving the page")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    now = p.evaluate("Date.now()")
+    for title, mins in (("Bravo", 30), ("Charlie", 20), ("Alpha", 10)):
+        add_achievement(p, title, done=True, doneAt=now - mins * 60000, firstUnlockedAt=now - mins * 60000)
+    reload(p); go(p, "#/achievements")
+    check(active_tab(p) == "active", f"first visit tab: {active_tab(p)}")
+    p.click("[data-tab=done]")
+    p.select_option("#a-sort", "title")
+    reload(p); go(p, "#/achievements")
+    check(active_tab(p) == "done", f"tab after reload: {active_tab(p)}")
+    check(p.input_value("#a-sort") == "title", f"sort after reload: {p.input_value('#a-sort')}")
+    check(ach_titles(p) == ["Alpha", "Bravo", "Charlie"], f"cards after reload: {ach_titles(p)}")
+    go(p, "#/food"); go(p, "#/achievements")
+    check(active_tab(p) == "done" and p.input_value("#a-sort") == "title", "lost after leaving the page")
+
+
+@test("Q12 with no saved sort B20's default still applies; junk saved values are ignored")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    p.evaluate("localStorage.setItem('tq-ach-tab', 'done')"); reload(p); go(p, "#/achievements")
+    check(active_tab(p) == "done" and p.input_value("#a-sort") == "unlocked", "saved Unlocked tab without a sort should use Unlocked date")
+    p.evaluate("localStorage.setItem('tq-ach-tab', 'constructor'); localStorage.setItem('tq-ach-sort', 'toString')")
+    reload(p); go(p, "#/achievements")
+    check(active_tab(p) == "active" and p.input_value("#a-sort") == "created", f"junk values used: {active_tab(p)}, {p.input_value('#a-sort')}")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

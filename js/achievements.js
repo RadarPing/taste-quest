@@ -74,13 +74,19 @@ export function checkTracked(ctx) {
   return checking;
 }
 
+// Q12: tab and sort are remembered in this browser, like the food page's view and sort
+const TABS = ["active", "done", "all"], SORTS = ["created", "due", "points", "title", "unlocked"];
+const achPref = (k, ok) => { try { const v = localStorage.getItem("tq-ach-" + k); return ok.includes(v) ? v : null; } catch { return null; } };
+const setAchPref = (k, v) => { try { localStorage.setItem("tq-ach-" + k, v); } catch { /* ignore */ } };
+
 export async function renderAchievements(view, ctx) {
   const { store, user } = ctx;
   let [items, places] = await Promise.all([store.list("achievements", user.uid), store.list("places", user.uid)]);
   items = migrate(items); // Q11
   if (!view.isConnected) return; // B01: left this page while it loaded
   // B20: sort is null until Dan picks one; then the tab's default is used (Unlocked date on Unlocked, Newest elsewhere)
-  const f = { tab: "active", cat: "", q: "", sort: null };
+  // Q12: a saved sort is one Dan picked; with none, B20's per-tab default still applies
+  const f = { tab: achPref("tab", TABS) || "active", cat: "", q: "", sort: achPref("sort", SORTS) };
   const sortKey = () => f.sort || (f.tab === "done" ? "unlocked" : "created");
 
   view.innerHTML = `
@@ -107,12 +113,12 @@ export async function renderAchievements(view, ctx) {
     </div>
     <div id="a-list"></div>`;
 
-  $$("[data-tab]", view).forEach(b => b.onclick = () => { f.tab = b.dataset.tab; draw(); });
+  $$("[data-tab]", view).forEach(b => b.onclick = () => { f.tab = b.dataset.tab; setAchPref("tab", f.tab); draw(); });
   // Q10: places may have changed since the last check (another device, old data)
   checkTracked(ctx).then(ids => { if (ids.length && view.isConnected) reload(); });
   $("#a-q").oninput = (e) => { f.q = e.target.value.toLowerCase(); draw(); };
   $("#a-cat").onchange = (e) => { f.cat = e.target.value; draw(); };
-  $("#a-sort").onchange = (e) => { f.sort = e.target.value; draw(); };
+  $("#a-sort").onchange = (e) => { f.sort = e.target.value; setAchPref("sort", f.sort); draw(); };
   $("#a-new").onclick = () => edit(null);
 
   function draw() {
