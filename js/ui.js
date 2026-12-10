@@ -71,7 +71,11 @@ export function timeAgo(t) {
 }
 
 export const fmtDate = (iso) => iso ? new Date(iso + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
-export const today = () => new Date().toISOString().slice(0, 10);
+/** YYYY-MM-DD in the viewer's LOCAL time zone (toISOString would give the UTC date,
+ *  which in Austin rolls over to "tomorrow" at 6 pm). */
+export const localDate = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+export const today = () => localDate();
 
 export const stars = (n = 0) => n ? `<span class="stars" title="${n} / 5">${"★".repeat(n)}${"☆".repeat(5 - n)}</span>` : `<span class="muted">unrated</span>`;
 export const priceTag = (n = 0) => n
