@@ -1534,6 +1534,64 @@ def _(h: Harness):
             check(got["numPx"] > 25, f"desktop numbers shrank to {got['numPx']}px")
 
 
+@test("Q08 the pencil on a visit refills the form and saves over that visit")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Edit Eatery", status="visited", rating=3, visits=[
+        {"id": "e1", "date": "2026-12-01", "spent": 10, "dish": "Brisket", "note": "good", "rating": 3},
+        {"id": "e2", "date": "2026-12-03", "spent": 0, "dish": "Ribs", "note": "", "rating": 0}])
+    list_mode(p); reload(p)
+    posts = len(my_activity(p, "visit"))
+    before = len(h.errors)
+    open_place(p, "Edit Eatery")
+    p.click("[data-edit-visit=e1]")
+    check(p.input_value("#visit-form [name=date]") == "2026-12-01", "date not filled in")
+    check(p.input_value("#visit-form [name=spent]") == "10", "spent not filled in")
+    check(p.input_value("#visit-form [name=dish]") == "Brisket", "dish not filled in")
+    check(p.input_value("#visit-form [name=note]") == "good", "note not filled in")
+    check(p.locator("#visit-rating .on").count() == 3, "rating not filled in")
+    check(p.inner_text("#visit-submit").strip() == "💾 Save visit", f"button says {p.inner_text('#visit-submit')!r}")
+    check(p.evaluate("document.activeElement.name") == "dish", "the dish field isn't focused")
+    p.fill("#visit-form [name=dish]", "Brisket and sausage")
+    p.fill("#visit-form [name=spent]", "18.5")
+    p.click("#visit-rating [data-v='5']")
+    p.click("#visit-submit")
+    p.wait_for_selector(".toast:has-text('Visit updated')")
+    p.wait_for_selector("#visit-form")
+    vs = {v["id"]: v for x in my_places(p) if x["name"] == "Edit Eatery" for v in x["visits"]}
+    check(sorted(vs) == ["e1", "e2"], f"visits after edit: {sorted(vs)}")
+    check(vs["e1"]["dish"] == "Brisket and sausage" and vs["e1"]["spent"] == 18.5 and vs["e1"]["rating"] == 5
+          and vs["e1"]["date"] == "2026-12-01" and vs["e1"]["note"] == "good", f"edited visit: {vs['e1']}")
+    check(vs["e2"]["dish"] == "Ribs", f"other visit changed: {vs['e2']}")
+    check(len(my_activity(p, "visit")) == posts, "editing a visit posted to the feed")
+    check(modals(p) == 1, f"{modals(p)} popups open")
+    # The reopened form is back to logging a new visit.
+    check(p.inner_text("#visit-submit").strip() == "＋ Log visit", "form still in edit mode after saving")
+    check(p.input_value("#visit-form [name=dish]") == "", "form not cleared after saving")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("Q08 Cancel edit goes back to logging a new visit")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Cancel Cafe", status="visited", visits=[
+        {"id": "c1", "date": "2026-12-01", "spent": 7, "dish": "Latte", "note": "", "rating": 4}])
+    list_mode(p); reload(p)
+    open_place(p, "Cancel Cafe")
+    p.click("[data-edit-visit=c1]")
+    p.click("#visit-cancel-edit")
+    check(p.inner_text("#visit-submit").strip() == "＋ Log visit", "still in edit mode")
+    check(p.input_value("#visit-form [name=dish]") == "" and p.locator("#visit-rating .on").count() == 0, "form not cleared")
+    check(not p.is_visible("#visit-cancel-edit"), "Cancel edit still showing")
+    p.fill("#visit-form [name=dish]", "Mocha")
+    p.click("#visit-submit")
+    p.wait_for_function("() => document.querySelectorAll('#visits .visit').length === 2")
+    vs = [v for x in my_places(p) if x["name"] == "Cancel Cafe" for v in x["visits"]]
+    check(sorted(v["dish"] for v in vs) == ["Latte", "Mocha"], f"visits: {vs}")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

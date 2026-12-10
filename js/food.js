@@ -306,11 +306,14 @@ export async function renderFood(view, ctx) {
             <label class="field">What did you have?<input name="dish" placeholder="Brisket, 2 tacos al pastor…" /></label>
             <label class="field">Notes<input name="note" placeholder="Vibe, who you went with, would you go back?" /></label>
             <div class="field">Rating this visit<div id="visit-rating"></div></div>
-            <button class="btn btn-blue" type="submit">＋ Log visit</button>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button class="btn btn-blue" type="submit" id="visit-submit">＋ Log visit</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="visit-cancel-edit" hidden>Cancel edit</button></div>
           </form>
           <div id="visits">${visits.map(v => `
             <div class="visit">
               <div class="when">${fmtDate(v.date)} ${v.rating ? stars(v.rating) : ""} ${v.spent ? `· $${esc(v.spent)}` : ""}
+                <button class="btn btn-sm btn-ghost" data-edit-visit="${esc(v.id)}" title="Edit visit" aria-label="Edit visit">✏️</button>
                 <button class="btn btn-sm btn-ghost" data-del-visit="${esc(v.id)}" title="Delete visit">🗑️</button></div>
               ${v.dish ? `<div><b>🍴 ${esc(v.dish)}</b></div>` : ""}
               ${v.note ? `<div class="muted">${esc(v.note)}</div>` : ""}
@@ -322,8 +325,42 @@ export async function renderFood(view, ctx) {
           </div>`;
         let vr = 0;
         ratingInput($("#visit-rating", body), 0, v => vr = v);
-        $("#visit-form", body).onsubmit = onSave(async (e) => {
+
+        // Q08: ✏️ fills the visit form with that visit; saving then replaces it by its id
+        let editingId = null;
+        const vform = $("#visit-form", body);
+        const fillVisitForm = (v) => {
+          editingId = v ? v.id : null;
+          vform.date.value = v ? v.date : today();
+          vform.spent.value = v?.spent ? String(v.spent) : "";
+          vform.dish.value = v?.dish || "";
+          vform.note.value = v?.note || "";
+          vr = v?.rating || 0;
+          ratingInput($("#visit-rating", body), vr, x => vr = x);
+          $("#visit-submit", body).textContent = v ? "💾 Save visit" : "＋ Log visit";
+          $("#visit-cancel-edit", body).hidden = !v;
+        };
+        $$("[data-edit-visit]", body).forEach(b => b.onclick = () => {
+          const v = (p.visits || []).find(x => x.id === b.dataset.editVisit);
+          if (!v) return;
+          fillVisitForm(v);
+          vform.scrollIntoView({ block: "center" });
+          vform.dish.focus({ preventScroll: true });
+        });
+        $("#visit-cancel-edit", body).onclick = () => fillVisitForm(null);
+
+        vform.onsubmit = onSave(async (e) => {
           const fd = Object.fromEntries(new FormData(e.target));
+          if (editingId) { // Q08: save over the visit; no feed post, place status unchanged
+            const list = p.visits || [];
+            if (!list.some(v => v.id === editingId)) { toast("That visit was deleted"); fillVisitForm(null); return; }
+            const changes = { date: fd.date, spent: fd.spent ? +fd.spent : 0, dish: fd.dish.trim(), note: fd.note.trim(), rating: vr };
+            await store.update("places", p.id, { visits: list.map(v => v.id === editingId ? { ...v, ...changes } : v) });
+            toast("Visit updated ✏️");
+            close(); await reload();
+            showPlace(places.find(x => x.id === p.id));
+            return;
+          }
           const visit = { id: Date.now().toString(36), date: fd.date, spent: fd.spent ? +fd.spent : 0, dish: fd.dish.trim(), note: fd.note.trim(), rating: vr };
           const patch = { visits: [...(p.visits || []), visit] };
           if (p.status === "wishlist" || !p.status) patch.status = "visited";
