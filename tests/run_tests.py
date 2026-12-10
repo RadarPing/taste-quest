@@ -1,0 +1,712 @@
+"""Taste Quest browser test suite (Playwright, Python).
+
+Run from the repo root:
+    python tests/run_tests.py            # every check
+    python tests/run_tests.py B04 SMOKE  # only checks whose name starts with one of these
+
+One-time setup (TASKS.md T00):
+    pip install playwright
+    python -m playwright install chromium
+    npm i --prefix tests            (installs Leaflet 1.9.4 into tests/node_modules)
+
+How it works
+- Copies the site into a throwaway temp folder and, in that copy only, sets
+  FIREBASE_CONFIG = null (demo mode / LocalStore) and points Leaflet at a local copy.
+  The real site files are never modified.
+- Serves the copy on a random localhost port and drives Playwright's own Chromium.
+- Every request that isn't to that local server is blocked (fonts, map tiles) or
+  stubbed (Nominatim returns no results), so the suite runs offline.
+- Each check is named after the TASKS.md task it verifies and PASSES WHEN THE BUG
+  IS FIXED. Prints PASS/FAIL per check; exits 1 if anything fails.
+- A screenshot of each failing check goes to tests/screenshots/ (git-ignored).
+"""
+from __future__ import annotations
+
+import functools
+import http.server
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import traceback
+from datetime import datetime, timezone
+from pathlib import Path
+
+try:
+    from playwright.sync_api import sync_playwright, Page, BrowserContext
+except ImportError:
+    print("Playwright isn't installed. Run:\n  pip install playwright\n  python -m playwright install chromium")
+    sys.exit(1)
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+TESTS = Path(__file__).resolve().parent
+ROOT = TESTS.parent
+SHOTS = TESTS / "screenshots"
+LEAFLET = TESTS / "node_modules" / "leaflet" / "dist"
+SKIP = {".git", ".claude", "tests", "node_modules", "docs", "tools"}
+
+# --------------------------------------------------------------------------- #
+# Build the throwaway demo copy and serve it
+# --------------------------------------------------------------------------- #
+
+def ensure_leaflet() -> None:
+    if LEAFLET.joinpath("leaflet.js").exists():
+        return
+    print("Installing Leaflet 1.9.4 into tests/node_modules (one time)…")
+    subprocess.run("npm i --no-audit --no-fund", cwd=TESTS, shell=True, check=True)
+
+
+def build_site(dest: Path) -> None:
+    for item in ROOT.iterdir():
+        if item.name in SKIP or item.name.startswith(".git"):
+            continue
+        target = dest / item.name
+        if item.is_dir():
+            shutil.copytree(item, target)
+        else:
+            shutil.copy2(item, target)
+
+    cfg = dest / "js" / "config.js"
+    text = cfg.read_text(encoding="utf-8")
+    # ^ anchors to a real line start, so the commented-out example ("// export const …") is left alone.
+    text, n = re.subn(r"^export const FIREBASE_CONFIG\s*=\s*(\{.*?\}|null)\s*;",
+                      "export const FIREBASE_CONFIG = null;", text, count=1, flags=re.S | re.M)
+    live = re.findall(r"^export const FIREBASE_CONFIG\s*=\s*(.*)$", text, flags=re.M)
+    if n != 1 or live != ["null;"]:
+        raise SystemExit("Couldn't set FIREBASE_CONFIG = null in the test copy of js/config.js")
+    cfg.write_text(text, encoding="utf-8")
+
+    shutil.copytree(LEAFLET, dest / "vendor" / "leaflet")
+    html = dest / "index.html"
+    page = html.read_text(encoding="utf-8")
+    page = re.sub(r"https://unpkg\.com/leaflet@[\d.]+/dist/", "vendor/leaflet/", page)
+    html.write_text(page, encoding="utf-8")
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):  # keep the PASS/FAIL output readable
+        pass
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+
+def serve(folder: Path):
+    handler = functools.partial(QuietHandler, directory=str(folder))
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd, f"http://127.0.0.1:{httpd.server_address[1]}/"
+
+
+# --------------------------------------------------------------------------- #
+# Harness: fresh browser context per check, helpers for common steps
+# --------------------------------------------------------------------------- #
+
+IGNORED_CONSOLE = ("Failed to load resource", "net::ERR_FAILED", "ERR_BLOCKED")
+
+# Records setInterval timers that are still active (B08).
+TRACK_INTERVALS = """
+(() => {
+  const active = new Set();
+  const si = window.setInterval, ci = window.clearInterval;
+  window.setInterval = function (...a) { const id = si.apply(this, a); active.add(id); return id; };
+  window.clearInterval = function (id) { active.delete(id); return ci.call(this, id); };
+  window.__activeIntervals = () => active.size;
+})();
+"""
+
+# Counts L.map() calls (B11). Leaflet sets window.L once it has finished defining L.map.
+COUNT_MAPS = """
+(() => {
+  window.__mapCalls = 0;
+  let real;
+  Object.defineProperty(window, 'L', {
+    configurable: true,
+    get() { return real; },
+    set(v) {
+      real = v;
+      const orig = v.map;
+      v.map = function (...a) { window.__mapCalls++; return orig.apply(this, a); };
+    },
+  });
+})();
+"""
+
+
+class Harness:
+    def __init__(self, browser, base: str):
+        self.browser = browser
+        self.base = base
+        self.contexts: list[BrowserContext] = []
+        self.errors: list[str] = []
+        self.requests: list[str] = []
+
+    # -- setup ----------------------------------------------------------------
+    def context(self, **opts) -> BrowserContext:
+        opts.setdefault("viewport", {"width": 1280, "height": 860})
+        ctx = self.browser.new_context(**opts)
+        ctx.set_default_timeout(6000)
+        ctx.route("**/*", self._route)
+        ctx.add_init_script(TRACK_INTERVALS)
+        ctx.add_init_script(COUNT_MAPS)
+        self.contexts.append(ctx)
+        return ctx
+
+    def page(self, ctx: BrowserContext | None = None, **opts) -> Page:
+        ctx = ctx or self.context(**opts)
+        p = ctx.new_page()
+        p.on("console", lambda m: m.type == "error" and not any(s in m.text for s in IGNORED_CONSOLE)
+             and self.errors.append(f"console: {m.text}"))
+        p.on("pageerror", lambda e: self.errors.append(f"pageerror: {e}"))
+        p.on("request", lambda r: self.requests.append(r.url))
+        return p
+
+    def _route(self, route):
+        url = route.request.url
+        if url.startswith(self.base):
+            return route.continue_()
+        if "nominatim.openstreetmap.org" in url:
+            return route.fulfill(status=200, content_type="application/json", body="[]")
+        return route.abort()
+
+    def close(self):
+        for c in self.contexts:
+            try:
+                c.close()
+            except Exception:
+                pass
+
+    # -- common steps -----------------------------------------------------------
+    def open(self, p: Page, hash_: str = "") -> None:
+        p.goto(self.base + hash_)
+
+    def signup(self, p: Page, name: str = "Tester", email: str | None = None) -> None:
+        email = email or f"{name.lower()}-{time.time_ns()}@example.test"
+        if not p.url.startswith(self.base):
+            self.open(p)
+        p.click("[data-auth-tab=signup]")
+        p.fill("#auth-form [name=name]", name)
+        p.fill("#auth-form [name=email]", email)
+        p.fill("#auth-form [name=password]", "testpass123")
+        p.click("#auth-submit")
+        wait_ready(p)
+
+
+def wait_ready(p: Page) -> None:
+    p.wait_for_function("() => window.tq && window.tq.user && !document.querySelector('#app').hidden")
+    p.wait_for_function("() => document.querySelector('#view').children.length > 0")
+
+
+def go(p: Page, hash_: str) -> None:
+    p.evaluate("h => { location.hash = h; }", hash_)
+    p.wait_for_function("h => location.hash === h", arg=hash_)
+    p.wait_for_function("() => document.querySelector('#view').children.length > 0")
+    p.wait_for_timeout(150)
+
+
+def slow_store(p: Page, method: str, ms: int) -> None:
+    """Make one store method slow, to widen race windows the way a real network does."""
+    p.evaluate("""([m, ms]) => {
+        const s = tq.store, orig = s[m].bind(s);
+        s[m] = async (...a) => { await new Promise(r => setTimeout(r, ms)); return orig(...a); };
+    }""", [method, ms])
+
+
+def add_place(p: Page, name: str, **extra) -> str:
+    pid = p.evaluate("""async ([name, extra]) => tq.store.add('places', Object.assign({
+        uid: tq.user.uid, name, category: 'Restaurant', status: 'wishlist', price: 2, rating: 0,
+        tags: [], notes: '', favorite: false, color: '#ff4f8b', emoji: '', visits: [],
+        lat: 30.2672, lng: -97.7431, address: '1 Test St' }, extra))""", [name, extra])
+    return pid
+
+
+def add_achievement(p: Page, title: str, **extra) -> str:
+    return p.evaluate("""async ([title, extra]) => tq.store.add('achievements', Object.assign({
+        uid: tq.user.uid, title, description: '', category: 'Food', points: 10, dueDate: '',
+        steps: [], animation: 'confetti', sound: false, done: false, doneAt: null,
+        icon: { emoji: '🏆', shape: 'circle', bg1: '#ff4f8b', bg2: '#ffc93c', border: '#ffffff', shine: true } }, extra))""",
+                      [title, extra])
+
+
+def list_mode(p: Page) -> None:
+    p.evaluate("localStorage.setItem('tq-food-mode', 'list')")
+
+
+def reload(p: Page) -> None:
+    p.reload()
+    wait_ready(p)
+
+
+def my_places(p: Page) -> list[dict]:
+    return p.evaluate("Object.values(tq.store.db.places).filter(x => x.uid === tq.user.uid)")
+
+
+def my_achievements(p: Page) -> list[dict]:
+    return p.evaluate("Object.values(tq.store.db.achievements).filter(x => x.uid === tq.user.uid)")
+
+
+def my_activity(p: Page, type_: str) -> list[dict]:
+    return p.evaluate("t => Object.values(tq.store.db.activity).filter(a => a.uid === tq.user.uid && a.type === t)", type_)
+
+
+def my_profile(p: Page) -> dict:
+    return p.evaluate("tq.store.db.profiles[tq.user.uid]")
+
+
+def open_place(p: Page, name: str) -> None:
+    p.click(f".place-card:has-text({json.dumps(name)})")
+    p.wait_for_selector("#visit-form")
+
+
+def open_add_place(p: Page) -> None:
+    p.click("#add-place")
+    p.wait_for_selector("#place-form")
+
+
+def modals(p: Page) -> int:
+    return p.locator(".modal-back").count()
+
+
+def check(cond: bool, msg: str) -> None:
+    if not cond:
+        raise AssertionError(msg)
+
+
+# --------------------------------------------------------------------------- #
+# Checks. Each passes when its bug is fixed.
+# --------------------------------------------------------------------------- #
+
+CHECKS: list[tuple[str, callable]] = []
+
+
+def test(name: str):
+    def deco(fn):
+        CHECKS.append((name, fn))
+        return fn
+    return deco
+
+
+# ---- Smoke: core flows keep working ---------------------------------------- #
+
+@test("SMOKE test copy runs in demo mode (no Firebase)")
+def _(h: Harness):
+    p = h.page()
+    h.open(p)
+    p.wait_for_selector("#mode-note:has-text('Local demo mode')")
+    p.wait_for_timeout(300)
+    fb = [u for u in h.requests if "firebase" in u]
+    check(not fb, f"Firebase was requested: {fb[:1]}")
+
+
+@test("SMOKE signup lands on the Food page with a map")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    check(p.evaluate("location.hash") == "#/food", "not on #/food after signup")
+    p.wait_for_selector("#food-map .leaflet-container, #food-map.leaflet-container")
+    check(my_profile(p)["name"] == "Tester", "display name from the signup form wasn't saved")
+
+
+@test("SMOKE add a place with the form and see it in the list")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    list_mode(p); reload(p)
+    open_add_place(p)
+    p.fill("#place-form [name=name]", "Smoke Tacos")
+    p.click("#place-form button[type=submit]")
+    p.wait_for_selector(".place-card:has-text('Smoke Tacos')")
+    check(len(my_places(p)) == 1, f"expected 1 saved place, found {len(my_places(p))}")
+
+
+@test("SMOKE log a visit")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Visit Spot"); list_mode(p); reload(p)
+    open_place(p, "Visit Spot")
+    p.fill("#visit-form [name=dish]", "Brisket")
+    p.click("#visit-form button[type=submit]")
+    p.wait_for_selector(".visit:has-text('Brisket')")
+    pl = my_places(p)[0]
+    check(len(pl["visits"]) == 1 and pl["status"] == "visited", f"visit not saved correctly: {pl}")
+    check(len(my_activity(p, "visit")) == 1, "visit wasn't posted to the feed")
+
+
+@test("SMOKE complete an achievement")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_achievement(p, "Smoke Goal", points=40)
+    go(p, "#/achievements"); reload(p)
+    p.click(".check")
+    p.wait_for_selector(".unlock")
+    p.wait_for_function("() => document.querySelector('#pts').textContent.includes('40')")
+    check(my_achievements(p)[0]["done"] is True, "achievement not saved as done")
+
+
+@test("SMOKE profile saves")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    go(p, "#/me")
+    p.fill("#me-form [name=name]", "Renamed")
+    p.fill("#me-form [name=bio]", "hello")
+    p.click("#me-form button[type=submit]")
+    p.wait_for_function("() => tq.store.db.profiles[tq.user.uid].name === 'Renamed'")
+
+
+@test("SMOKE players feed shows everyone, newest first")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    go(p, "#/players")
+    p.wait_for_selector("#feed li:has-text('Maya')")
+    p.wait_for_selector("#board .player-row:has-text('Leo')")
+    times = p.evaluate("Object.values(tq.store.db.activity).sort((a,b)=>b.at-a.at).map(a=>a.text)")
+    shown = p.locator("#feed .txt").all_inner_texts()
+    check(len(shown) == len(times), f"feed shows {len(shown)} posts, store has {len(times)}")
+    check(all(t in s for t, s in zip(times, shown)), "feed isn't sorted newest first")
+
+
+@test("SMOKE every page renders without console errors")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    before = len(h.errors)
+    for hash_, sel in [("#/achievements", "#a-list"), ("#/players", "#board .player-row"),
+                       ("#/player/demo-maya", ".trophy-case"), ("#/me", "#me-form"), ("#/food", "#food-map")]:
+        go(p, hash_)
+        p.wait_for_selector(sel)
+        p.wait_for_timeout(700)  # let each page settle; fast clicking is B01's check
+    check(not p.locator("text=Something broke").count(), "a page showed the error card")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+# ---- Phase 1 ----------------------------------------------------------------- #
+
+@test("B07 complete, re-lock, complete again posts one unlock")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_achievement(p, "Once Only")
+    go(p, "#/achievements"); reload(p)
+    p.click(".check")                                   # complete
+    p.wait_for_function("() => Object.values(tq.store.db.achievements).some(a => a.title==='Once Only' && a.done)")
+    p.click("[data-tab=done]")
+    p.click(".ach-card:has-text('Once Only') .check")   # re-lock
+    p.wait_for_function("() => Object.values(tq.store.db.achievements).some(a => a.title==='Once Only' && !a.done)")
+    p.click("[data-tab=active]")
+    p.click(".ach-card:has-text('Once Only') .check")   # complete again
+    p.wait_for_function("() => Object.values(tq.store.db.achievements).some(a => a.title==='Once Only' && a.done)")
+    p.wait_for_timeout(300)
+    n = len(my_activity(p, "achievement"))
+    check(n == 1, f"expected 1 unlock post, found {n}")
+
+
+# ---- Phase 2 ----------------------------------------------------------------- #
+
+@test("B01 leaving a slow page doesn't overwrite the next page")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    slow_store(p, "listActivity", 1200)
+    p.evaluate("location.hash = '#/players'")
+    p.wait_for_timeout(250)
+    p.evaluate("location.hash = '#/achievements'")
+    p.wait_for_selector("#a-list")
+    p.wait_for_timeout(1800)                             # let the slow Players load finish
+    check(p.locator("#a-list").count() == 1, "Achievements page was replaced")
+    check(p.locator("text=Something broke").count() == 0, "error card replaced the Achievements page")
+
+
+@test("B11 first login renders the Food page once")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    p.wait_for_timeout(800)
+    n = p.evaluate("window.__mapCalls")
+    check(n == 1, f"L.map was called {n} times on first login")
+
+
+@test("B08 Players page stops polling after logout")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    go(p, "#/players")
+    p.wait_for_selector("#board .player-row")
+    check(p.evaluate("window.__activeIntervals()") >= 1, "precondition: Players page should be polling")
+    p.evaluate("tq.store.signOut()")
+    p.wait_for_selector("#auth-screen:not([hidden])")
+    p.wait_for_timeout(200)
+    n = p.evaluate("window.__activeIntervals()")
+    check(n == 0, f"{n} timer(s) still running after logout")
+
+
+# ---- Phase 3 ----------------------------------------------------------------- #
+
+@test("B04 double-tap Log visit saves one visit")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Double Tap"); list_mode(p); reload(p)
+    open_place(p, "Double Tap")
+    p.fill("#visit-form [name=dish]", "Tacos")
+    slow_store(p, "update", 400)
+    p.dblclick("#visit-form button[type=submit]")
+    p.wait_for_timeout(1600)
+    visits = len(my_places(p)[0]["visits"])
+    posts = len(my_activity(p, "visit"))
+    check(visits == 1, f"{visits} visits saved")
+    check(posts == 1, f"{posts} feed posts")
+    check(modals(p) <= 1, f"{modals(p)} popups open")
+
+
+@test("B06 double-click ✓ unlocks once")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_achievement(p, "Double Check")
+    go(p, "#/achievements"); reload(p)
+    slow_store(p, "update", 400)
+    p.dblclick(".check")
+    p.wait_for_timeout(1000)
+    cards = p.locator(".unlock").count()
+    p.wait_for_timeout(600)
+    posts = len(my_activity(p, "achievement"))
+    check(posts == 1, f"{posts} unlock posts")
+    check(cards <= 1, f"{cards} celebration cards at once")
+
+
+# ---- Phase 4 ----------------------------------------------------------------- #
+
+@test("B05 8:30 pm America/Chicago default visit date is the same day")
+def _(h: Harness):
+    p = h.page(timezone_id="America/Chicago")
+    # 8:30 pm in Austin on Dec 10 is 02:30 UTC on Dec 11
+    p.clock.set_fixed_time(datetime(2026, 12, 11, 2, 30, tzinfo=timezone.utc))
+    h.signup(p)
+    add_place(p, "Late Dinner"); list_mode(p); reload(p)
+    open_place(p, "Late Dinner")
+    v = p.input_value("#visit-form [name=date]")
+    check(v == "2026-12-10", f"default date is {v}")
+
+
+@test("B09 Escape on 'Are you sure?' leaves the place popup open")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Escape Test"); list_mode(p); reload(p)
+    open_place(p, "Escape Test")
+    p.click("#del-place")
+    p.wait_for_function("() => document.querySelectorAll('.modal-back').length === 2")
+    p.keyboard.press("Escape")
+    p.wait_for_timeout(300)
+    check(modals(p) == 1, f"{modals(p)} popups open after one Escape (expected 1)")
+    check(len(my_places(p)) == 1, "place was deleted")
+
+
+@test("B10 two tabs in demo mode both save")
+def _(h: Harness):
+    ctx = h.context()
+    a = h.page(ctx)
+    h.signup(a)
+    b = h.page(ctx)
+    h.open(b, "#/food")
+    wait_ready(b)
+    add_place(a, "From Tab A")
+    add_place(b, "From Tab B")
+    reload(a)
+    names = sorted(x["name"] for x in my_places(a))
+    check(names == ["From Tab A", "From Tab B"], f"saved places: {names}")
+
+
+@test("B14 pin emoji keeps 🧑‍🍳")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    list_mode(p); reload(p)
+    open_add_place(p)
+    p.fill("#place-form [name=name]", "Chef Spot")
+    p.click("#place-form [name=emoji]")
+    p.keyboard.insert_text("🧑‍🍳")
+    p.click("#place-form button[type=submit]")
+    p.wait_for_selector(".place-card:has-text('Chef Spot')")
+    e = my_places(p)[0]["emoji"]
+    check(e == "🧑‍🍳", f"saved pin emoji is {e!r}")
+
+
+@test("B14 avatar keeps 🏳️‍🌈")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    go(p, "#/me")
+    p.click("#me-form [name=avatarCustom]")
+    p.keyboard.insert_text("🏳️‍🌈")
+    p.click("#me-form button[type=submit]")
+    p.wait_for_timeout(400)
+    a = my_profile(p)["avatar"]
+    check(a == "🏳️‍🌈", f"saved avatar is {a!r}")
+
+
+@test("B14 badge keeps two emoji 🧑‍🍳🏳️‍🌈")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    go(p, "#/achievements")
+    p.click("#a-new")
+    p.fill("#ach-form [name=title]", "Badge Emoji")
+    p.click("#ed-custom")
+    p.keyboard.insert_text("🧑‍🍳🏳️‍🌈")
+    p.click("#ach-form button[type=submit]")
+    p.wait_for_timeout(400)
+    e = my_achievements(p)[0]["icon"]["emoji"]
+    check(e == "🧑‍🍳🏳️‍🌈", f"saved badge emoji is {e!r}")
+
+
+@test("B15 blank place name isn't saved")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    open_add_place(p)
+    p.fill("#place-form [name=name]", "   ")
+    p.click("#place-form button[type=submit]")
+    p.wait_for_timeout(500)
+    check(len(my_places(p)) == 0, "a place with a blank name was saved")
+
+
+@test("B15 blank display name isn't saved")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    go(p, "#/me")
+    p.fill("#me-form [name=name]", "   ")
+    p.click("#me-form button[type=submit]")
+    p.wait_for_timeout(500)
+    n = my_profile(p)["name"]
+    check(n.strip() != "", f"display name saved as {n!r}")
+
+
+@test("B15 blank achievement title isn't saved")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    go(p, "#/achievements")
+    p.click("#a-new")
+    p.fill("#ach-form [name=title]", "   ")
+    p.click("#ach-form button[type=submit]")
+    p.wait_for_timeout(500)
+    check(len(my_achievements(p)) == 0, "an achievement with a blank title was saved")
+
+
+@test("B16 #/player/constructor shows Player not found")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    p.evaluate("location.hash = '#/player/constructor'")
+    p.wait_for_timeout(800)
+    check(p.locator("text=Player not found").count() == 1, "didn't show 'Player not found'")
+
+
+@test("B17 a javascript: website isn't saved or linked")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    list_mode(p); reload(p)
+    open_add_place(p)
+    p.fill("#place-form [name=name]", "Bad Link")
+    p.fill("#place-form [name=website]", "javascript:alert(1)")
+    p.click("#place-form button[type=submit]")
+    p.wait_for_selector(".place-card:has-text('Bad Link')")
+    site = (my_places(p)[0].get("website") or "")
+    check(not site.lower().startswith("javascript"), f"website saved as {site!r}")
+    open_place(p, "Bad Link")
+    bad = p.evaluate("[...document.querySelectorAll('a[href]')].filter(a => a.href.trim().toLowerCase().startsWith('javascript')).length")
+    check(bad == 0, "a javascript: link is on the page")
+
+
+@test("B18 Tab reaches a place card and Enter opens it")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Keyboard Cafe"); list_mode(p); reload(p)
+    p.wait_for_selector(".place-card")
+    p.evaluate("document.activeElement?.blur()")
+    reached = False
+    for _i in range(60):
+        p.keyboard.press("Tab")
+        if p.evaluate("!!document.activeElement?.closest('.place-card')"):
+            reached = True
+            break
+    check(reached, "Tab never reached a place card")
+    p.keyboard.press("Enter")
+    p.wait_for_timeout(400)
+    check(modals(p) == 1, "Enter didn't open the place")
+
+
+# --------------------------------------------------------------------------- #
+# Runner
+# --------------------------------------------------------------------------- #
+
+def main(argv: list[str]) -> int:
+    filters = [a.upper() for a in argv]
+    selected = [(n, f) for n, f in CHECKS if not filters or any(n.upper().startswith(x) for x in filters)]
+    if not selected:
+        print("No checks match", " ".join(argv))
+        return 1
+
+    ensure_leaflet()
+    SHOTS.mkdir(exist_ok=True)
+    for old in SHOTS.glob("*.png"):
+        old.unlink()
+
+    failed: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="taste-quest-test-") as tmp:
+        site = Path(tmp) / "site"
+        site.mkdir()
+        build_site(site)
+        httpd, base = serve(site)
+        try:
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch()
+                print(f"Running {len(selected)} check(s) against a demo-mode copy at {base}\n")
+                for name, fn in selected:
+                    h = Harness(browser, base)
+                    t0 = time.time()
+                    try:
+                        fn(h)
+                        print(f"PASS  {name}  ({time.time() - t0:.1f}s)")
+                    except Exception as e:
+                        failed.append(name)
+                        reason = str(e).splitlines()[0] if str(e) else type(e).__name__
+                        print(f"FAIL  {name}  ({time.time() - t0:.1f}s)\n      {reason}")
+                        if not isinstance(e, AssertionError):
+                            print("      " + traceback.format_exc().strip().splitlines()[-1])
+                        try:
+                            pages = [pg for c in h.contexts for pg in c.pages]
+                            if pages:
+                                safe = re.sub(r"[^A-Za-z0-9]+", "_", name)[:60]
+                                pages[-1].screenshot(path=str(SHOTS / f"{safe}.png"))
+                        except Exception:
+                            pass
+                    finally:
+                        h.close()
+                browser.close()
+        finally:
+            httpd.shutdown()
+
+    print(f"\n{len(selected) - len(failed)} passed, {len(failed)} failed")
+    if failed:
+        print("Failed: " + ", ".join(n.split(" ")[0] for n in failed))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

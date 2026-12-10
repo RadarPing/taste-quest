@@ -1,0 +1,8 @@
+{
+  "name": "taste-quest-tests",
+  "private": true,
+  "description": "Test-only dependencies. Leaflet is served from here so the tests run offline; the site itself still loads Leaflet from unpkg.",
+  "dependencies": {
+    "leaflet": "1.9.4"
+  }
+}

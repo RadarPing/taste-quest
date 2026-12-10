@@ -1,0 +1,430 @@
+# Taste Quest: update plan and work record
+
+This file is the task list **and** the record of finished work for the next Taste Quest update.
+Claude Code reads it at the start of every session, works on one task at a time, and writes back here when a task is verified.
+
+- **Source:** the code review of commit `bdd73de` (2026-12-10). Bug numbers B01–B20 match that review's table.
+- **In scope:** the 20 bugs, the quality-of-life list, and the new restaurant data on the map.
+- **Out of scope until Dan says otherwise:** everything from the review's *Brainstorm* section. That covers the fog-of-war map, taste duels, passport stamps, wishlist overlap, squad quests, the wheel, rarity tiers, the yearly recap, dish rankings, and all restyling: themes, fonts, map tile style, icon sets and the sound system. Don't start these, even partly. If a task seems to need one, stop and ask.
+
+---
+
+## 1. How to work from this file (read every session)
+
+### 1.1 Start of every session
+
+1. Read this whole file, then `git status` and `git log --oneline -10`.
+2. Check the **Work log** (section 4) for the last entry, so you know what was done and how it was verified.
+3. If a task is marked **In progress**, finish or resume that one first. Check its steps against the code to see how far it got.
+4. Otherwise pick the **first task in the Progress table whose status is `Not started` and whose `Depends on` tasks are all `Done`.** Work through the table in order. Don't jump ahead because something looks easier.
+5. Tell Dan in one line which task you're starting and why it's next.
+
+### 1.2 Doing a task
+
+1. Set its status to `In progress` in the Progress table and save this file.
+2. Follow the task's **Steps**. They're a guide, not a cage: if you find a better way that meets the same **Done when** checks, use it and say so in the log.
+3. Stay inside the task. If you notice another problem, don't fix it now: add it to **section 5, Found during work**, with the file, line and what you saw.
+4. Keep the existing style: plain ES modules, no framework, no build step, every piece of user text through `esc()`, and the store interface used the same way by both backends.
+5. Anything that changes behaviour in online mode must work in **both** `LocalStore` and `FirebaseStore`.
+
+### 1.3 Verifying (a task isn't done until this passes)
+
+A task is **Done** only when every item under its **Done when** list has been checked and passes. For each check:
+
+- **Browser checks:** run the site locally (`python -m http.server 5173`) and check it in a real browser, or with the Playwright test suite in `tests/` (set up in T00). Where a task says "add a test", add it to `tests/run_tests.py` and make sure it passes.
+- **Run the whole test suite** before marking any task Done, not only the new test, so nothing earlier broke.
+- **Check the browser console:** no new errors. Blocked fonts and map tiles in the test harness don't count.
+- **Firebase-only checks** (rules, indexes, auth emails) can't be finished alone. Do the code part, write exactly what Dan must do in the Firebase console, and set the status to `Needs Dan`. Mark it `Done` only after Dan confirms.
+- **Phone-only checks** (for example iPhone long-press): same as above, `Needs Dan` with clear test steps.
+
+If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` with the reason in the log.
+
+### 1.4 Recording (after verification passes)
+
+1. Commit that one task: `git commit -m "B04: disable submit while saving"`. Use one commit per task, with the task ID first.
+2. In the **Progress table**, set the status to `Done`, and fill in the date and the short commit hash.
+3. Tick the task's own **Done when** boxes (`- [x]`).
+4. Add one row to the **Work log**: date, task, commit, what changed (files and one line), and **how it was verified** (which checks or tests, and the result).
+5. Save this file and commit it with the task, or right after it as `docs: record B04`.
+6. **Don't push.** Pushing to `main` publishes the live site. Push only when Dan says so; a natural point is the end of each phase.
+
+### 1.5 Status values
+
+| Status | Meaning |
+| --- | --- |
+| Not started | Nobody has touched it |
+| In progress | Being worked on now (only one task at a time) |
+| Needs Dan | Code is done; a console, phone or decision step is waiting on Dan. The log says exactly what. |
+| Blocked | Can't continue; the reason is in the log |
+| Done | Every Done-when check passed and is recorded in the Work log |
+
+---
+
+## 2. Progress table
+
+| ID | Task | Phase | Depends on | Status | Date | Commit |
+| --- | --- | --- | --- | --- | --- | --- |
+| T00 | Baseline and test harness | 0 Setup | none | In progress | 2026-12-10 | |
+| B02 | Safe colors in `style=` attributes | 1 Shared data | T00 | Not started | | |
+| B03 | Server timestamps and feed limits | 1 Shared data | T00 | Not started | | |
+| S01 | Tighten `firestore.rules` | 1 Shared data | B02, B03 | Not started | | |
+| B07 | Unlock posts once, points capped | 1 Shared data | S01 | Not started | | |
+| B01 | Navigation race in `route()` | 2 Navigation | T00 | Not started | | |
+| B11 | First login renders twice | 2 Navigation | B01 | Not started | | |
+| B08 | Clean up on logout | 2 Navigation | B01 | Not started | | |
+| B04 | No double submit on forms | 3 Double submits | T00 | Not started | | |
+| B06 | No double unlock on ✓ | 3 Double submits | B04 | Not started | | |
+| B05 | Local date, not UTC | 4 Other bugs | T00 | Not started | | |
+| B09 | Escape closes only the top popup | 4 Other bugs | T00 | Not started | | |
+| B10 | Two tabs in demo mode | 4 Other bugs | T00 | Not started | | |
+| B12 | Player page activity query | 4 Other bugs | B03 | Not started | | |
+| B13 | Friendly auth error messages | 4 Other bugs | T00 | Not started | | |
+| B14 | Emoji fields keep whole emoji | 4 Other bugs | T00 | Not started | | |
+| B15 | No blank names | 4 Other bugs | T00 | Not started | | |
+| B16 | Profile lookups use own keys only | 4 Other bugs | T00 | Not started | | |
+| B17 | Website links http(s) only | 4 Other bugs | T00 | Not started | | |
+| B18 | Keyboard access for cards and rows | 4 Other bugs | T00 | Not started | | |
+| B19 | Drop-pin button (iPhone has no long-press) | 4 Other bugs | T00 | Not started | | |
+| B20 | Unlocked tab respects Sort | 4 Other bugs | T00 | Not started | | |
+| Q01 | Undo for deleted visits | 5 QOL food | B04 | Not started | | |
+| Q02 | Log visit from the map popup | 5 QOL food | B04 | Not started | | |
+| Q03 | Remember all filters | 5 QOL food | T00 | Not started | | |
+| Q04 | "Near me" button | 5 QOL food | T00 | Not started | | |
+| Q05 | Clear a place's pin | 5 QOL food | T00 | Not started | | |
+| Q06 | Categories match without regard to case | 5 QOL food | T00 | Not started | | |
+| Q07 | Compact stats on phones | 5 QOL food | T00 | Not started | | |
+| Q08 | Edit a visit | 5 QOL food | B04 | Not started | | |
+| Q09 | Ask before discarding a changed form | 5 QOL food | B09 | Not started | | |
+| Q11 | Steps keep their own IDs | 5 QOL achievements | T00 | Not started | | |
+| Q10 | Achievements that count from the diary | 5 QOL achievements | Q11 | Not started | | |
+| Q12 | Remember achievement tab and sort | 5 QOL achievements | B20 | Not started | | |
+| Q13 | "Due soon" view and menu badge | 5 QOL achievements | B05 | Not started | | |
+| Q14 | Forgot password | 5 QOL accounts | B13 | Not started | | |
+| Q15 | Reactions on feed posts | 5 QOL accounts | S01 | Not started | | |
+| Q16 | Live feed with `onSnapshot` | 5 QOL accounts | B01, B08 | Not started | | |
+| Q17 | Private notes and amounts | 5 QOL accounts | S01 | Not started | | |
+| Q18 | Loading states | 5 QOL everywhere | B01 | Not started | | |
+| Q19 | Firestore offline cache | 5 QOL everywhere | T00 | Not started | | |
+| Q20 | Installable app (PWA) | 5 QOL everywhere | T00 | Not started | | |
+| Q21 | Export / import my data | 5 QOL everywhere | T00 | Not started | | |
+| R01 | Restaurant snapshot script | 6 Restaurant data | T00 | Not started | | |
+| R02 | "Discover" layer on the food map | 6 Restaurant data | R01, B01 | Not started | | |
+| R03 | Add a place from a discovered pin | 6 Restaurant data | R02, B04 | Not started | | |
+| R04 | Name search uses the snapshot first | 6 Restaurant data | R01 | Not started | | |
+| R05 | Document the data refresh | 6 Restaurant data | R01 | Not started | | |
+
+---
+
+## 3. Tasks
+
+### Phase 0: Setup
+
+#### T00 · Baseline and test harness
+
+**Why:** every later task is verified by tests, so they need a working harness first.
+
+**Steps**
+1. Confirm the working tree is clean and on `main`. Create a branch `update-2026-12` and do all the work there.
+2. Check whether the evening date fix (B05) is already in the code: search `js/ui.js` for `localDate`. Note the result in the log.
+3. Create `tests/run_tests.py` from the review's Playwright suite (Dan has the file `run_tests.py`; ask for it if it isn't in the repo). Change it so it:
+   - builds a throwaway copy of the site in a temp folder, sets `FIREBASE_CONFIG = null` in that copy, and serves Leaflet from a local copy (`npm i leaflet@1.9.4` into `tests/`, never into the site itself);
+   - uses relative paths and works on Windows (`python tests/run_tests.py`);
+   - uses Playwright's own Chromium (`pip install playwright` then `python -m playwright install chromium`), not a hard-coded Chrome path;
+   - prints `PASS` or `FAIL` per check and exits with code 1 if anything fails.
+4. Flip each check so it **passes when the bug is fixed** (today most of them fail). Name each check after its task ID, for example `B04 double-tap Log visit saves one visit`.
+5. Add `tests/node_modules/` and test screenshots to `.gitignore`.
+6. Run the suite and record the baseline: which checks fail now. They should match B01, B04, B05, B06, B07, B08, B09, B10, B11, B14, B15, B16, B17 and B18.
+
+**Done when**
+- [x] `python tests/run_tests.py` runs from the repo root on Dan's PC
+- [x] Baseline results are written in the Work log
+- [x] The site's own files are unchanged by the harness (`git diff -- js css index.html` is empty)
+
+---
+
+### Phase 1: Shared data (do before inviting friends)
+
+#### B02 · Safe colors in `style=` attributes
+
+**Problem:** another player's `color` goes into `style="…"` unchecked. `esc()` doesn't stop `;`, so `red;background-image:url(https://…)` makes every viewer's browser request that URL.
+
+**Steps**
+1. Add `export const safeColor = (c, fallback = "#ff4f8b") => /^#[0-9a-f]{6}$/i.test(c || "") ? c : fallback;` to `ui.js`.
+2. Use it everywhere a color reaches CSS: `avatar()` in `ui.js`; pins, cards and the popup header in `food.js`; place cards and pins in `players.js`; `bg1`, `bg2` and `border` in `iconHTML()` in `fx.js`.
+3. Search for every `style="` and `--c:`, and check that none is left using raw data.
+4. Add a test: set a profile color to `red;background-image:url(https://attacker.example/x)`, open Players, and assert that no request to `attacker.example` is made.
+
+**Done when**
+- [ ] The new test passes, and so does the whole suite
+- [ ] Normal colors still show on avatars, pins, cards and badges (manual check)
+
+#### B03 · Server timestamps and feed limits
+
+**Problem:** feed posts carry `at: Date.now()` from the browser, so a post dated in the far future sits at the top of the feed forever.
+
+**Steps**
+1. In `FirebaseStore.addActivity`, write `at: serverTimestamp()`. When reading, turn Firestore `Timestamp`s into milliseconds (`d.at?.toMillis?.() ?? d.at`) so `timeAgo()` and sorting keep working.
+2. Do the same for `createdAt` and `updatedAt` in `add` and `update`.
+3. Limit `text` to 200 characters on the client before posting.
+4. `LocalStore` keeps `Date.now()`, which is fine because it's one browser.
+
+**Done when**
+- [ ] In demo mode the feed still shows and sorts correctly (test passes)
+- [ ] The rule part is covered by S01
+
+#### S01 · Tighten `firestore.rules`
+
+**Steps**
+1. Update `firestore.rules`:
+   - **profiles:** `name` is a string of 1–30 characters, `bio` is at most 160, `color` matches `^#[0-9a-fA-F]{6}$`, `avatar` is at most 16 characters, and only known keys are allowed (`hasOnly`).
+   - **places:** `name` is 1–80 characters, `notes` at most 2000, `color` matches the hex pattern, `price` is 0–4, `rating` is 0–5, `visits` has at most 500 entries.
+   - **achievements:** `title` is 1–60 characters, `points` is a whole number 0–1000.
+   - **activity:** `type` is one of `join`, `place`, `visit`, `goal`, `achievement`; `text` is at most 200 characters; `at == request.time`.
+2. Use the Firestore emulator if Dan has the Firebase CLI. Otherwise, write the test cases (allowed and denied writes) into the log for Dan to try in the console's Rules Playground.
+3. Write the exact console steps for Dan: Firestore → Rules → paste → Publish.
+
+**Done when**
+- [ ] Rules are written and each case is listed in the log as allowed or denied
+- [ ] Dan has published them and confirmed signup, add place, log visit and the feed still work online → then `Done` (until then: `Needs Dan`)
+
+#### B07 · Unlock posts once, points capped
+
+**Problem:** re-lock then re-complete posts "unlocked" again each time, and points are self-assigned.
+
+**Steps**
+1. When an achievement is first completed, store `firstUnlockedAt`. Post the "unlocked" feed entry only when that field was empty.
+2. Keep the points input range at 0–1000; the rules from S01 enforce it.
+3. Add a test: complete, re-lock and complete again; the feed has exactly one unlock post.
+
+**Done when**
+- [ ] The new test passes, and so does the whole suite
+
+---
+
+### Phase 2: Navigation
+
+#### B01 · Navigation race in `route()`
+
+**Problem:** leaving a page while it loads makes the old page's error or content replace the new page.
+
+**Steps**
+1. In `app.js`, add `let navId = 0`. In `route()`, set `const nav = ++navId` at the top.
+2. After `await render…()`, if `nav !== navId`, call the returned cleanup right away and return without touching `#view`.
+3. In the `catch`, show the error card only if `nav === navId`.
+4. Pages that keep loading after their first render (`players.js` `load()` on its timer) must not write if their elements are gone. Check `view.isConnected`, or that the element exists, before writing.
+
+**Done when**
+- [ ] The slow-backend test passes (Players → Achievements quickly; the Achievements page shows normally)
+- [ ] No console errors when clicking quickly between all four pages ten times
+
+#### B11 · First login renders twice
+
+**Problem:** `location.hash = "#/food"` fires `hashchange` and then `route()` is also called directly, so the food map is built twice and one map is leaked.
+
+**Steps:** after login, if there's no hash, use `history.replaceState(null, "", "#/food")` and then call `route()` once.
+
+**Done when**
+- [ ] The test "First login renders the Food page once" passes (`L.map` called once)
+
+#### B08 · Clean up on logout
+
+**Problem:** logging out from Players leaves its 30-second timer running, which errors every 30 s.
+
+**Steps:** in the `onAuth` handler, when `user` is null: `navId++`, call `cleanup?.()`, set `cleanup = null`, run `closeAllModals()`, and clear `#view`.
+
+**Done when**
+- [ ] The test "Players page stops polling after logout" passes
+- [ ] Logging out and in as a second user shows that user's data, with no leftovers (manual check)
+
+---
+
+### Phase 3: Double submits
+
+#### B04 · No double submit on forms
+
+**Steps**
+1. Add `busy(btn, fn)` to `ui.js`: if the button is disabled, return; otherwise disable it, `await fn()`, and re-enable it in `finally`.
+2. Use it on every submit that saves: visit form, place form, achievement form, profile form, auth form, delete-visit and delete-place buttons.
+
+**Done when**
+- [ ] The double-tap test passes: one visit saved, one feed post, one popup
+- [ ] Every form still saves normally (whole suite passes)
+
+#### B06 · No double unlock on ✓
+
+**Steps:** wrap `toggleDone` and `toggleStep` so a second click while saving is ignored (with `busy()` or an in-flight `Set` of achievement IDs).
+
+**Done when**
+- [ ] The double-click ✓ test passes: one unlock post, one celebration card
+
+---
+
+### Phase 4: Other bugs
+
+#### B05 · Local date, not UTC
+**Steps:** if T00 found `localDate()` already in the code, check that it's used in `food.js`, `achievements.js` and the seed data in `store.js`. Otherwise add it and replace `today()` and every `toISOString().slice(0, 10)` meant as a calendar date.
+**Done when**
+- [ ] The 8:30 pm America/Chicago test passes (the default date is the same day)
+
+#### B09 · Escape closes only the top popup
+**Steps:** in `ui.js`, keep open popups in an array (a stack). One shared `keydown` listener closes only the last one. `closeAllModals()` still closes them all.
+**Done when**
+- [ ] Test passes: Escape on "Are you sure?" leaves the place popup open
+
+#### B10 · Two tabs in demo mode
+**Steps:** in `LocalStore`, listen for the `storage` event and reload `this.db` when `tq-db-v1` changes. Also re-read from localStorage at the start of each write and merge before saving.
+**Done when**
+- [ ] Two-tab test passes: places from both tabs are saved
+
+#### B12 · Player page activity query
+**Steps:** add `listActivityFor(uid, n)` to both stores. Firebase uses `where("uid","==",uid)`, `orderBy("at","desc")` and `limit(n)`. Use it in `renderPlayer`. Firestore will ask for an index: the console error contains a link to create it. That's a `Needs Dan` step.
+**Done when**
+- [ ] Demo mode: a player's page shows their activity even when 100+ newer posts by others exist (add a test)
+- [ ] Dan created the index and the player page loads online
+
+#### B13 · Friendly auth error messages
+**Steps:** in `friendlyAuthError`, add messages for `operation-not-allowed` ("Sign-ups are turned off right now"), `too-many-requests`, `network-request-failed` and `user-disabled`. The fallback should never show raw "Firebase: Error (…)" text.
+**Done when**
+- [ ] Each code maps to a plain message (check with a small unit test that calls the function with each code)
+
+#### B14 · Emoji fields keep whole emoji
+**Steps:** remove `maxlength` from the pin emoji, avatar and badge emoji inputs. On input, keep only the first grapheme: `[...new Intl.Segmenter().segment(v)][0]?.segment ?? ""`. The badge field may keep up to 2 graphemes.
+**Done when**
+- [ ] Tests pass for 🧑‍🍳 and 🏳️‍🌈
+
+#### B15 · No blank names
+**Steps:** after `trim()`, if the place name, display name or achievement title is empty, show a toast and don't save. Also add `pattern=".*\S.*"` to those inputs.
+**Done when**
+- [ ] The blank-name tests pass for all three forms
+
+#### B16 · Profile lookups use own keys only
+**Steps:** use `Object.hasOwn(ctx.profiles, id)` in `renderPlayer` and anywhere else `ctx.profiles[...]` takes an ID from the URL or from data.
+**Done when**
+- [ ] Test passes: `#/player/constructor` shows "Player not found"
+
+#### B17 · Website links http(s) only
+**Steps:** on save, keep `website` only if `new URL(v).protocol` is `http:` or `https:`. If someone types `example.com`, add `https://`. Check again when rendering.
+**Done when**
+- [ ] Test passes: a `javascript:` website isn't saved or linked
+
+#### B18 · Keyboard access for cards and rows
+**Steps:** make place cards, feed avatars and names, and leaderboard rows real `<button>` or `<a href>` elements (or add `tabindex="0"`, `role="button"` and an Enter/Space handler). Keep the current look.
+**Done when**
+- [ ] Test passes: Tab reaches a place card and Enter opens it
+- [ ] The same works for a leaderboard row (manual check)
+
+#### B19 · Drop-pin button
+**Steps:** add a small "📍 Drop pin here" button on the food map that opens the add form with the map's center. Keep right-click for desktop.
+**Done when**
+- [ ] The button works in demo mode (test)
+- [ ] Dan confirms on his iPhone → `Done` (until then: `Needs Dan`)
+
+#### B20 · Unlocked tab respects Sort
+**Steps:** add an "Unlocked date" sort option. On the Unlocked tab, default to it, but respect whatever Dan picks.
+**Done when**
+- [ ] Choosing A–Z on the Unlocked tab sorts A–Z (test)
+
+---
+
+### Phase 5: Quality of life
+
+Each item below needs a test or a written manual check in its log entry.
+
+**Food map and diary**
+- **Q01 · Undo for deleted visits.** Deleting a visit shows a toast "Visit deleted · Undo" for 5 s. Undo puts it back. Extend `toast()` to take an optional action button.
+- **Q02 · Log visit from the map popup.** Add a "Log visit" button next to "Open" in the pin popup. It opens the place popup with the visit form focused.
+- **Q03 · Remember all filters.** Save search, category, price, rating, status, tag and favorites the way `mode` and `sort` already are. "Clear filters" also clears the saved copy.
+- **Q04 · "Near me" button.** Uses `navigator.geolocation`: centers the map, and in the add form sets the pin. If permission is denied, show a toast.
+- **Q05 · Clear a place's pin.** A "Clear pin" link in the place form sets `lat`/`lng` to null and removes the marker.
+- **Q06 · Categories match without regard to case.** When saving, if the typed category matches an existing one ignoring case and spaces, use the existing spelling.
+- **Q07 · Compact stats on phones.** Below 600 px, show the four stats in one row of four with smaller numbers, so the map starts higher on screen. Screenshot at 390 px before and after, and put both in the log.
+- **Q08 · Edit a visit.** A ✏️ button on each visit reopens the visit form filled in, and saves over that visit by its `id`.
+- **Q09 · Ask before discarding a changed form.** If the place, achievement or profile form has changes, then Escape, a backdrop click or ✕ asks "Discard changes?". Needs B09's popup stack.
+
+**Achievements**
+- **Q11 · Steps keep their own IDs.** Steps become `{ id, text, done }`. Editing keeps each step's checked state by ID, not by text. Migrate old steps when they're read.
+- **Q10 · Achievements that count from the diary.** An achievement can optionally have a rule: *count places where tag = X (or category = X) and status is Been there or Regular, goal N*. The progress bar and step count come from the places list. It unlocks automatically, with the normal celebration, when the goal is reached. The editor gets a simple "Track automatically" section with those three fields.
+- **Q12 · Remember achievement tab and sort**, like the food page's preferences.
+- **Q13 · "Due soon" view and menu badge.** A "Due soon" tab for items due within 3 days, and a number badge on the Achievements menu link.
+
+**Players and accounts**
+- **Q14 · Forgot password.** Add a "Forgot password?" link on the login form that calls `sendPasswordResetEmail`. In demo mode it shows a note that this is online-only. Needs Dan to check that the email arrives.
+- **Q15 · Reactions on feed posts.** One 🔥 toggle per post, with a count. Store reactions in `activity/{id}/reactions/{uid}` so the rules let each user write only their own. Add the rule to `firestore.rules` (`Needs Dan` to publish).
+- **Q16 · Live feed.** Replace the 30 s polling with `onSnapshot` on the feed query in Firebase mode. The unsubscribe goes in the page's cleanup. Demo mode can keep polling. Leaderboard stats refresh only on page load and with the Refresh button.
+- **Q17 · Private notes and amounts.** A "Only me" checkbox for notes and amounts spent. Private fields are stored in `private/{uid}/places/{placeId}`, which only the owner can read (new rule; `Needs Dan`). Other players never receive them.
+
+**Everywhere**
+- **Q18 · Loading states.** Show a skeleton card in `#view` while a page loads. It must never stay up after an error.
+- **Q19 · Firestore offline cache.** Use `initializeFirestore` with `persistentLocalCache()`, so the app opens instantly and works with no signal. Dan checks online.
+- **Q20 · Installable app.** Add `manifest.json` (name, icons, theme color) and a small service worker that caches the app's own files (not Firebase or map tiles). Check with Chrome's install prompt or Lighthouse.
+- **Q21 · Export / import my data.** "Download my data" on My Profile writes a JSON file of your profile, places and achievements. "Import" reads that file into the current account, skipping duplicates. This also moves demo data into Firebase.
+
+---
+
+### Phase 6: Restaurant data on the map
+
+**Goal:** show real restaurants, cafés, food trucks and bars on the food map, so Dan can add a place in two taps instead of typing it in.
+
+**Source decision:** use OpenStreetMap data from the Overpass API, but **fetch it once with a script and save it as a file in the repo**. The app must **not** query Overpass live from each visitor's browser. Overpass's usage policy counts every user of a website against one shared allowance, and asks regular uses to stay around 100 queries a day. A saved snapshot also loads faster and works offline. The data is © OpenStreetMap contributors (ODbL), so the map must show that attribution.
+
+#### R01 · Restaurant snapshot script
+**Steps**
+1. Write `tools/fetch-restaurants.mjs` (Node 18+, run by hand, not by the site). It sends **one** Overpass query for the Austin area (a bounding box set at the top of the file) for nodes and ways with `amenity` = restaurant, cafe, fast_food, bar, pub, ice_cream or food_court. Use `out center tags;` so ways get a point.
+2. Keep only what the app needs, with short keys: `id` (for example `n123` or `w456`), `n` name, `la`/`lo` (5 decimals), `a` amenity, `c` cuisine, `ad` address built from `addr:housenumber`, `addr:street` and `addr:city`, `w` website, `p` phone. Drop entries with no name.
+3. Write `data/restaurants-austin.json` as `{ "fetched": "<date>", "source": "OpenStreetMap contributors, ODbL", "places": [...] }`. Print the count and file size.
+4. If the file is over about 1.5 MB, split it into grid tiles (`data/restaurants/<lat>_<lng>.json`, about 0.05° per tile) and write an index file listing the tiles.
+**Done when**
+- [ ] The script runs and the JSON is committed; count and size are in the log
+- [ ] Spot check: 5 known Austin spots (for example Franklin Barbecue, Ramen Tatsu-Ya) are in the file with sensible coordinates
+
+#### R02 · "Discover" layer on the food map
+**Steps**
+1. Add a "🍽️ Discover" toggle to the food map toolbar. It's off by default, and its state is remembered.
+2. When it's turned on, load the snapshot once with `fetch("data/…")` (lazy, never on page load) and keep it in memory.
+3. Show only restaurants inside the visible map area, and only at zoom 14 or closer. Further out, show a hint: "Zoom in to see restaurants". Cap it at 300 markers per view.
+4. Draw them in their own Leaflet layer as small, plain dots, clearly different from Dan's own pins. Use one icon per amenity type (🍽️ ☕ 🚚 🍺 🍦). Redraw on `moveend`, waited out by 250 ms.
+5. Hide snapshot entries that are already one of the user's places: same `osmId`, or the same name within 50 m.
+6. Show "© OpenStreetMap contributors" in the map attribution while the layer is on.
+7. All snapshot text goes through `esc()`. Websites go through B17's http(s) check.
+**Done when**
+- [ ] Toggle on at zoom 15 over downtown Austin shows dots; zoomed out shows the hint (test)
+- [ ] Panning stays smooth, with no console errors
+- [ ] Turning it off removes the layer, and the setting survives a reload
+
+#### R03 · Add a place from a discovered pin
+**Steps**
+1. A discovered dot's popup shows its name, type, cuisine and address, with "＋ Add to my places" and "📌 Want to try".
+2. "Add" opens the existing place form prefilled with name, category (mapped from cuisine or amenity to `CATEGORIES`: ramen → Ramen, pizza → Pizza, mexican or tacos → Tacos, coffee or cafe → Café, fast_food plus a truck tag → Food truck, otherwise Restaurant), address, lat/lng, website and phone. It also stores `osmId`.
+3. "Want to try" saves immediately with status Want to try, and posts the usual feed entry.
+4. After saving, the dot disappears (R02 step 5).
+**Done when**
+- [ ] Test: add from a dot; the place exists with the right fields and `osmId`, and the dot is gone
+- [ ] The duplicate check works when the same place is added by hand first
+
+#### R04 · Name search uses the snapshot first
+**Steps:** in the place form, **🔎 Find** first searches the loaded snapshot by name (case-insensitive, closest to the map center first, up to 5 results). It falls back to Nominatim only if nothing matches. Picking a snapshot result fills the same fields as R03.
+**Done when**
+- [ ] Typing "franklin" and pressing Find offers Franklin Barbecue from the snapshot, with no Nominatim request (test checks network requests)
+
+#### R05 · Document the data refresh
+**Steps:** add a "Restaurant data" section to `README.md`: what the file is, the source and license, how to refresh it (`node tools/fetch-restaurants.mjs`, at most once a month), and how to change the area.
+**Done when**
+- [ ] README section written; Dan has read it
+
+---
+
+## 4. Work log
+
+Newest at the top. One row per finished (or blocked) task.
+
+| Date | Task | Commit | What changed | How it was verified |
+| --- | --- | --- | --- | --- |
+| 2026-12-10 | T00 | (see Progress table) | New `tests/run_tests.py` (Playwright 1.65.3, Python), `tests/package.json` (Leaflet 1.9.4, test-only), `.gitignore` adds `tests/node_modules/`, `tests/screenshots/`, `__pycache__/`. Branch `update-2026-12` created from `main` at `8c0db73`. **The suite was written from scratch** (the review's `run_tests.py` wasn't on this PC; Dan chose to write a new one). It builds a temp demo copy (`FIREBASE_CONFIG = null`, matched at line start so the commented-out example isn't touched), serves Leaflet locally, blocks all outside requests (Nominatim stubbed to `[]`), and uses a fresh browser context per check. It has 8 SMOKE checks plus checks for B01, B04–B11 and B14–B18. Tests for B02, B03, B12, B13, B19 and B20 are added by those tasks, as their steps say. **B05:** `localDate()` is already in `js/ui.js` (`today()` uses it) and in the seed data in `js/store.js`, from commit `88ed0ed`. | `python tests/run_tests.py` from the repo root, 3 runs, identical results. **Baseline: 9 passed, 17 failed.** PASS: all 8 SMOKE checks and B05. FAIL: B01 (Achievements replaced by the error card), B04 (2 feed posts from a double-tap), B06 (2 unlock posts), B07 (2 unlock posts after re-lock), B08 (1 timer still running after logout), B09 (Escape closed both popups), B10 (only Tab B's place survived), B11 (`L.map` called 2×), B14 ×3 (🧑‍🍳 → `🧑‍`, 🏳️‍🌈 → `🏳️‍`, badge cut to `🧑‍🍳🏳️`), B15 ×3 (blank place name, display name and title all saved), B16 (no "Player not found"), B17 (`javascript:alert(1)` saved), B18 (Tab never reaches a place card). That's the expected list minus B05, which is already fixed. `git diff -- js css index.html` is empty. |
+
+## 5. Found during work
+
+Problems noticed while working on something else. Don't fix them inside another task; Dan decides whether each becomes a new task.
+
+| Date | Found while | File and line | What was seen |
+| --- | --- | --- | --- |
+| 2026-12-10 | T00 (SMOKE page tour) | `js/players.js:142` | `setTimeout(() => map?.invalidateSize(), 60)` still runs after the page's cleanup has called `map.remove()`. Leaving a player page within about 60 ms of opening it throws `Cannot read properties of undefined (reading '_leaflet_pos')`. Seen on #/player/demo-maya → #/me with no pause; not seen with a 1 s pause. Probably fits with B01 (navigation race). The SMOKE page tour now pauses 700 ms per page, so this doesn't mask other errors. |
