@@ -2792,7 +2792,7 @@ SLOW_LIST = """ms => { const s = tq.store, real = s.list.bind(s);
     s.list = (...a) => new Promise(ok => setTimeout(() => ok(real(...a)), ms)); }"""
 
 
-@test("Q18 a slow page shows placeholder cards, then the page; no placeholder left anywhere")
+@test("Q18 a slow page shows the loader, then the page; no loader left anywhere")
 def _(h: Harness):
     p = h.page()
     h.signup(p, name="Tao")
@@ -2803,9 +2803,12 @@ def _(h: Harness):
         check(p.locator("#view .skeleton").count() == 0, f"placeholder left on {route}")
     p.evaluate(SLOW_LIST, 900)
     go(p, "#/achievements")
-    p.wait_for_selector("#view .skeleton[role=status] .sk-card", state="visible")
-    check(p.locator("#view .skeleton .sk-card").count() == 3, "expected 3 placeholder cards")
-    check(p.inner_text("#view .skeleton .sr-only") == "Boarding…", "no screen-reader text")
+    # F10: the loader is now one airplane on a dotted route (was 3 grey cards + sr-only text)
+    p.wait_for_selector("#view .skeleton.loader-plane[role=status] .loader-cap", state="visible")
+    check(p.locator("#view .skeleton").count() == 1, "expected one loader")
+    said = p.evaluate("""() => { const c = document.querySelector('#view .skeleton[role=status]').cloneNode(true);
+        c.querySelectorAll('[aria-hidden=true]').forEach(n => n.remove()); return c.textContent.trim(); }""")
+    check(said == "Boarding…", f"loader announces {said!r}, not Boarding…")
     p.wait_for_selector("#a-list")
     check(p.locator("#view .skeleton").count() == 0, "placeholder stayed after the page drew")
     # Leaving a slow page for another one: the new page has no placeholder once drawn.
@@ -3616,6 +3619,64 @@ def _(h: Harness):
     p.wait_for_function("() => Object.values(tq.store.db.activity).some(a => a.uid === tq.user.uid && a.text.includes('Fifty Points Renamed'))")
     post = [x["text"] for x in my_activity(p, "achievement") if "Renamed" in x["text"]][0]
     check(post == "completed the trip “Fifty Points Renamed” ✈️", f"new post: {post!r}")
+
+
+# ---- F10 --------------------------------------------------------------------- #
+
+@test("F10 a slow page shows the airplane loader, then the content; an error shows the error card")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Pilot")
+    before = len(h.errors)
+    p.evaluate(SLOW_LIST, 900)
+    go(p, "#/achievements")
+    p.wait_for_selector("#view .skeleton.loader-plane[role=status]", state="visible")
+    d = p.evaluate("""() => { const l = document.querySelector('#view .loader-plane'), svg = l.querySelector('svg');
+        return { hidden: svg?.getAttribute('aria-hidden'), path: svg?.querySelector('path')?.getAttribute('d'),
+                 dash: svg && getComputedStyle(svg.querySelector('path')).strokeDasharray,
+                 pins: svg ? svg.querySelectorAll('circle').length : 0,
+                 plane: l.querySelector('.loader-jet')?.textContent, planeHidden: l.querySelector('.loader-jet')?.getAttribute('aria-hidden'),
+                 cap: l.querySelector('.loader-cap')?.textContent, cards: l.querySelectorAll('.sk-card').length,
+                 text: (c => { c.querySelectorAll('[aria-hidden=true]').forEach(n => n.remove()); return c.textContent.trim(); })(l.cloneNode(true)) }; }""")
+    check(d["hidden"] == "true" and d["path"] == "M20,80 Q120,-10 220,80" and d["pins"] == 2, f"route: {d}")
+    check(d["dash"] not in (None, "", "none"), f"route isn't dotted: {d}")
+    check(d["plane"] == "✈️" and d["planeHidden"] == "true", f"plane: {d}")
+    check(d["cap"] == "Boarding…" and d["text"] == "Boarding…" and d["cards"] == 0, f"caption: {d}")
+    p.wait_for_selector("#a-list")
+    check(p.locator("#view .skeleton").count() == 0, "loader stayed after the page drew")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+    # An error still replaces it with the error card (the router logs that error on purpose)
+    p.evaluate("""() => { tq.store.list = () => new Promise((_, no) => setTimeout(() => no(new Error('Offline right now')), 400)); }""")
+    go(p, "#/food")
+    p.wait_for_selector("#view .loader-plane")
+    p.wait_for_selector("#view :text('Something broke loading this page')")
+    check(p.locator("#view .skeleton, #view .loader-plane").count() == 0, "loader still up after the error")
+
+
+@test("F10 with reduce motion the plane rests still on the route")
+def _(h: Harness):
+    p = h.page(reduced_motion="reduce")
+    h.signup(p, name="Still")
+    p.evaluate(SLOW_LIST, 900)
+    go(p, "#/achievements")
+    p.wait_for_selector("#view .loader-plane .loader-jet", state="attached")
+    a = p.evaluate("getComputedStyle(document.querySelector('#view .loader-jet')).animationName")
+    check(a == "none", f"plane still animates: {a!r}")
+    p.wait_for_selector("#a-list")
+
+
+@test("F10 the loader doesn't scroll sideways on a 320 px phone")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Narrow")
+    p.set_viewport_size({"width": 320, "height": 640})
+    reload(p)
+    p.evaluate(SLOW_LIST, 1200)
+    go(p, "#/achievements")
+    p.wait_for_selector("#view .loader-plane", state="visible")
+    w = p.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+    check(w[0] <= w[1], f"page is {w[0]} px wide in a {w[1]} px window")
+    p.wait_for_selector("#a-list")
 
 
 

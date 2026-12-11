@@ -199,10 +199,14 @@ async function route() {
   const page = document.createElement("div");
   page.className = "page";
   view.append(page);
-  // Q18: placeholder cards until the page draws itself (it replaces them). They fade in after
-  // a moment, so a quick page never flashes them; the router clears any left after an error.
-  page.innerHTML = `<div class="skeleton" role="status"><span class="sr-only">Boarding…</span>
-    ${`<div class="sk-card"><div class="sk-line w60"></div><div class="sk-line w90"></div><div class="sk-line w40"></div></div>`.repeat(3)}</div>`;
+  // Q18: a loader until the page draws itself (it replaces it). It fades in after a moment,
+  // so a quick page never flashes it; the router clears any left after an error.
+  // F10: the loader is a plane flying a dotted route between two pins, captioned "Boarding…".
+  page.innerHTML = `<div class="skeleton loader-plane" role="status">
+    <div class="loader-route"><svg viewBox="0 0 240 100" aria-hidden="true">
+      <path d="M20,80 Q120,-10 220,80"/><circle cx="20" cy="80" r="6"/><circle cx="220" cy="80" r="6"/>
+    </svg><span class="loader-jet" aria-hidden="true">✈️</span></div>
+    <p class="loader-cap">Boarding…</p></div>`;
   // F09: the travel words (docs/BRIEF.md word list)
   const titles = { food: "🗺️ Food Map", wishlist: "✈️ Wishlist", achievements: "🧳 Trips", players: "👥 Travellers", player: passportTitle(arg), me: "✏️ Edit passport" };
   $("#page-title").textContent = titles[section] || "My Town";
