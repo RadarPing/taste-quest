@@ -66,6 +66,8 @@ export async function renderFood(view, ctx) {
   const saveFilters = () => setPref("filters", JSON.stringify(
     Object.fromEntries(Object.keys(NO_FILTERS).map(k => [k, f[k]])))); // Q03
   let map = null, layer = null, showFilters = false;
+  // F04: the place a list tap should show on the map, and the card to scroll back to in List view
+  let focusId = null, backToId = null;
 
   view.innerHTML = `
     <div class="toolbar">
@@ -199,6 +201,7 @@ export async function renderFood(view, ctx) {
     }
     layer.clearLayers();
     const pinned = list.filter(p => p.lat != null && p.lng != null);
+    let focusMarker = null, focusPlace = null, focusOpen = null;
     for (const p of pinned) {
       const icon = L.divIcon({ className: "", iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -34],
         html: `<div class="place-pin" style="background:${safeColor(p.color)}"><span>${esc(p.emoji || CATEGORIES[p.category] || "📍")}</span></div>` });
@@ -211,9 +214,17 @@ export async function renderFood(view, ctx) {
       pop.querySelector("[data-pop=open]").onclick = () => showPlace(p);
       pop.querySelector("[data-pop=visit]").onclick = () => { map?.closePopup(); showPlace(p, { logVisit: true }); }; // Q02
       m.bindPopup(pop);
+      if (p.id === focusId) { focusMarker = m; focusPlace = p; focusOpen = pop.querySelector("[data-pop=open]"); }
     }
+    focusId = null;
     // B01: no zoom animation on first view; removing a map mid-animation throws in Leaflet.
-    if (fit && pinned.length) map.fitBounds(layer.getBounds().pad(0.2), { maxZoom: 15, animate: false });
+    if (focusMarker) {
+      // F04: a tapped list card: center on its pin at zoom 16 and open its popup
+      map.setView([focusPlace.lat, focusPlace.lng], 16, { animate: false });
+      focusMarker.openPopup();
+      $(".map-wrap", body)?.scrollIntoView({ block: "center" });
+      focusOpen?.focus({ preventScroll: true }); // the tapped card is gone; keep keyboard focus on the popup (WCAG 2.4.3)
+    } else if (fit && pinned.length) map.fitBounds(layer.getBounds().pad(0.2), { maxZoom: 15, animate: false });
     const missing = list.length - pinned.length;
     $(".map-missing", body)?.remove();
     if (missing) body.insertAdjacentHTML("beforeend", `<p class="muted map-missing">📍 ${missing} place(s) have no map location — edit them to add one, or check the List view.</p>`);
@@ -253,7 +264,21 @@ export async function renderFood(view, ctx) {
     body.innerHTML = keys.map(k => `
       ${k ? `<h3 class="group-title">${esc(k)} <span class="badge count">${groups.get(k).length}</span></h3>` : ""}
       <div class="grid-cards">${groups.get(k).map(card).join("")}</div>`).join("");
-    $$(".place-card", body).forEach(el => clickable(el, () => showPlace(places.find(p => p.id === el.dataset.id)))); // B18
+    $$(".place-card", body).forEach(el => clickable(el, () => showOnMap(places.find(p => p.id === el.dataset.id)))); // B18, F04
+    // F04: coming back from a list tap, scroll to the card that was tapped
+    const back = backToId && $$(".place-card", body).find(el => el.dataset.id === backToId);
+    backToId = null;
+    if (back) { back.scrollIntoView({ block: "center" }); back.focus({ preventScroll: true }); }
+  }
+
+  // F04: a card with a pin switches to the Map (remembered, like the Map button), flies there and opens its popup;
+  // a card with no pin opens its details as before
+  function showOnMap(p) {
+    if (!p) return;
+    if (p.lat == null || p.lng == null || !window.L) { showPlace(p); return; }
+    focusId = backToId = p.id;
+    mode = "map"; setPref("mode", mode);
+    draw();
   }
 
   async function reload() {

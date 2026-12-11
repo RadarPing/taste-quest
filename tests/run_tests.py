@@ -261,7 +261,14 @@ def my_profile(p: Page) -> dict:
 
 
 def open_place(p: Page, name: str) -> None:
+    # F04: a card with a pin shows it on the map first; its popup's Open shows the details.
+    # After that the Food page stays on the Map, so go back to the List to find the card.
+    if p.locator("[data-mode=list]:not(.active)").count():
+        p.click("[data-mode=list]")
     p.click(f".place-card:has-text({json.dumps(name)})")
+    p.wait_for_selector("#visit-form, .leaflet-popup [data-pop=open]")
+    if not p.locator("#visit-form").count():
+        p.click(".leaflet-popup [data-pop=open]")
     p.wait_for_selector("#visit-form")
 
 
@@ -728,8 +735,8 @@ def _(h: Harness):
     p.wait_for_selector("#auth-screen:not([hidden])")
     check(modals(p) == 0, f"{modals(p)} popup(s) still open on the login screen")
     check(p.locator("#view").inner_html().strip() == "", "the old page is still in #view behind the login screen")
-    h.signup(p, "Bravo")                                 # list mode is still saved from Alpha's run
-    p.wait_for_selector(".place-card, #view .empty")
+    h.signup(p, "Bravo")                                 # map mode is saved from Alpha's run (F04)
+    p.wait_for_selector(".place-card, #view .empty, #food-map")
     check(p.locator(".place-card:has-text('Alpha Diner')").count() == 0, "Alpha's place shows for Bravo")
     check(modals(p) == 0, "a popup from Alpha's session is open")
     check(p.locator("#view > .page").count() == 1, f"{p.locator('#view > .page').count()} page boxes in #view")
@@ -1136,7 +1143,7 @@ def _(h: Harness):
 def _(h: Harness):
     p = h.page()
     h.signup(p)
-    add_place(p, "Keyboard Cafe"); list_mode(p); reload(p)
+    add_place(p, "Keyboard Cafe", lat=None, lng=None); list_mode(p); reload(p)  # no pin: F04 opens its details
     p.wait_for_selector(".place-card")
     p.evaluate("document.activeElement?.blur()")
     reached = False
@@ -1189,7 +1196,7 @@ def _(h: Harness):
 def _(h: Harness):
     p = h.page()
     h.signup(p)
-    add_place(p, "Space Bar"); list_mode(p); reload(p)
+    add_place(p, "Space Bar", lat=None, lng=None); list_mode(p); reload(p)  # no pin: F04 opens its details
     p.wait_for_selector(".place-card")
     check(tab_to(p, ".place-card"), "Tab never reached a place card")
     y = p.evaluate("scrollY")
@@ -2711,6 +2718,7 @@ def _(h: Harness):
     check(all(v["spent"] == 0 for v in shared_place(p, pid)["visits"]), "edited visit leaks")
     # Search and the spent stat still use my private data.
     p.keyboard.press("Escape"); p.wait_for_timeout(200)
+    p.click("[data-mode=list]")  # F04: opening it from the list left the page on the Map
     p.fill("#f-q", "off-menu"); p.wait_for_timeout(300)
     check(p.locator(".place-card:has-text('Secret Sushi')").count() == 1, "search can't find my private notes")
     p.fill("#f-q", "")
@@ -2886,6 +2894,93 @@ def _(h: Harness):
             if ch == "{": stack.append(set())
             elif ch == "}" and stack: stack.pop()
     check(not bad, f"path names no match defines: {bad}")
+
+
+# ---- Beta: F tasks ----------------------------------------------------------- #
+
+def pin_offset(p: Page, name: str) -> dict:
+    """Where a place's pin sits in the food map, as a share of the map's size from its center (0 = center)."""
+    return p.evaluate("""name => {
+        const m = document.querySelector('#food-map').getBoundingClientRect();
+        const pin = [...document.querySelectorAll('#food-map .leaflet-marker-icon')].find(e => e.title === name);
+        if (!pin) return null;
+        const r = pin.getBoundingClientRect();
+        // the pin's point is its bottom middle (iconAnchor [18, 36])
+        return { x: Math.abs(r.left + r.width / 2 - (m.left + m.width / 2)) / m.width,
+                 y: Math.abs(r.bottom - (m.top + m.height / 2)) / m.height };
+    }""", name)
+
+
+@test("F04 tapping a list card shows its pin on the map, zoomed in, with its popup open")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Near Cafe")
+    add_place(p, "Far Diner", lat=30.3100, lng=-97.7000)
+    list_mode(p); reload(p); go(p, "#/food")
+    p.wait_for_selector(".place-card:has-text('Far Diner')")
+    p.click(".place-card:has-text('Far Diner')")
+    p.wait_for_selector(".leaflet-popup:has-text('Far Diner')")
+    check(p.locator("[data-mode=map].active").count() == 1, "Map isn't the active view")
+    check(p.evaluate("localStorage.getItem('tq-food-mode')") == "map", "Map isn't remembered")
+    check(modals(p) == 0, "details opened instead of the map")
+    zooms = p.evaluate("[...new Set([...document.querySelectorAll('#food-map .leaflet-tile')].map(t => (t.src.match(/\\/(\\d+)\\/\\d+\\/\\d+\\.png/) || [])[1]))]")
+    check(zooms == ["16"], f"map tiles are at zoom {zooms}, not 16")
+    off = pin_offset(p, "Far Diner")
+    check(off and off["x"] < 0.25 and off["y"] < 0.35, f"pin isn't near the map's center: {off}")
+    # The popup's Open still shows the details
+    p.click(".leaflet-popup [data-pop=open]")
+    p.wait_for_selector("#visit-form")
+    check(len(h.errors) == 0, f"console errors: {h.errors}")
+
+
+@test("F04 Enter on a list card moves keyboard focus to the popup's Open button")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Key Cafe")
+    list_mode(p); reload(p); go(p, "#/food")
+    p.wait_for_selector(".place-card")
+    check(tab_to(p, ".place-card"), "Tab never reached a place card")
+    p.keyboard.press("Enter")
+    p.wait_for_selector(".leaflet-popup:has-text('Key Cafe')")
+    check(p.evaluate("document.activeElement?.matches('.leaflet-popup [data-pop=open]')"),
+          f"focus is on {p.evaluate('document.activeElement?.outerHTML.slice(0, 80)')}")
+    p.keyboard.press("Enter")
+    p.wait_for_selector("#visit-form")
+
+
+@test("F04 a place with no pin still opens its details from the list")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Pinless Pub", lat=None, lng=None, address="")
+    list_mode(p); reload(p); go(p, "#/food")
+    p.click(".place-card:has-text('Pinless Pub')")
+    p.wait_for_selector("#visit-form")
+    check(p.locator("[data-mode=list].active").count() == 1, "the view switched away from the list")
+    check(p.evaluate("localStorage.getItem('tq-food-mode')") == "list", "mode changed for a place with no pin")
+
+
+@test("F04 going back to the list scrolls to the card that was tapped")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    for i in range(14):
+        add_place(p, f"Spot {i:02d}", lat=30.26 + i / 1000)
+    list_mode(p); reload(p); go(p, "#/food")
+    # sort by name so "Spot 13" is the last card, far down the page
+    p.click("#f-toggle"); p.select_option("#f-sort", "name"); p.click("#f-toggle")
+    p.locator(".place-card:has-text('Spot 13')").scroll_into_view_if_needed()
+    p.click(".place-card:has-text('Spot 13')")
+    p.wait_for_selector(".leaflet-popup:has-text('Spot 13')")
+    p.evaluate("window.scrollTo(0, 0)")
+    p.click("[data-mode=list]")
+    p.wait_for_selector(".place-card:has-text('Spot 13')")
+    box = p.evaluate("""() => { const r = [...document.querySelectorAll('.place-card')].find(e => e.textContent.includes('Spot 13')).getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, h: innerHeight, y: scrollY }; }""")
+    check(box["y"] > 0 and box["top"] >= 0 and box["bottom"] <= box["h"], f"tapped card isn't on screen: {box}")
+    check(p.evaluate("document.activeElement?.textContent.includes('Spot 13')"), "tapped card doesn't have focus")
 
 
 # --------------------------------------------------------------------------- #
