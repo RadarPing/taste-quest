@@ -79,7 +79,7 @@ A task is **Done** only when every **Done when** item passes:
 | ID | Task | Phase | Depends on | Status | Date | Commit |
 | --- | --- | --- | --- | --- | --- | --- |
 | F03 | Brief and word list (`docs/BRIEF.md`) | B0 Define | — | Done | 2026-12-11 | bd0c14c |
-| F04 | Tapping a place in the list shows it on the map | B1 Quick wins | F03 | In progress | | |
+| F04 | Tapping a place in the list shows it on the map | B1 Quick wins | F03 | Done | 2026-12-11 | 210ed67 |
 | F05 | Change a place's status, or fix its details, in one tap | B1 Quick wins | F03 | Not started | | |
 | F06 | Find the address from a place's name | B1 Quick wins | F03 | Not started | | |
 | F07 | Wishlist tab | B1 Quick wins | F03 | Not started | | |
@@ -119,8 +119,8 @@ R01–R05's steps are in section 3.2.
 #### F04 · Tapping a place in the list shows it on the map
 **Steps:** in List view, tapping a place with a pin switches to Map view, flies to its pin (zoom 16) and opens its popup; the popup's "Open" still shows the details. A place with no pin opens its details as now. On wide screens, consider list and map side by side (decide in the task; ask Dan if it grows).
 **Done when**
-- [ ] Test: tap a card in List view → the map is showing, centred on that pin, with its popup open
-- [ ] A place with no pin still opens its details
+- [x] Test: tap a card in List view → the map is showing, centred on that pin, with its popup open
+- [x] A place with no pin still opens its details
 
 #### F05 · Change a place's status, or fix its details, in one tap
 **Steps:** the place popup and details get status buttons (Been there / Want to try / Regular spot / Never again) that save at once, and a clear "✏️ Fix details" that opens the place editor (name, address, pin, category). Uses `savePlace` (Q17) and `busy` (B04).
@@ -290,6 +290,7 @@ Newest at the top. One row per finished (or blocked) task, push or decision. Alp
 
 | Date | Task | Commit | What changed | How it was verified |
 | --- | --- | --- | --- | --- |
+| 2026-12-11 | F04 → Done | 210ed67 | `js/food.js`: a list card with a pin (`showOnMap`) switches to the Map, remembered like the Map button (Dan), centres its pin at zoom 16 with no animation (B01), opens its popup and moves focus to the popup's Open button. Back in List view the tapped card is scrolled to and focused (Dan). A card with no pin opens its details as before. Side by side on wide screens left out (Dan) and logged in section 6. Tests: `open_place` now goes back to the List and through the popup; B08, B18 (×2) and Q17 adjusted for the new tap. | Planned with Dan in a one-round `grilling` (design-walkthrough Phase 2). 4 new F04 tests (map shown, tiles at zoom 16, pin near the centre, popup open, mode saved; Enter puts focus on Open; no-pin card opens details; List scrolls back to the card); the 3 behaviour tests fail on the old `food.js` (the focus one with focus on `<body>`). `interface-review` (Phase 4): Approve, its one MEDIUM (focus lost after Enter, WCAG 2.4.3) fixed in this commit. Full suite 106 passed, 0 failed. Not verified: on Dan's phone (needs a push). |
 | 2026-12-11 | F03 → Done | bd0c14c | `docs/BRIEF.md`: the brief (a travel passport for your own town; food and drink first, more modules later on one map), who it's for (Dan and friends in Austin, Atlanta, Virginia Beach, Canberra), the four things you do, map data, tone and the word list (place → destination, top 3 → Best stamps, Achievements → Trips with legs, Landing time and patches in Souvenirs, Regular spot → Common destination, Never again → No return ticket, feed → Departures board, profile → Passport). Answered open question (a). `TASKS.md`: F12 renamed Best stamps; R01, R02 and R05 changed to a city list with a repeatable per-city fetch, after checking the OSM wiki (public Overpass discourages website and app use). | Decided with Dan in a `grilling` session (design-walkthrough Phase 2); Dan approved the final summary ("this is good"). Docs only, no code change. Full suite 102 passed, 0 failed. |
 | 2026-12-11 | **Design audit** (UX1–UX5 added) | — | Dry run of the new `design-walkthrough` skill, Phase 1. `viewport-audit` (report only; evidence and `report.md` in `Desktop\viewport-audit\AUSTIN WEBSITE-2026-12-11`) and a `better-interface` review of sign-in → Food found 8 issues; they're filed as UX1–UX5 in the Beta table and section 3.1. No code change. | Rendered checks in a demo-mode copy built by the test harness (Python Playwright): every screen swept at 320–1920px; tab order, accessible names, contrast, target and input sizes on sign-in and Food at 390 and 1280px. Not verified: dialogs, dark mode, a real screen reader. |
 | 2026-12-11 | **Handoff tidy** | — | Alpha record archived to `docs/archive/TASKS_ALPHA.md`; this file trimmed to the beta; `docs/HANDOFF.md` rewritten for the next chat; `CLAUDE.md` updated. | Docs only, no code change. Checked: the archive is identical to the old `TASKS.md` (diff), and every task, open question, Needs Dan step and Found-during-work row carried over. Last full suite: 102 passed, 0 failed (Q15 fix). |
