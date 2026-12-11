@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>My Town · three style directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=IBM+Plex+Mono:wght@400;600&family=Oswald:wght@500;600;700&family=Space+Mono:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=DM+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 20px 40px; background: #d9d4cb; font-family: system-ui, sans-serif; color: #222; }
+  .intro { max-width: 1160px; margin: 0 auto 22px; }
+  .intro h1 { margin: 0 0 6px; font-size: 22px; }
+  .intro p { margin: 0; color: #555; font-size: 14px; }
+  .row { display: flex; gap: 26px; justify-content: center; flex-wrap: wrap; }
+  .col { width: 360px; }
+  .col > h2 { font-size: 17px; margin: 0 0 4px; }
+  .col > p.sum { font-size: 13px; color: #555; margin: 0 0 12px; min-height: 52px; }
+  .phone { width: 360px; height: 760px; border-radius: 28px; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.28); position: relative; }
+
+  /* =============== A · STAMPED PASSPORT =============== */
+  .a { background:
+      repeating-radial-gradient(ellipse at 50% -20%, transparent 0 9px, rgba(29,43,79,.06) 10px 11px),
+      repeating-linear-gradient(115deg, transparent 0 14px, rgba(200,67,47,.035) 15px 16px),
+      #f2ead8;
+    color: #1d2b4f; font-family: "IBM Plex Mono", monospace; }
+  .a .bar { background: #1d2b4f; color: #e8c872; padding: 16px 18px 14px; display: flex; align-items: center; gap: 12px; border-bottom: 4px double #e8c872; }
+  .a .seal { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #e8c872; display: grid; place-items: center; font: 800 13px "Fraunces", serif; }
+  .a .bar h3 { margin: 0; font: 800 21px/1 "Fraunces", serif; letter-spacing: .02em; font-variant: small-caps; }
+  .a .bar small { display: block; font: 400 9px "IBM Plex Mono"; letter-spacing: .28em; opacity: .8; margin-top: 3px; }
+  .a .pad { padding: 16px; }
+  .a .stats { display: flex; border: 1.5px solid #1d2b4f; border-radius: 4px; margin-bottom: 16px; background: rgba(255,255,255,.35); }
+  .a .stats div { flex: 1; text-align: center; padding: 8px 2px; border-right: 1px dashed #1d2b4f; }
+  .a .stats div:last-child { border: 0; }
+  .a .stats b { display: block; font: 800 22px "Fraunces", serif; }
+  .a .stats span { font-size: 8.5px; letter-spacing: .14em; text-transform: uppercase; }
+  .a .label { font-size: 10px; letter-spacing: .25em; text-transform: uppercase; margin: 0 0 8px; color: #c8432f; }
+  .a .visa { position: relative; background: #fbf6ea; border: 1px solid rgba(29,43,79,.25); border-radius: 3px; padding: 14px 14px 12px; margin-bottom: 14px;
+    box-shadow: 0 1px 0 rgba(29,43,79,.08), 0 6px 14px -8px rgba(29,43,79,.35); }
+  .a .visa h4 { margin: 0 0 4px; font: 800 19px/1.15 "Fraunces", serif; max-width: 70%; }
+  .a .visa .meta { font-size: 11px; color: #4a5677; }
+  .a .visa .note { font: italic 600 14px/1.35 "Fraunces", serif; margin: 10px 0 0; color: #2b3a63;  max-width: 68%; }
+  .a .stamp { position: absolute; right: 12px; top: 12px; width: 86px; height: 86px; border-radius: 50%;
+    border: 3px solid currentColor; outline: 1.5px solid currentColor; outline-offset: -9px;
+    display: grid; place-items: center; text-align: center; transform: rotate(-14deg);
+    font: 700 10px/1.15 "IBM Plex Mono"; letter-spacing: .08em; text-transform: uppercase; opacity: .82; mix-blend-mode: multiply; }
+  .a .stamp.been { color: #2f6d4f; }
+  .a .stamp.want { color: #c8432f; border-style: dashed; transform: rotate(9deg); border-radius: 10px; width: 92px; height: 62px; outline-offset: -7px; }
+  .a .stamp em { display: block; font: 800 15px "Fraunces", serif; font-style: normal; letter-spacing: 0; }
+  .a .rating { color: #c8432f; letter-spacing: .1em; }
+  .a .entry { border-top: 1px dashed rgba(29,43,79,.35); margin-top: 10px; padding-top: 8px; font-size: 11px; }
+  .a .nav { position: absolute; left: 0; right: 0; bottom: 0; display: flex; background: #1d2b4f; color: #e8c872; border-top: 4px double #e8c872; }
+  .a .nav div { flex: 1; text-align: center; padding: 10px 0 14px; font-size: 9px; letter-spacing: .12em; text-transform: uppercase; opacity: .75; }
+  .a .nav div.on { opacity: 1; font-weight: 600; }
+  .a .nav i { display: block; font-style: normal; font-size: 18px; margin-bottom: 2px; }
+
+  /* =============== B · DEPARTURES BOARD =============== */
+  .b { background: #ecebe6; color: #121212; font-family: "Space Mono", monospace; }
+  .b .bar { background: #121212; color: #ffcc00; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; }
+  .b .bar h3 { margin: 0; font: 700 24px/1 "Oswald", sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+  .b .bar .clock { font: 700 13px "Space Mono"; background: #222; padding: 4px 8px; border-radius: 3px; }
+  .b .flaps { background: #121212; padding: 0 16px 16px; display: flex; gap: 8px; }
+  .b .flap { flex: 1; background: #1e1e1e; border-radius: 4px; padding: 6px 0 5px; text-align: center; color: #fff; }
+  .b .flap b { display: block; font: 700 22px "Space Mono"; position: relative; }
+  .b .flap b::after { content: ""; position: absolute; left: 6px; right: 6px; top: 50%; height: 1px; background: #000; }
+  .b .flap span { font: 600 8.5px "Oswald"; letter-spacing: .14em; text-transform: uppercase; color: #ffcc00; }
+  .b .pad { padding: 16px; }
+  .b .label { font: 600 12px "Oswald"; letter-spacing: .2em; text-transform: uppercase; margin: 0 0 10px; display: flex; gap: 8px; align-items: center; }
+  .b .label::before { content: ""; width: 14px; height: 14px; background: #ffcc00; border: 2px solid #121212; }
+  .b .pass { display: flex; background: #fff; border-radius: 10px; margin-bottom: 14px; position: relative; box-shadow: 0 2px 0 #121212; border: 2px solid #121212; }
+  .b .pass .main { flex: 1; padding: 12px 12px 10px; min-width: 0; }
+  .b .pass .stub { width: 92px; padding: 12px 10px; border-left: 2px dashed #121212; text-align: center; position: relative; }
+  .b .pass .stub::before, .b .pass .stub::after { content: ""; position: absolute; left: -10px; width: 18px; height: 18px; border-radius: 50%; background: #ecebe6; border: 2px solid #121212; }
+  .b .pass .stub::before { top: -11px; clip-path: inset(50% 0 0 0); }
+  .b .pass .stub::after { bottom: -11px; clip-path: inset(0 0 50% 0); }
+  .b .from { font: 600 9px "Oswald"; letter-spacing: .2em; color: #777; text-transform: uppercase; }
+  .b .pass h4 { margin: 2px 0 6px; font: 700 21px/1.05 "Oswald"; text-transform: uppercase; letter-spacing: .02em; }
+  .b .pass .meta { font-size: 10.5px; color: #444; }
+  .b .pass .note { font-size: 11px; margin-top: 8px; color: #222; }
+  .b .tiles { display: flex; gap: 2px; justify-content: center; margin: 6px 0 4px; }
+  .b .tiles i { font-style: normal; width: 14px; height: 20px; background: #121212; color: #ffcc00; display: grid; place-items: center; font: 700 11px "Space Mono"; border-radius: 2px; }
+  .b .tiles.red i { color: #ff5a4e; }
+  .b .gate { font: 700 26px "Oswald"; line-height: 1; }
+  .b .stub small { display: block; font: 600 8px "Oswald"; letter-spacing: .16em; text-transform: uppercase; color: #777; }
+  .b .barcode { height: 22px; margin-top: 8px; background: repeating-linear-gradient(90deg, #121212 0 2px, transparent 2px 4px, #121212 4px 5px, transparent 5px 8px); }
+  .b .nav { position: absolute; left: 0; right: 0; bottom: 0; display: flex; background: #121212; color: #9a9a9a; }
+  .b .nav div { flex: 1; text-align: center; padding: 10px 0 14px; font: 600 9.5px "Oswald"; letter-spacing: .14em; text-transform: uppercase; }
+  .b .nav div.on { color: #121212; background: #ffcc00; }
+  .b .nav i { display: block; font-style: normal; font-size: 17px; margin-bottom: 2px; }
+
+  /* =============== C · LUGGAGE LABELS & POSTCARDS =============== */
+  .c { background: #fbf3e4; color: #23302f; font-family: "DM Sans", sans-serif;
+    background-image: radial-gradient(rgba(31,111,120,.10) 1.2px, transparent 1.3px); background-size: 16px 16px; }
+  .c .bar { background: #1f6f78; color: #fbf3e4; padding: 16px 18px 18px; position: relative; }
+  .c .bar::after { content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 10px;
+    background: radial-gradient(circle at 10px 0, #1f6f78 9px, transparent 10px) 0 0 / 20px 10px repeat-x; }
+  .c .bar h3 { margin: 0; font: 800 28px/1 "Bricolage Grotesque", sans-serif; letter-spacing: -.02em; }
+  .c .bar small { font-weight: 600; font-size: 12px; opacity: .85; }
+  .c .pad { padding: 22px 16px 16px; }
+  .c .stats { display: flex; gap: 8px; margin-bottom: 18px; }
+  .c .pstamp { flex: 1; padding: 6px; text-align: center; position: relative; filter: drop-shadow(0 2px 2px rgba(0,0,0,.12));
+    background: radial-gradient(circle, #fbf3e4 3px, transparent 3.6px) -5px -5px / 10px 10px, #fff; }
+  .c .pstamp > div { border: 1.5px solid #f08a24; padding: 6px 2px; background: #fff; }
+  .c .pstamp b { display: block; font: 800 22px "Bricolage Grotesque"; color: #7a2e2e; }
+  .c .pstamp span { font-size: 9px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .c .label { font: 800 15px "Bricolage Grotesque"; margin: 0 0 10px; color: #1f6f78; }
+  .c .tag { position: relative; background: #fff4dc; border: 2px solid #23302f; border-radius: 6px 26px 26px 6px; padding: 12px 40px 12px 14px; margin: 0 0 16px 6px; box-shadow: 4px 4px 0 #23302f; }
+  .c .tag.want { background: #e4f1ee; }
+  .c .tag::after { content: ""; position: absolute; right: 14px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: #fbf3e4; border: 2px solid #23302f; }
+  .c .tag h4 { margin: 0 0 4px; font: 800 20px/1.1 "Bricolage Grotesque"; letter-spacing: -.01em; }
+  .c .tag .meta { font-size: 12px; color: #4b5857; }
+  .c .tag .note { font-size: 13px; margin-top: 8px; }
+  .c .sticker { display: inline-grid; place-items: center; width: 62px; height: 62px; font: 800 10px/1.05 "Bricolage Grotesque"; text-align: center; text-transform: uppercase; color: #fff; transform: rotate(-10deg);
+    position: absolute; right: -10px; top: -18px;
+    -webkit-mask: radial-gradient(circle 5px, #000 98%, transparent) 0 0 / 0 0, conic-gradient(#000 0 0);
+    border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 3px 6px rgba(0,0,0,.25); }
+  .c .sticker.been { background: #f08a24; }
+  .c .sticker.want { background: #7a2e2e; transform: rotate(8deg); }
+  .c .sticker em { display: block; font-style: normal; font-size: 18px; }
+  .c .rating { color: #f08a24; }
+  .c .nav { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; background: #23302f; color: #fbf3e4; border-radius: 18px; padding: 4px; }
+  .c .nav div { flex: 1; text-align: center; padding: 7px 0 8px; font-size: 10px; font-weight: 700; border-radius: 14px; opacity: .8; }
+  .c .nav div.on { background: #f08a24; color: #23302f; opacity: 1; }
+  .c .nav i { display: block; font-style: normal; font-size: 17px; }
+
+  .now { max-width: 1160px; margin: 30px auto 0; font-size: 13px; color: #444; }
+</style>
+</head>
+<body>
+<div class="intro">
+  <h1>My Town: three style directions</h1>
+  <p>Each one shows the same Food Map Logbook screen with the same data: a Been there destination, a Want to try destination, the stats and the menu. Only the look changes; the features stay the same. Pick one, or mix parts (for example A's stamps with B's boarding passes).</p>
+</div>
+<div class="row">
+
+  <!-- A -->
+  <div class="col">
+    <h2>A · Stamped passport</h2>
+    <p class="sum">Visa pages: cream paper with fine security lines, a serif with character, typewriter details, and rubber-ink stamps for each status. Quiet and crafted.</p>
+    <div class="phone a">
+      <div class="bar"><div class="seal">MT</div><div><h3>Food Map</h3><small>MY TOWN · LOGBOOK</small></div></div>
+      <div class="pad">
+        <div class="stats"><div><b>12</b><span>Destinations</span></div><div><b>31</b><span>Visits</span></div><div><b>5</b><span>Wishlist</span></div></div>
+        <p class="label">Entries · page 1</p>
+        <div class="visa">
+          <div class="stamp been"><div>Been there<em>DEC 9</em>Austin</div></div>
+          <h4>Veracruz All Natural</h4>
+          <div class="meta">Food truck · $ · <span class="rating">★★★★★</span></div>
+          <div class="meta">E Cesar Chavez St</div>
+          <p class="note">"Migas taco. That's it. That's the note."</p>
+          <div class="entry">VISIT 03 · DEC 9 2026 · MIGAS ×2</div>
+        </div>
+        <div class="visa">
+          <div class="stamp want"><div>Want to try<em>★</em></div></div>
+          <h4>Franklin Barbecue</h4>
+          <div class="meta">BBQ · $$$ · from Maya</div>
+          <div class="meta">900 E 11th St</div>
+          <p class="note">"Bring a chair. Get there at 7."</p>
+        </div>
+      </div>
+      <div class="nav"><div class="on"><i>🗺️</i>Map</div><div><i>✈️</i>Wishlist</div><div><i>🧳</i>Trips</div><div><i>🛫</i>Board</div><div><i>🛂</i>Passport</div></div>
+    </div>
+  </div>
+
+  <!-- B -->
+  <div class="col">
+    <h2>B · Departures board</h2>
+    <p class="sum">Airport signage: black and signal yellow, condensed caps, split-flap numbers, and each destination as a boarding pass with a tear-off stub. Loud and graphic.</p>
+    <div class="phone b">
+      <div class="bar"><h3>Food Map</h3><span class="clock">AUS 18:42</span></div>
+      <div class="flaps"><div class="flap"><b>12</b><span>Destinations</span></div><div class="flap"><b>31</b><span>Visits</span></div><div class="flap"><b>05</b><span>Wishlist</span></div></div>
+      <div class="pad">
+        <p class="label">Logbook</p>
+        <div class="pass">
+          <div class="main">
+            <div class="from">Food truck · E Cesar Chavez</div>
+            <h4>Veracruz All Natural</h4>
+            <div class="meta">$ · ★★★★★ · 3 visits</div>
+            <div class="note">Migas taco. That's it. That's the note.</div>
+          </div>
+          <div class="stub"><small>Status</small><div class="tiles"><i>B</i><i>E</i><i>E</i><i>N</i></div><small>Last</small><div class="gate">DEC 9</div><div class="barcode"></div></div>
+        </div>
+        <div class="pass">
+          <div class="main">
+            <div class="from">BBQ · from Maya</div>
+            <h4>Franklin Barbecue</h4>
+            <div class="meta">$$$ · 900 E 11th St</div>
+            <div class="note">Bring a chair. Get there at 7.</div>
+          </div>
+          <div class="stub"><small>Status</small><div class="tiles red"><i>W</i><i>I</i><i>S</i><i>H</i></div><small>Gate</small><div class="gate">—</div><div class="barcode"></div></div>
+        </div>
+      </div>
+      <div class="nav"><div class="on"><i>🗺️</i>Map</div><div><i>✈️</i>Wishlist</div><div><i>🧳</i>Trips</div><div><i>🛫</i>Board</div><div><i>🛂</i>Passport</div></div>
+    </div>
+  </div>
+
+  <!-- C -->
+  <div class="col">
+    <h2>C · Luggage labels &amp; postcards</h2>
+    <p class="sum">Vintage travel poster: teal, tangerine and maroon on warm cream, chunky grotesque type, destinations as luggage tags, stats as perforated postage stamps, status as stickers. Warm and playful.</p>
+    <div class="phone c">
+      <div class="bar"><h3>Food Map</h3><small>Your logbook · Austin</small></div>
+      <div class="pad">
+        <div class="stats"><div class="pstamp"><div><b>12</b><span>Destinations</span></div></div><div class="pstamp"><div><b>31</b><span>Visits</span></div></div><div class="pstamp"><div><b>5</b><span>Wishlist</span></div></div></div>
+        <p class="label">Logbook</p>
+        <div class="tag">
+          <span class="sticker been"><span><em>✓</em>Been<br>there</span></span>
+          <h4>Veracruz All Natural</h4>
+          <div class="meta">Food truck · $ · <span class="rating">★★★★★</span> · 3 visits</div>
+          <div class="note">Migas taco. That's it. That's the note.</div>
+        </div>
+        <div class="tag want">
+          <span class="sticker want"><span><em>♡</em>Want<br>to try</span></span>
+          <h4>Franklin Barbecue</h4>
+          <div class="meta">BBQ · $$$ · from Maya</div>
+          <div class="note">Bring a chair. Get there at 7.</div>
+        </div>
+      </div>
+      <div class="nav"><div class="on"><i>🗺️</i>Map</div><div><i>✈️</i>Wishlist</div><div><i>🧳</i>Trips</div><div><i>🛫</i>Board</div><div><i>🛂</i>Passport</div></div>
+    </div>
+  </div>
+</div>
+<p class="now">All three also add a bottom tab bar on phones in place of the ☰ menu (five taps away becomes one). That is a separate choice from the look.</p>
+</body>
+</html>
