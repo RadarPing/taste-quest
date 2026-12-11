@@ -2867,6 +2867,27 @@ def _(h: Harness):
     check("openFirestore(this.F, this.app)" in fb, "FirebaseStore doesn't use openFirestore")
 
 
+@test("Q15 firestore.rules uses only path names that its match lines define")
+def _(h: Harness):
+    # A $(name) in a rule path must be a {name} from an enclosing match. Q15's exists() used
+    # $(database) while the top match names it {db}: Firestore refused every 🔥 online, and
+    # the Python mirror (rule_violations) can't see paths, so nothing caught it.
+    src = (ROOT / "firestore.rules").read_text(encoding="utf-8")
+    stack, bad = [], []
+    for n, line in enumerate(src.splitlines(), 1):
+        code = line.split("//")[0]
+        m = re.search(r"\bmatch\s+(\S+)\s*\{", code)
+        if m:
+            stack.append(set(re.findall(r"\{(\w+)(?:=\*\*)?\}", m.group(1))))
+            code = code[m.end():]
+        names = set().union(*stack) if stack else set()
+        bad += [f"line {n}: $({v})" for v in re.findall(r"\$\((\w+)\)", code) if v not in names]
+        for ch in code:
+            if ch == "{": stack.append(set())
+            elif ch == "}" and stack: stack.pop()
+    check(not bad, f"path names no match defines: {bad}")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #
