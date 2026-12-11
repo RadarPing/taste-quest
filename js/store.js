@@ -236,9 +236,9 @@ class LocalStore {
     P({ uid: "demo-leo", name: "Ramen Tatsu-Ya", category: "Restaurant", emoji: "🍜", color: "#8b5cf6", address: "N Lamar Blvd, Austin, TX", lat: 30.3329, lng: -97.7213, price: 2, rating: 4, tags: ["ramen", "date night"], notes: "Tonkotsu original + bomb.", visits: [{ id: uid(), date: localDate(new Date(now - 6 * D)), rating: 4, spent: 22, note: "Ol' Skool bowl" }] });
     const A = (o) => { const id = uid(); this.db.achievements[id] = { id, createdAt: now - 7 * D, updatedAt: now, steps: [], category: "Food", points: 10, icon: { emoji: "🏆", shape: "circle", bg1: "#ff4f8b", bg2: "#ffc93c", border: "#ffffff", shine: true }, animation: "confetti", done: false, ...o }; return id; };
     A({ uid: "demo-maya", title: "Taco Tour", description: "Try 10 different taco trucks.", points: 50, done: true, doneAt: now - 3 * H, icon: { emoji: "🌮", shape: "hexagon", bg1: "#ff8a3d", bg2: "#ffc93c", border: "#fff", shine: true } });
-    A({ uid: "demo-leo", title: "Spice Lord", description: "Finish a level-10 spicy bowl.", points: 30, icon: { emoji: "🌶️", shape: "shield", bg1: "#e5484d", bg2: "#ff8a3d", border: "#fff", shine: true }, animation: "fireworks" });
+    A({ uid: "demo-leo", title: "Spice Lord", description: "Finish a 10-pepper spicy bowl.", points: 30, icon: { emoji: "🌶️", shape: "shield", bg1: "#e5484d", bg2: "#ff8a3d", border: "#fff", shine: true }, animation: "fireworks" });
     const act = (o) => { const id = uid(); this.db.activity[id] = { id, ...o }; };
-    act({ uid: "demo-maya", type: "achievement", icon: "🌮", text: "unlocked “Taco Tour”", at: now - 3 * H });
+    act({ uid: "demo-maya", type: "achievement", icon: "🌮", text: "completed the trip “Taco Tour” ✈️", at: now - 3 * H }); // F09 words
     act({ uid: "demo-leo", type: "visit", icon: "🍜", text: "visited Ramen Tatsu-Ya", at: now - 6 * D });
     act({ uid: "demo-maya", type: "place", icon: "🍖", text: "added Franklin Barbecue to their wishlist", at: now - 5 * D });
     this.db.seeded = true;

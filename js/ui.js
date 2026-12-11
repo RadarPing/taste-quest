@@ -199,7 +199,7 @@ export const today = () => localDate();
 
 export const stars = (n = 0) => n ? `<span class="stars" title="${n} / 5">${"★".repeat(n)}${"☆".repeat(5 - n)}</span>` : `<span class="muted">unrated</span>`;
 export const priceTag = (n = 0) => n
-  ? `<span class="price" title="Price level ${n}">${"$".repeat(n)}<span class="off">${"$".repeat(4 - n)}</span></span>`
+  ? `<span class="price" title="Price ${n} of 4">${"$".repeat(n)}<span class="off">${"$".repeat(4 - n)}</span></span>`
   : `<span class="muted">$?</span>`;
 
 /** B02: only a #rrggbb color may reach a style="" attribute. esc() doesn't stop ";",

@@ -355,7 +355,7 @@ def _(h: Harness):
     go(p, "#/achievements"); reload(p)
     p.click(".check")
     p.wait_for_selector(".unlock")
-    p.wait_for_function("() => document.querySelector('#pts').textContent.includes('40')")
+    p.wait_for_function("() => document.querySelector('#trips-done').textContent.includes('1 of 1 trip complete')")  # F09: was the points total
     check(my_achievements(p)[0]["done"] is True, "achievement not saved as done")
 
 
@@ -568,8 +568,7 @@ def _(h: Harness):
     # achievement from the form, with steps, then completed
     go(p, "#/achievements")
     p.click("#a-new")
-    p.fill("#ach-form [name=title]", "T" * 60)
-    p.fill("#ach-form [name=points]", "1000")
+    p.fill("#ach-form [name=title]", "T" * 60)  # F09: no Points field; a new trip saves points 0
     p.click("#step-add"); p.keyboard.type("one"); p.keyboard.press("Enter"); p.keyboard.type("two")  # Q11 step rows
     p.click("#ach-form button[type=submit]")
     p.wait_for_selector(".ach-card")
@@ -632,20 +631,26 @@ def _(h: Harness):
     check(n == 0, f"expected no new unlock post, found {n}")
 
 
-@test("B07 points are saved as a whole number 0–1000 even if the form limits are bypassed")
+@test("B07 points are saved as a whole number 0–1000 even if the stored value is out of range")
 def _(h: Harness):
+    # F09: points are off the screen (no form field). Saving an edit keeps the stored number,
+    # clamped to what the S01 rules allow; a new trip saves 0.
     p = h.page()
     h.signup(p)
-    go(p, "#/achievements")
-    for title, typed, want in [("Too Many", "5000", 1000), ("Fraction", "12.6", 13), ("Negative", "-5", 0)]:
-        p.click("#a-new")
-        p.fill("#ach-form [name=title]", title)
-        p.evaluate("() => { const i = document.querySelector('#ach-form [name=points]'); i.removeAttribute('min'); i.removeAttribute('max'); i.step = 'any'; }")
-        p.fill("#ach-form [name=points]", typed)
+    for title, stored, want in [("Too Many", 5000, 1000), ("Fraction", 12.6, 13), ("Negative", -5, 0)]:
+        add_achievement(p, title, points=stored)
+    go(p, "#/achievements"); reload(p)
+    for title, stored, want in [("Too Many", 5000, 1000), ("Fraction", 12.6, 13), ("Negative", -5, 0)]:
+        p.click(f".ach-card:has-text('{title}') [data-edit]"); p.wait_for_selector("#ach-form")
+        check(p.locator("#ach-form [name=points]").count() == 0, "the editor still has a Points field")
         p.click("#ach-form button[type=submit]")
-        p.wait_for_selector(f".ach-card:has-text('{title}')")
+        p.wait_for_selector("#ach-form", state="detached")
+        p.wait_for_function("t => Object.values(tq.store.db.achievements).find(a => a.title === t).updatedAt > Date.now() - 5000", arg=title)
         got = next(a["points"] for a in my_achievements(p) if a["title"] == title)
-        check(got == want, f"typed {typed}, saved {got!r} (expected {want})")
+        check(got == want, f"stored {stored}, saved {got!r} (expected {want})")
+    p.click("#a-new"); p.fill("#ach-form [name=title]", "Fresh Trip"); p.click("#ach-form button[type=submit]")
+    p.wait_for_selector(".ach-card:has-text('Fresh Trip')")
+    check(next(a["points"] for a in my_achievements(p) if a["title"] == "Fresh Trip") == 0, "a new trip didn't save points 0")
 
 
 # ---- Phase 2 ----------------------------------------------------------------- #
@@ -1070,13 +1075,13 @@ def _(h: Harness):
     check(my_profile(p)["name"] == before, f"display name changed to {my_profile(p)['name']!r}")
 
 
-@test("B16 #/player/constructor shows Player not found")
+@test("B16 #/player/constructor shows Traveller not found")
 def _(h: Harness):
     p = h.page()
     h.signup(p)
     p.evaluate("location.hash = '#/player/constructor'")
     p.wait_for_timeout(800)
-    check(p.locator("text=Player not found").count() == 1, "didn't show 'Player not found'")
+    check(p.locator("text=Traveller not found").count() == 1, "didn't show 'Traveller not found'")  # F09: was Player
 
 
 @test("B16 other built-in names in the URL or the feed don't match a player")
@@ -1086,7 +1091,7 @@ def _(h: Harness):
     before = len(h.errors)
     for name in ("__proto__", "toString", "hasOwnProperty", "valueOf"):
         p.evaluate(f"location.hash = '#/player/{name}'")
-        p.wait_for_selector("text=Player not found", timeout=3000)
+        p.wait_for_selector("text=Traveller not found", timeout=3000)
     p.evaluate("""() => {
         const db = tq.store.db;
         db.activity['b16'] = { id: 'b16', uid: 'constructor', type: 'place', icon: '📍', text: 'B16 odd post', at: Date.now() };
@@ -1764,7 +1769,7 @@ def _(h: Harness):
     go(p, "#/me"); p.wait_for_selector("#me-form")
     p.fill("#me-form [name=bio]", "Saved bio")
     p.click("#me-form [type=submit]")
-    p.wait_for_selector(".toast:has-text('Profile saved')")
+    p.wait_for_selector(".toast:has-text('Passport saved')")
     p.click(".nav-link[data-route=players]")
     p.wait_for_function("() => location.hash === '#/players'")
     check(discard_question(p).count() == 0, "asked after saving")
@@ -2050,7 +2055,7 @@ def _(h: Harness):
     p.wait_for_timeout(300)
     check(p.locator("#due-badge").is_hidden(), "badge shown with nothing due")
     go(p, "#/achievements"); p.click("[data-tab=soon]")
-    check("Nothing due in the next 3 days" in p.inner_text("#a-list"), f"empty text: {p.inner_text('#a-list')!r}")
+    check("Nothing landing in the next 3 days" in p.inner_text("#a-list"), f"empty text: {p.inner_text('#a-list')!r}")
     reload(p); go(p, "#/achievements")
     check(p.get_attribute("[data-tab].active", "data-tab") == "soon", "Due soon tab not remembered")
 
@@ -2368,7 +2373,7 @@ def _(h: Harness):
     whens = p.eval_on_selector_all("#ro-visits .visit b", "els => els.map(e => e.textContent)")
     check(whens == ["🍴 Dish 4", "🍴 Dish 3", "🍴 Dish 2", "🍴 Dish 1"], f"visit order: {whens}")
     body = p.text_content(".modal")  # the page's text, not its on-screen capitals (F02 theme)
-    for want in ("Get the al pastor", "#late night", "5 Taco Ln", "Directions", "taco.example", "From Alex's diary"):
+    for want in ("Get the al pastor", "#late night", "5 Taco Ln", "Directions", "taco.example", "From Alex's Logbook"):
         check(want in body, f"popup missing {want!r}")
     p.wait_for_selector("#ro-visits .photo-thumb")
     for sel in ("#visit-form", "#edit-place", "#del-place", "[data-edit-visit]", "[data-del-visit]", "#photo-add"):
@@ -2399,7 +2404,7 @@ def _(h: Harness):
     p.click(".place-card:has-text('Taco Palace') h3")
     p.wait_for_selector("#want-try:not([disabled])")
     p.click("#want-try")
-    p.wait_for_selector("#want-try:has-text('In your diary')")
+    p.wait_for_selector("#want-try:has-text('In your Logbook')")
     check(p.locator("#want-try").is_disabled(), "button still enabled after adding")
     mine = [x for x in my_places(p) if x["name"] == "Taco Palace"]
     check(len(mine) == 1, f"{len(mine)} copies")
@@ -2416,7 +2421,7 @@ def _(h: Harness):
     # Reopening: already in the diary. A different place with the same name elsewhere can still be added.
     p.keyboard.press("Escape")
     p.click(".place-card:has-text('Taco Palace') h3")
-    p.wait_for_selector("#want-try[disabled]:has-text('In your diary')")
+    p.wait_for_selector("#want-try[disabled]:has-text('In your Logbook')")
     p.keyboard.press("Escape")
     # My own page: my places open read-only with no Want to try.
     me = p.evaluate("tq.user.uid")
@@ -2424,7 +2429,7 @@ def _(h: Harness):
     p.click(".place-card:has-text('Taco Palace') h3")
     p.wait_for_selector("#ro-visits")
     check(p.locator("#want-try").count() == 0, "Want to try on my own place")
-    check("Your place, as friends see it" in p.inner_text(".modal"), "own place not labelled")
+    check("Your destination, as friends see it" in p.inner_text(".modal"), "own place not labelled")
 
 
 @test("P02 a player's places can be searched, filtered and sorted without touching my food filters")
@@ -2449,7 +2454,7 @@ def _(h: Harness):
     p.select_option("#pp-sort", "visits")
     check(names()[0] == "Taco Palace", f"most visits: {names()}")
     p.fill("#pp-q", "zzz")
-    check("No places match" in p.inner_text("#pp-places"), "no empty message")
+    check("No destinations match" in p.inner_text("#pp-places"), "no empty message")
     check(p.evaluate("localStorage.getItem('tq-food-filters')") == '{"qText":"mine"}', "my food filters changed")
 
 
@@ -2474,7 +2479,7 @@ def _(h: Harness):
     p.click("[data-ach]:has-text('Taco Tuesday')")
     p.wait_for_selector(".trophy-detail")
     t = p.inner_text(".modal")
-    check("Ten taco spots" in t and "40 pts" in t and "Unlocked" in t, f"trophy popup: {t!r}")
+    check("Ten taco spots" in t and "Trip complete" in t and "pts" not in t, f"trophy popup: {t!r}")  # F09: no points
 
 
 @test("P02 a player's page still opens when their activity can't load (missing Firestore index)")
@@ -2488,7 +2493,7 @@ def _(h: Harness):
     go(p, f"#/player/{alex}")
     p.wait_for_selector("#pp-places .place-card")
     check("Something broke" not in p.inner_text("#view"), "whole page failed")
-    check("Recent activity couldn't load" in p.inner_text("#pp-activity"), f"activity note: {p.inner_text('#pp-activity')!r}")
+    check("Recent departures couldn't load" in p.inner_text("#pp-activity"), f"activity note: {p.inner_text('#pp-activity')!r}")
     p.click(".place-card:has-text('Taco Palace') h3")
     p.wait_for_selector("#ro-visits .visit")
 
@@ -2503,18 +2508,18 @@ def _(h: Harness):
     p.click(".nav-link[data-route=me]")
     p.wait_for_function("id => location.hash === '#/player/' + id && !!document.querySelector('.profile-head')", arg=me)
     check(active() == ["me"], f"active menu items on my page: {active()}")
-    check(p.text_content("#page-title") == "🙂 My Profile", f"title: {p.text_content('#page-title')!r}")
+    check(p.text_content("#page-title") == "🛂 My Passport", f"title: {p.text_content('#page-title')!r}")
     check("Dana" in p.text_content(".profile-head"), "not my page")
-    p.click(".profile-head a:has-text('Edit profile')")
+    p.click(".profile-head a:has-text('Edit passport')")
     p.wait_for_selector("#me-form")
     check(p.evaluate("location.hash") == "#/me" and active() == ["me"], f"edit page: {p.evaluate('location.hash')} {active()}")
-    check(p.text_content("#page-title") == "✏️ Edit profile", f"edit title: {p.text_content('#page-title')!r}")
+    check(p.text_content("#page-title") == "✏️ Edit passport", f"edit title: {p.text_content('#page-title')!r}")
     go(p, "#/food")
     p.click("#me-btn")
     p.wait_for_function("id => location.hash === '#/player/' + id", arg=me)
     # Someone else's page still belongs under Players.
     go(p, "#/player/demo-maya")
-    check(active() == ["players"] and p.text_content("#page-title") == "👤 Player", f"other page: {active()} {p.text_content('#page-title')!r}")
+    check(active() == ["players"] and p.text_content("#page-title") == "🛂 Maya's Passport", f"other page: {active()} {p.text_content('#page-title')!r}")
     # A second account's link points at their own page, not the last user's.
     p.evaluate("tq.store.signOut()"); p.wait_for_selector("#auth-screen:not([hidden])")
     h.signup(p, name="Eli")
@@ -2800,7 +2805,7 @@ def _(h: Harness):
     go(p, "#/achievements")
     p.wait_for_selector("#view .skeleton[role=status] .sk-card", state="visible")
     check(p.locator("#view .skeleton .sk-card").count() == 3, "expected 3 placeholder cards")
-    check(p.inner_text("#view .skeleton .sr-only") == "Loading…", "no screen-reader text")
+    check(p.inner_text("#view .skeleton .sr-only") == "Boarding…", "no screen-reader text")
     p.wait_for_selector("#a-list")
     check(p.locator("#view .skeleton").count() == 0, "placeholder stayed after the page drew")
     # Leaving a slow page for another one: the new page has no placeholder once drawn.
@@ -3249,7 +3254,7 @@ def _(h: Harness):
     p.click(".place-card:has-text('Taco Palace') h3")
     p.wait_for_selector("#want-try:not([disabled])")
     p.click("#want-try")
-    p.wait_for_selector("#want-try:has-text('In your diary')")
+    p.wait_for_selector("#want-try:has-text('In your Logbook')")
     c = [x for x in my_places(p) if x["name"] == "Taco Palace"][0]
     check(c.get("fromUid") == alex and c.get("fromName") == "Alex", f"copy's source: {c.get('fromUid')!r} {c.get('fromName')!r}")
     p.keyboard.press("Escape")
@@ -3439,6 +3444,178 @@ def _(h: Harness):
     p.wait_for_selector("#travellers .player-row")
     w = p.evaluate("[document.documentElement.scrollWidth, innerWidth]")
     check(w[0] <= w[1], f"page is {w[0]} px wide in a {w[1]} px window")
+
+
+# ---- F09 --------------------------------------------------------------------- #
+
+# F09: words retired by docs/BRIEF.md (levels, points, XP, quest, unlocked) plus the old page names
+RETIRED = re.compile(r"\b(levels?|points|pts|xp|quest|unlocked|achievements?|leaderboard|players?)\b", re.I)
+
+# What a person sees or hears: the tab title, the rendered text (innerText skips hidden things),
+# and the placeholders, labels, tooltips and menu options of elements that are on screen.
+SCREEN_WORDS = """() => {
+    const parts = [document.title, document.body.innerText];
+    const shown = (el) => el.getClientRects().length > 0;
+    for (const el of document.querySelectorAll('[placeholder], [aria-label], [title]')) {
+        if (!shown(el)) continue;
+        for (const a of ['placeholder', 'aria-label', 'title']) { const v = el.getAttribute(a); if (v) parts.push(v); }
+    }
+    for (const s of document.querySelectorAll('select')) if (shown(s)) for (const o of s.options) parts.push(o.textContent);
+    return parts.join('\\n');
+}"""
+
+
+def retired_words(p: Page, where: str, seen: list[str]) -> None:
+    text = p.evaluate(SCREEN_WORDS)
+    for m in RETIRED.finditer(text):
+        start, end = text.rfind("\n", 0, m.start()) + 1, text.find("\n", m.end())
+        line = text[start:end if end >= 0 else len(text)]
+        seen.append(f"{where}: {m.group(0)!r} in {line.strip()[:90]!r}")
+
+
+@test("F09 no level, points or RPG words on any page or popup")
+def _(h: Harness):
+    p = h.page()
+    hits: list[str] = []   # retired words, page by page
+    wrong: list[str] = []  # new words missing; collected so one run reports everything
+    soft = lambda cond, msg: cond or wrong.append(msg)
+    first = lambda sel: (p.locator(sel).all_text_contents() or [""])[0].strip()  # no waiting: may be absent
+    before = len(h.errors)
+    # Sign-up screen: the tagline shows on the Sign up tab
+    h.open(p)
+    p.click("[data-auth-tab=signup]")
+    soft(p.is_visible("text=Get your passport"), "no 'Get your passport' tagline on Sign up")
+    retired_words(p, "sign-up screen", hits)
+    p.fill("#auth-form [name=name]", "Wren")
+    p.fill("#auth-form [name=email]", f"wren-{time.time_ns()}@example.test")
+    p.fill("#auth-form [name=password]", "testpass123")
+    p.click("#auth-submit")
+    wait_ready(p)
+    me = p.evaluate("tq.user.uid")
+    add_place(p, "Corner Cafe", status="regular", visits=[{"id": "v1", "date": "2026-12-01", "dish": "Latte", "note": "", "spent": 5, "rating": 4}])
+    add_place(p, "Noodle Spot", status="nope")
+    add_place(p, "Wish Bistro", status="wishlist")
+    add_place(p, "No Pin Diner", status="visited", lat=None, lng=None)
+    add_achievement(p, "Coffee Crawl", points=50, dueDate=day(p, 1), steps=[{"id": "s0", "text": "First cup", "done": True}, {"id": "s1", "text": "Second cup", "done": False}])
+    add_achievement(p, "Done Deal", points=30, done=True, doneAt=p.evaluate("Date.now()"), firstUnlockedAt=p.evaluate("Date.now()"))
+    add_achievement(p, "Patio Hunt", track={"by": "tag", "value": "patio", "goal": 3})
+    # Old feed posts keep their saved words; they're shown in the new ones
+    p.evaluate("""() => {
+        const db = tq.store.db, me = tq.user.uid, now = Date.now();
+        db.activity['f09-a'] = { id: 'f09-a', uid: me, type: 'achievement', icon: '🌮', text: 'unlocked “Old Tour” (+50 pts)', at: now - 1000 };
+        db.activity['f09-b'] = { id: 'f09-b', uid: me, type: 'goal', icon: '🎯', text: 'set a new goal: “Old Goal”', at: now - 2000 };
+        db.activity['f09-c'] = { id: 'f09-c', uid: me, type: 'join', icon: '👋', text: 'joined Taste Quest', at: now - 3000 };
+        localStorage.setItem('tq-db-v1', JSON.stringify(db));
+    }""")
+    p.evaluate("localStorage.setItem('tq-food-mode', 'map')")
+    reload(p)
+
+    # Food Map: map, a pin's popup, the details popup, Logbook with filters, the add form
+    go(p, "#/food"); p.wait_for_selector("#food-map .place-pin"); p.wait_for_selector(".map-missing")
+    retired_words(p, "food map", hits)
+    p.click(".place-pin >> nth=-1"); p.wait_for_selector(".leaflet-popup [data-pop=open]")  # same spot: the top pin
+    retired_words(p, "map popup", hits)
+    p.click("[data-mode=list]"); p.wait_for_selector(".place-card")
+    soft(first("[data-mode=list]") == "📒 Logbook", f"List button says {first('[data-mode=list]')!r}")
+    p.click("#f-toggle"); p.select_option("#f-group", "status")
+    retired_words(p, "logbook", hits)
+    open_place(p, "Corner Cafe")
+    retired_words(p, "destination details", hits)
+    p.keyboard.press("Escape"); p.wait_for_selector(".modal-back", state="detached")
+    p.select_option("#f-group", "none"); p.click("[data-mode=list]")
+    open_add_place(p)
+    retired_words(p, "add-destination form", hits)
+    # The form sizes its small map 120 ms after opening (food.js); closing it sooner makes that
+    # call hit a removed map and throw. A known app bug outside F09, so close it as a person would.
+    p.wait_for_timeout(200)
+    p.keyboard.press("Escape"); p.wait_for_selector("#place-form", state="detached")
+
+    go(p, "#/wishlist"); p.wait_for_selector(".wish-row")
+    retired_words(p, "wishlist", hits)
+
+    # Trips: every tab, the editor (tracking on shows its help text), a preview and a real completion
+    go(p, "#/achievements"); p.wait_for_selector(".ach-card")
+    soft(first("#trips-done") == "✈️ 1 of 3 trips complete", f"trips header: {first('#trips-done')!r}")  # not inner_text: headings are uppercased
+    for tab in ("active", "done", "soon", "all"):
+        p.click(f"[data-tab={tab}]"); p.wait_for_selector(f"[data-tab={tab}].active")
+        retired_words(p, f"trips tab {tab}", hits)
+    p.click(".ach-card:has-text('Coffee Crawl') [data-edit]"); p.wait_for_selector("#ach-form")
+    retired_words(p, "trip editor", hits)
+    p.click("#try"); p.wait_for_selector(".unlock")
+    retired_words(p, "celebration preview", hits)
+    p.wait_for_selector(".unlock", state="detached", timeout=5000)
+    p.check("#ach-form [name=trackOn]")
+    retired_words(p, "trip editor, tracking on", hits)
+    p.keyboard.press("Escape"); p.wait_for_selector(".modal-back:has-text('Discard changes?')")
+    retired_words(p, "discard question", hits)
+    p.click(".modal-back:has-text('Discard changes?') [data-yes]"); p.wait_for_selector("#ach-form", state="detached")
+    p.click("[data-tab=all]")
+    p.click(".ach-card:has-text('Coffee Crawl') [data-check]"); p.wait_for_selector(".unlock")
+    soft(first(".unlock-card small") == "✈️ Trip complete", f"celebration says {first('.unlock-card small')!r}")
+    retired_words(p, "celebration", hits)
+    p.click(".ach-card:has-text('Coffee Crawl') [data-check]"); p.wait_for_selector(".toast")
+    soft(p.locator(".toast:has-text('Back in progress')").count() == 1, f"toasts: {p.locator('.toast').all_text_contents()}")
+    retired_words(p, "back-in-progress toast", hits)
+    p.click("#a-new"); p.wait_for_selector("#ach-form")
+    retired_words(p, "new trip editor", hits)
+    p.keyboard.press("Escape"); p.wait_for_selector("#ach-form", state="detached")
+
+    # Travellers: the Departures board (with the old posts), a friend's passport and its popups, mine, editing
+    go(p, "#/players"); p.wait_for_selector("#feed li:has-text('Maya')"); p.wait_for_selector("#feed li:has-text('Old Tour')")
+    retired_words(p, "travellers", hits)
+    go(p, "#/player/demo-maya"); p.wait_for_selector(".trophy-case [data-ach]")
+    soft(p.text_content("#page-title") == "🛂 Maya's Passport", f"friend's title: {p.text_content('#page-title')!r}")
+    retired_words(p, "Maya's passport", hits)
+    p.click(".trophy-case [data-ach] >> nth=0"); p.wait_for_selector(".trophy-detail")
+    retired_words(p, "patch popup", hits)
+    p.keyboard.press("Escape")
+    p.click("#pp-places .place-card >> nth=0"); p.wait_for_selector("#ro-visits")
+    retired_words(p, "friend's destination", hits)
+    p.keyboard.press("Escape")
+    go(p, f"#/player/{me}"); p.wait_for_selector("#pp-activity li:has-text('Old Tour')")
+    retired_words(p, "my passport", hits)
+    go(p, "#/me"); p.wait_for_selector("#me-form")
+    retired_words(p, "edit passport", hits)
+    check(p.inner_text(".sidebar .brand").strip().endswith("My Town"), "brand changed")
+    check(not hits and not wrong, " | ".join([f"{len(hits)} retired word(s) on screen"] + hits + wrong))  # one line: the runner prints only the first
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("F09 an old feed post shows in the new words; its saved text and a trip's saved points are kept")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    p.evaluate("""() => {
+        const db = tq.store.db, me = tq.user.uid, now = Date.now();
+        db.activity['old-1'] = { id: 'old-1', uid: me, type: 'achievement', icon: '🌮', text: 'unlocked “Taco Tour” (+50 pts)', at: now - 1000 };
+        db.activity['old-2'] = { id: 'old-2', uid: me, type: 'achievement', icon: '🌶️', text: 'unlocked “Spice Lord”', at: now - 2000 };
+        db.activity['old-3'] = { id: 'old-3', uid: me, type: 'goal', icon: '🎯', text: 'set a new goal: “Ramen Run”', at: now - 3000 };
+        localStorage.setItem('tq-db-v1', JSON.stringify(db));
+    }""")
+    reload(p)
+    go(p, "#/players"); p.wait_for_selector("#feed li:has-text('Taco Tour')")
+    feed = p.locator("#feed .txt").all_text_contents()
+    for want in ("completed the trip “Taco Tour” ✈️", "completed the trip “Spice Lord” ✈️", "planned a new trip: “Ramen Run”"):
+        check(any(want in t for t in feed), f"feed doesn't show {want!r}: {feed}")
+    check(not any("pts" in t or "unlocked" in t for t in feed), f"old words still shown: {feed}")
+    stored = p.evaluate("tq.store.db.activity['old-1'].text")
+    check(stored == "unlocked “Taco Tour” (+50 pts)", f"the saved post was rewritten: {stored!r}")
+    go(p, f"#/player/{p.evaluate('tq.user.uid')}"); p.wait_for_selector("#pp-activity li:has-text('Taco Tour')")
+    check("completed the trip “Taco Tour” ✈️" in p.text_content("#pp-activity"), f"passport feed: {p.text_content('#pp-activity')!r}")
+    # A trip with points saved before F09 keeps them after an edit
+    aid = add_achievement(p, "Fifty Points", points=50)
+    go(p, "#/achievements"); reload(p)
+    p.click(".ach-card:has-text('Fifty Points') [data-edit]"); p.wait_for_selector("#ach-form")
+    p.fill("#ach-form [name=title]", "Fifty Points Renamed")
+    p.click("#ach-form button[type=submit]")
+    p.wait_for_selector(".ach-card:has-text('Fifty Points Renamed')")
+    a = p.evaluate("id => tq.store.db.achievements[id]", aid)
+    check(a["title"] == "Fifty Points Renamed" and a["points"] == 50, f"saved trip: title {a['title']!r}, points {a['points']!r}")
+    # A new trip's post has no points
+    p.click("[data-tab=all]"); p.click(".ach-card:has-text('Fifty Points Renamed') [data-check]")
+    p.wait_for_function("() => Object.values(tq.store.db.activity).some(a => a.uid === tq.user.uid && a.text.includes('Fifty Points Renamed'))")
+    post = [x["text"] for x in my_activity(p, "achievement") if "Renamed" in x["text"]][0]
+    check(post == "completed the trip “Fifty Points Renamed” ✈️", f"new post: {post!r}")
 
 
 

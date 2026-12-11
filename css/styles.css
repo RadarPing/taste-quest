@@ -237,6 +237,10 @@ input[type="checkbox"] { width: auto; accent-color: var(--pink); }
   #food-stats .stat b { font-size: 1.15rem; line-height: 1.2; overflow-wrap: anywhere; }
   #food-stats .stat span { display: block; font-size: .66rem; line-height: 1.15; }
 }
+/* F09: "destinations" is the longest label; on the narrowest phones it shrinks a little rather than breaking mid-word */
+@media (max-width: 374px) {
+  #food-stats .stat span { font-size: .58rem; letter-spacing: 0; }
+}
 .fab {
   position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 800;
   width: 60px; height: 60px; border-radius: 50%; border: 0; font-size: 1.8rem; color: #fff; cursor: pointer;

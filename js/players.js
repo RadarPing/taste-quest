@@ -1,10 +1,25 @@
-// Multiplayer: shared activity feed, a list of travellers (F08: no leaderboard), and read-only player pages.
+// Travellers (F09; was Players): the Departures board (shared feed), a list of travellers (F08: no
+// leaderboard), and read-only passport pages.
 import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, safeColor, own, clickable, openModal, toast, busy } from "./ui.js";
 import { iconHTML } from "./fx.js";
 import { thumbsHTML, wireThumbs } from "./photos.js";
 import { CATEGORIES, STATUSES } from "./food.js";
 import { showPlaceReadOnly } from "./placeview.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
+
+// F09: saved posts keep their words; old wording is shown in the travel words instead.
+const OLD_POSTS = [
+  [/^unlocked “(.*)”(?: \(\+-?\d+ pts\))?$/s, (m) => `completed the trip “${m[1]}” ✈️`],
+  [/^set a new goal: “(.*)”$/s, (m) => `planned a new trip: “${m[1]}”`],
+  [/^joined Taste Quest$/, () => "joined My Town"],
+];
+/** The text to show for a feed post, with retired words (points, unlocked…) reworded. */
+export function postText(text) {
+  const s = String(text ?? "");
+  for (const [re, fn] of OLD_POSTS) { const m = s.match(re); if (m) return fn(m); }
+  return s;
+}
+const plural = (n, one, many) => (n === 1 ? one : many);
 
 export async function renderPlayers(view, ctx) {
   const { store } = ctx;
@@ -13,19 +28,19 @@ export async function renderPlayers(view, ctx) {
     <div class="players-layout">
       <section>
         <div class="toolbar">
-          <h2 style="margin:0;flex:1">📣 Recent activity</h2>
+          <h2 style="margin:0;flex:1">🛫 Departures board</h2>
           <button class="btn btn-sm" id="refresh">🔄 Refresh</button>
         </div>
         <div class="seg" style="margin-bottom:12px;flex-wrap:wrap">
-          <button data-f="all">All</button><button data-f="place">📍 Places</button>
-          <button data-f="visit">🍴 Visits</button><button data-f="achievement">🏆 Unlocks</button><button data-f="goal">🎯 Goals</button>
+          <button data-f="all">All</button><button data-f="place">📍 Destinations</button>
+          <button data-f="visit">🍴 Visits</button><button data-f="achievement">✈️ Trips</button><button data-f="goal">🧳 Planned</button>
         </div>
-        <ul class="feed" id="feed"><li class="muted">Loading…</li></ul>
+        <ul class="feed" id="feed"><li class="muted">Boarding…</li></ul>
       </section>
       <section class="card">
         <h2>🧳 Find a traveller</h2>
         <input type="search" id="player-q" placeholder="Find a traveller by name…" aria-label="Find a traveller by name" style="width:100%;margin-bottom:8px" />
-        <div id="travellers">Loading…</div>
+        <div id="travellers">Boarding…</div>
         <p class="muted" id="player-none" hidden>No traveller by that name.</p>
       </section>
     </div>`;
@@ -46,14 +61,14 @@ export async function renderPlayers(view, ctx) {
       const p = own(ctx.profiles, a.uid) || { name: "Someone", avatar: "❓", color: "#999" }; // B16
       return `<li>
         <span class="avatar-btn" data-player="${esc(a.uid)}" data-label="${esc(p.name)}" style="cursor:pointer">${avatar(p, "sm")}</span>
-        <div class="txt"><b data-player="${esc(a.uid)}">${esc(p.name)}</b> ${esc(a.text)}</div>
+        <div class="txt"><b data-player="${esc(a.uid)}">${esc(p.name)}</b> ${esc(postText(a.text))}</div>
         <span class="ico">${esc(a.icon || "")}</span>
         ${fireBtn(a)}
         <span class="time">${timeAgo(a.at)}</span></li>`;
     }).join("") : `<li class="muted">Nothing here yet.</li>`;
     // B18: avatar and name are keyboard buttons; the avatar has no text, so it gets a label
     $$("#feed [data-player]", view).forEach(el => clickable(el, () => ctx.go(`#/player/${el.dataset.player}`),
-      el.dataset.label ? `Open ${el.dataset.label}'s page` : undefined));
+      el.dataset.label ? `Open ${el.dataset.label}'s passport` : undefined));
     $$("#feed [data-react]", view).forEach(b => b.onclick = () => toggleFire(b.dataset.react));
   };
   // Q15: the count changes at once; if saving fails it goes back and says so
@@ -145,7 +160,8 @@ export async function renderPlayer(view, ctx, id) {
   await ctx.refreshProfiles();
   if (!view.isConnected) return; // B01
   const p = own(ctx.profiles, id); // B16: id comes from the URL
-  if (!p) { view.innerHTML = `<div class="empty"><div class="big">🤷</div><p>Player not found.</p><a class="btn" href="#/players">Back</a></div>`; return; }
+  if (!p) { view.innerHTML = `<div class="empty"><div class="big">🤷</div><p>Traveller not found.</p><a class="btn" href="#/players">Back</a></div>`; return; }
+  if (ctx.passportTitle) $("#page-title").textContent = ctx.passportTitle(id); // F09: the name may have just loaded
   // B12: ask for this player's posts directly; the old "newest 100 of everyone" missed them.
   // The activity list needs its own Firestore index (B12). If it fails, show the rest of the
   // page with a note rather than "Something broke" for the whole page.
@@ -154,12 +170,11 @@ export async function renderPlayer(view, ctx, id) {
   if (!view.isConnected) return; // B01
   const unlocked = achs.filter(a => a.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   const goals = achs.filter(a => !a.done);
-  const pts = unlocked.reduce((s, a) => s + (+a.points || 0), 0);
   const visits = places.reduce((s, x) => s + (x.visits?.length || 0), 0);
   const isMe = id === ctx.user.uid;
 
   view.innerHTML = `
-    <a href="#/players" class="btn btn-sm btn-ghost" style="margin-bottom:10px">← All players</a>
+    <a href="#/players" class="btn btn-sm btn-ghost" style="margin-bottom:10px">← All travellers</a>
     <div class="card profile-head">
       ${avatar(p, "lg")}
       <div style="flex:1;min-width:180px">
@@ -167,35 +182,34 @@ export async function renderPlayer(view, ctx, id) {
         ${p.bio ? `<p style="margin:.2rem 0">${esc(p.bio)}</p>` : ""}
         <span class="muted" style="font-size:.85rem">Joined ${new Date(p.joinedAt || Date.now()).toLocaleDateString()}</span>
       </div>
-      ${isMe ? `<a class="btn" href="#/me">✏️ Edit profile</a>` : ""}
+      ${isMe ? `<a class="btn" href="#/me">✏️ Edit passport</a>` : ""}
     </div>
     <div class="stats">
-      <div class="stat"><b>Lv ${Math.floor(pts / 100) + 1}</b><span>${pts} pts</span></div>
-      <div class="stat"><b>${unlocked.length}</b><span>unlocked</span></div>
-      <div class="stat"><b>${places.length}</b><span>places</span></div>
+      <div class="stat"><b>${unlocked.length}</b><span>${plural(unlocked.length, "trip complete", "trips complete")}</span></div>
+      <div class="stat"><b>${places.length}</b><span>${plural(places.length, "destination", "destinations")}</span></div>
       <div class="stat"><b>${visits}</b><span>visits</span></div>
     </div>
 
-    <h3 class="section-title">🏆 Trophy case</h3>
-    ${unlocked.length ? `<div class="card trophy-case">${unlocked.map(a => `<div class="trophy" data-ach="${esc(a.id)}" title="${esc(a.description || "")}">${iconHTML(a.icon)}<span>${esc(a.title)}</span></div>`).join("")}</div>` : `<p class="muted">No trophies yet.</p>`}
+    <h3 class="section-title">🎒 Souvenirs</h3>
+    ${unlocked.length ? `<div class="card trophy-case">${unlocked.map(a => `<div class="trophy" data-ach="${esc(a.id)}" title="${esc(a.description || "")}">${iconHTML(a.icon)}<span>${esc(a.title)}</span></div>`).join("")}</div>` : `<p class="muted">No patches yet.</p>`}
 
     ${goals.length ? `<h3 class="section-title">🎯 Working on</h3>
       <div class="card trophy-case">${goals.map(a => `<div class="trophy" data-ach="${esc(a.id)}" title="${esc(a.description || "")}">${iconHTML(a.icon, "", true)}<span>${esc(a.title)}</span></div>`).join("")}</div>` : ""}
 
     <h3 class="section-title">🗺️ Food map</h3>
     <div class="card" style="padding:8px"><div id="player-map"></div></div>
-    <h3 class="section-title">📍 Places <span class="badge" id="pp-count">${places.length}</span></h3>
+    <h3 class="section-title">📍 Destinations <span class="badge" id="pp-count">${places.length}</span></h3>
     ${places.length ? `<div class="toolbar" id="pp-tools">
-      <input class="grow" type="search" id="pp-q" placeholder="Search name, address, tags, dishes…" aria-label="Search places" />
+      <input class="grow" type="search" id="pp-q" placeholder="Search name, address, tags, dishes…" aria-label="Search destinations" />
       <select id="pp-cat" aria-label="Category"><option value="">All categories</option>${[...new Set(places.map(x => x.category).filter(Boolean))].sort().map(c => `<option>${esc(c)}</option>`).join("")}</select>
       <select id="pp-status" aria-label="Status"><option value="">Any status</option>${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select>
       <select id="pp-sort" aria-label="Sort"><option value="top">Favorites, then top rated</option><option value="recent">Recently visited</option><option value="visits">Most visits</option><option value="az">A–Z</option></select>
     </div>` : ""}
     <div class="grid-cards" id="pp-places"></div>
 
-    <h3 class="section-title">📣 Recent activity</h3>
-    <ul class="feed" id="pp-activity">${mine === null ? `<li class="muted">Recent activity couldn't load right now.</li>`
-      : mine.map(a => `<li><span class="ico">${esc(a.icon || "")}</span><div class="txt">${esc(a.text)}</div><span class="time">${timeAgo(a.at)}</span></li>`).join("") || `<li class="muted">No activity yet.</li>`}</ul>`;
+    <h3 class="section-title">🛫 Recent departures</h3>
+    <ul class="feed" id="pp-activity">${mine === null ? `<li class="muted">Recent departures couldn't load right now.</li>`
+      : mine.map(a => `<li><span class="ico">${esc(a.icon || "")}</span><div class="txt">${esc(postText(a.text))}</div><span class="time">${timeAgo(a.at)}</span></li>`).join("") || `<li class="muted">No departures yet.</li>`}</ul>`;
 
   // P01: thumbnails on the recent visits shown on the cards; tap one for the full photo
   let photos = [];
@@ -229,12 +243,12 @@ export async function renderPlayer(view, ctx, id) {
         ${x.address ? `<div class="addr">📍 ${esc(x.address)}</div>` : ""}
         ${x.notes ? `<div class="muted" style="font-size:.9rem">${esc(x.notes)}</div>` : ""}
         ${(x.visits || []).slice(-2).reverse().map(v => `<div class="visit"><div class="when">${fmtDate(v.date)} ${v.rating ? stars(v.rating) : ""}</div>${v.dish ? `🍴 ${esc(v.dish)}` : ""} ${v.note ? `<span class="muted">${esc(v.note)}</span>` : ""}<div class="visit-photos" data-pid="${esc(x.id)}" data-vid="${esc(v.id)}"></div></div>`).join("")}
-      </article>`).join("") || `<p class="muted">${places.length ? "No places match." : "No places logged yet."}</p>`;
+      </article>`).join("") || `<p class="muted">${places.length ? "No destinations match." : "No destinations logged yet."}</p>`;
     $$("#pp-places [data-pp]", view).forEach(el => clickable(el, (e) => {
       if (e?.target?.closest?.("[data-photo]")) return; // a photo opens itself
       const x = places.find(y => y.id === el.dataset.pp);
       if (x) showPlaceReadOnly(ctx, x);
-    }, `Open ${places.find(y => y.id === el.dataset.pp)?.name || "place"}`));
+    }, `Open ${places.find(y => y.id === el.dataset.pp)?.name || "destination"}`));
     fillPhotos();
   }
   ["#pp-q", "#pp-cat", "#pp-status", "#pp-sort"].forEach(sel => { const el = $(sel, view); if (el) el.oninput = el.onchange = drawPlaces; });
@@ -245,7 +259,7 @@ export async function renderPlayer(view, ctx, id) {
     if (view.isConnected) fillPhotos(); // B01
   }).catch(err => console.warn("Photos failed to load", err));
 
-  // P02: a trophy shows what it's for
+  // P02: a patch (was trophy) shows what it's for
   $$("[data-ach]", view).forEach(el => clickable(el, () => {
     const a = achs.find(x => x.id === el.dataset.ach);
     if (!a) return;
@@ -255,10 +269,10 @@ export async function renderPlayer(view, ctx, id) {
         body.innerHTML = `<div class="trophy-detail" style="display:flex;gap:14px;align-items:center">
             ${iconHTML(a.icon, "", !a.done)}
             <div><p style="margin:0">${a.description ? esc(a.description) : `<span class="muted">No description.</span>`}</p>
-              <p class="muted" style="margin:.4rem 0 0">⭐ ${+a.points || 0} pts · ${a.done ? `Unlocked ${a.doneAt ? new Date(a.doneAt).toLocaleDateString() : ""}` : "Not unlocked yet"}</p></div></div>`;
+              <p class="muted" style="margin:.4rem 0 0">${a.done ? `✈️ Trip complete ${a.doneAt ? new Date(a.doneAt).toLocaleDateString() : ""}` : "Not complete yet"}</p></div></div>`;
       },
     });
-  }, `About ${achs.find(x => x.id === el.dataset.ach)?.title || "trophy"}`));
+  }, `About ${achs.find(x => x.id === el.dataset.ach)?.title || "patch"}`));
 
   let map = null;
   if (window.L) {

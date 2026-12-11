@@ -1,5 +1,5 @@
-// Food Map & Diary: a little database of food places with a map view,
-// a list view (with grouping), filters, and a visit history per place.
+// Food Map: a little database of food places (destinations, F09) with a map view,
+// a list view (the Logbook, with grouping), filters, and a visit history per place.
 import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, today, ratingInput, priceInput, safeColor, busy, onSave, firstGraphemes, limitGraphemes, safeUrl, clickable } from "./ui.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
 import { checkTracked } from "./achievements.js";
@@ -11,7 +11,9 @@ export const CATEGORIES = {
   "Tacos": "🌮", "Pizza": "🍕", "Sushi": "🍣", "Ramen": "🍜", "Burgers": "🍔",
   "Dessert": "🍦", "Bar": "🍸", "Brewery": "🍺", "Market": "🛒", "Other": "📍",
 };
-export const STATUSES = { visited: "✅ Been there", wishlist: "📌 Want to try", regular: "💖 Regular spot", nope: "👎 Never again" };
+// F09: labels only; the keys are stored data and stay
+export const STATUSES = { visited: "✅ Been there", wishlist: "📌 Want to try", regular: "🏠 Common destination", nope: "🚫 No return ticket" };
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const PIN_COLORS = ["#ff4f8b", "#ff8a3d", "#ffc93c", "#2ec4a0", "#3d8bff", "#8b5cf6", "#e5484d", "#14b8a6"];
 
 const pref = (k, d) => { try { return localStorage.getItem("tq-food-" + k) ?? d; } catch { return d; } };
@@ -73,11 +75,11 @@ export async function renderFood(view, ctx) {
     <div class="toolbar">
       <div class="seg" role="tablist">
         <button data-mode="map">🗺️ Map</button>
-        <button data-mode="list">📋 List</button>
+        <button data-mode="list">📒 Logbook</button>
       </div>
       <input class="grow" type="search" id="f-q" placeholder="Search name, address, notes, dishes…" />
       <button class="btn" id="f-toggle">⚙️ Filters <span id="f-count" class="badge" hidden></span></button>
-      <button class="btn btn-primary" id="add-place">＋ Add place</button>
+      <button class="btn btn-primary" id="add-place">＋ Add a destination</button>
     </div>
     <div class="filters" id="filters" hidden>
       <label class="field">Category<select id="f-category"></select></label>
@@ -168,7 +170,7 @@ export async function renderFood(view, ctx) {
     const visits = places.reduce((s, p) => s + (p.visits?.length || 0), 0);
     const spent = places.reduce((s, p) => s + (p.visits || []).reduce((t, v) => t + (+v.spent || 0), 0), 0);
     $("#food-stats").innerHTML = `
-      <div class="stat"><b>${places.length}</b><span>places</span></div>
+      <div class="stat"><b>${places.length}</b><span>${places.length === 1 ? "destination" : "destinations"}</span></div>
       <div class="stat"><b>${visits}</b><span>visits logged</span></div>
       <div class="stat"><b>${places.filter(p => p.status === "wishlist").length}</b><span>on wishlist</span></div>
       <div class="stat"><b>$${Math.round(spent)}</b><span>spent</span></div>`;
@@ -183,8 +185,8 @@ export async function renderFood(view, ctx) {
     let fit = false;
     if (!map) {
       fit = true;
-      body.innerHTML = `<div class="map-wrap"><div id="food-map"></div><div class="map-hint">Right-click the map, or tap 📍 Drop pin here, to add a place</div><div class="map-actions"><button type="button" class="btn btn-sm" id="near-me">🧭 Near me</button><button type="button" class="btn btn-sm" id="drop-pin">📍 Drop pin here</button></div></div>`;
-      if (!window.L) { body.innerHTML = `<div class="empty"><div class="big">🗺️</div>Map library couldn't load (offline?). Try the List view.</div>`; return; }
+      body.innerHTML = `<div class="map-wrap"><div id="food-map"></div><div class="map-hint">Right-click the map, or tap 📍 Drop pin here, to add a destination</div><div class="map-actions"><button type="button" class="btn btn-sm" id="near-me">🧭 Near me</button><button type="button" class="btn btn-sm" id="drop-pin">📍 Drop pin here</button></div></div>`;
+      if (!window.L) { body.innerHTML = `<div class="empty"><div class="big">🗺️</div>Map library couldn't load (offline?). Try the Logbook.</div>`; return; }
       map = L.map("food-map").setView(DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
       layer = L.featureGroup().addTo(map);
@@ -239,7 +241,7 @@ export async function renderFood(view, ctx) {
     } else if (fit && pinned.length) map.fitBounds(layer.getBounds().pad(0.2), { maxZoom: 15, animate: false });
     const missing = list.length - pinned.length;
     $(".map-missing", body)?.remove();
-    if (missing) body.insertAdjacentHTML("beforeend", `<p class="muted map-missing">📍 ${missing} place(s) have no map location — edit them to add one, or check the List view.</p>`);
+    if (missing) body.insertAdjacentHTML("beforeend", `<p class="muted map-missing">📍 ${count(missing, "destination has", "destinations have")} no map location — edit ${missing === 1 ? "it" : "them"} to add one, or check the Logbook.</p>`);
   }
 
   function card(p) {
@@ -257,7 +259,7 @@ export async function renderFood(view, ctx) {
 
   function drawList(body, list) {
     if (!places.length) {
-      body.innerHTML = `<div class="empty"><div class="big">🍽️</div><p>No places yet. Add your first food spot!</p><button class="btn btn-primary" id="empty-add">＋ Add place</button></div>`;
+      body.innerHTML = `<div class="empty"><div class="big">🍽️</div><p>No destinations yet. Add your first food spot!</p><button class="btn btn-primary" id="empty-add">＋ Add a destination</button></div>`;
       $("#empty-add").onclick = () => editPlace(null);
       return;
     }
@@ -343,7 +345,7 @@ export async function renderFood(view, ctx) {
     try {
       await reload();
       const cur = places.find(x => x.id === placeId);
-      if (!cur) { toast("That place was deleted, so the visit can't come back"); return; }
+      if (!cur) { toast("That destination was deleted, so the visit can't come back"); return; }
       if ((cur.visits || []).some(v => v.id === visit.id)) return;
       await savePlace(store, cur, { visits: [...(cur.visits || []), visit] }); // Q17
       for (const ph of photos) await store.addPhoto(ph); // P01: same ids, so nothing is doubled
@@ -564,7 +566,7 @@ export async function renderFood(view, ctx) {
     let pickMap = null;
     let isDirty = () => false; // Q09: set once the form is drawn
     openModal({
-      title: existing ? "Edit place" : "Add a food place",
+      title: existing ? "Edit destination" : "Add a destination",
       onClose: () => pickMap?.remove(),
       isDirty: () => isDirty(), // Q09
       render(body, close) {
@@ -581,7 +583,7 @@ export async function renderFood(view, ctx) {
               <label class="field">Status<select name="status">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${k === p.status ? "selected" : ""}>${v}</option>`).join("")}</select></label>
             </div>
             <div class="row">
-              <div class="field">Price level<div id="pe-price"></div></div>
+              <div class="field">Price<div id="pe-price"></div></div>
               <div class="field">Your rating<div id="pe-rating"></div></div>
             </div>
             <label class="field">Address
@@ -589,7 +591,7 @@ export async function renderFood(view, ctx) {
               <button type="button" class="btn btn-sm" id="geo">🔎 Find</button></div>
             </label>
             <div id="geo-results"></div>
-            <div class="field">Map pin <span class="muted" style="font-weight:600">— tap the map to place / move it</span>
+            <div class="field">Map pin <span class="muted" style="font-weight:600">— tap the map to drop / move it</span>
               <span style="display:flex;gap:6px;justify-content:flex-end">
                 <button type="button" class="btn btn-sm btn-ghost" id="pin-clear" ${p.lat == null ? "hidden" : ""}>✕ Clear pin</button>
                 <button type="button" class="btn btn-sm" id="pin-near">🧭 Near me</button></span>
@@ -607,7 +609,7 @@ export async function renderFood(view, ctx) {
             <label class="field">Notes<textarea name="notes" maxlength="2000" placeholder="Must-order dishes, parking tips, secret menu…">${esc(p.notes)}</textarea></label>
             <label class="field" style="display:flex;flex-direction:row;gap:.5rem;align-items:center"><input type="checkbox" name="favorite" ${p.favorite ? "checked" : ""} /> 💖 Favorite</label>
             <label class="field" style="display:flex;flex-direction:row;gap:.5rem;align-items:center"><input type="checkbox" name="private" ${p.private ? "checked" : ""} /> 🔒 Only me: keep my notes and amounts spent private</label>
-            <div class="modal-foot"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn btn-primary" type="submit">${existing ? "Save" : "Add place"}</button></div>
+            <div class="modal-foot"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn btn-primary" type="submit">${existing ? "Save" : "Add"}</button></div>
           </form>`;
         priceInput($("#pe-price", body), p.price, v => p.price = v);
         ratingInput($("#pe-rating", body), p.rating, v => p.rating = v);
@@ -743,7 +745,7 @@ export async function renderFood(view, ctx) {
 
         $("#place-form", body).onsubmit = onSave(async (e) => {
           const fd = new FormData(e.target);
-          if (!fd.get("name").trim()) { toast("Give the place a name first"); return; } // B15
+          if (!fd.get("name").trim()) { toast("Give the destination a name first"); return; } // B15
           const data = {
             uid: user.uid,
             name: fd.get("name").trim(), category: matchCategory(fd.get("category").trim().replace(/\s+/g, " "), places.filter(x => x.id !== existing?.id)) || "Other", status: fd.get("status"), // Q06
@@ -763,7 +765,7 @@ export async function renderFood(view, ctx) {
             await savePlace(store, null, data); // Q17
             const verb = data.status === "wishlist" ? "added to their wishlist:" : "logged a new spot:";
             await ctx.log("place", data.emoji || CATEGORIES[data.category] || "📍", `${verb} ${data.name}`);
-            toast("Place added 🎉");
+            toast("Destination added 🎉");
           }
           close(); reload();
           checkTracked(ctx); // Q10: a status, tag or category change may reach a goal

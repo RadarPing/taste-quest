@@ -1,6 +1,6 @@
-// Celebration effects for completed achievements.
+// Celebration effects for completed trips (achievements in the code).
 // Canvas particles (confetti, fireworks, emoji rain, starburst, sparkles)
-// + CSS animations on the "Achievement unlocked" card.
+// + CSS animations on the "Trip complete" card (F09).
 import { esc, safeColor } from "./ui.js";
 
 export const ANIMATIONS = {
@@ -11,7 +11,7 @@ export const ANIMATIONS = {
   spin:      { label: "🌀 Trophy spin",   particles: "stars", cls: "anim-spin" },
   rainbow:   { label: "🌈 Rainbow",       particles: "confetti", cls: "anim-rainbow" },
   shake:     { label: "⚡ Shake & glow",  particles: "stars", cls: "anim-shake" },
-  levelup:   { label: "🚀 Level up",      particles: "fireworks", cls: "anim-levelup" },
+  levelup:   { label: "🚀 Takeoff",       particles: "fireworks", cls: "anim-levelup" }, // F09: label only; the key stays
 };
 
 export const SHAPES = ["circle", "square", "hexagon", "shield", "star", "diamond"];
@@ -114,16 +114,15 @@ export function chime() {
   } catch { /* audio not available */ }
 }
 
-/** Full "achievement unlocked" moment. */
+/** Full "trip complete" moment. F09: no points on the card. */
 export function celebrate(ach) {
   const a = ANIMATIONS[ach.animation] || ANIMATIONS.confetti;
   const el = document.createElement("div");
   el.className = `unlock ${a.cls || ""}`;
   el.innerHTML = `<div class="unlock-card">
-      <small>Achievement unlocked</small>
+      <small>✈️ Trip complete</small>
       ${iconHTML(ach.icon, "lg")}
       <h2>${esc(ach.title)}</h2>
-      ${ach.points ? `<b style="color:var(--green)">+${esc(ach.points)} pts</b>` : ""}
     </div>`;
   document.body.append(el);
   particles(a.particles, ach.icon?.emoji);

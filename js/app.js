@@ -134,8 +134,15 @@ wide.addEventListener("change", () => setMenu(false));
 $$(".nav-link").forEach(a => a.addEventListener("click", () => { if (!wide.matches) setMenu(false); }));
 $("#logout-btn").onclick = () => store.signOut();
 // Dan (2026-12-10): My Profile and the avatar button open your public page; its
-// "✏️ Edit profile" button (and "#/me") is where editing happens
+// "✏️ Edit passport" button (and "#/me") is where editing happens
 const myPage = () => `#/player/${ctx.user?.uid || ""}`;
+// F09: a passport page's title: "My Passport" for yours, "{Name}'s Passport" for a friend's
+function passportTitle(id) {
+  if (id && id === ctx.user?.uid) return "🛂 My Passport";
+  const name = own(ctx.profiles, id)?.name;
+  return name ? `🛂 ${name}'s Passport` : "🛂 Passport";
+}
+ctx.passportTitle = passportTitle;
 $("#me-btn").onclick = () => ctx.go(ctx.user ? myPage() : "#/me");
 
 // Q13: the menu's "due soon" number. The Achievements page updates it as it changes; this
@@ -194,11 +201,10 @@ async function route() {
   view.append(page);
   // Q18: placeholder cards until the page draws itself (it replaces them). They fade in after
   // a moment, so a quick page never flashes them; the router clears any left after an error.
-  page.innerHTML = `<div class="skeleton" role="status"><span class="sr-only">Loading…</span>
+  page.innerHTML = `<div class="skeleton" role="status"><span class="sr-only">Boarding…</span>
     ${`<div class="sk-card"><div class="sk-line w60"></div><div class="sk-line w90"></div><div class="sk-line w40"></div></div>`.repeat(3)}</div>`;
-  const titles = { food: "🗺️ Food Map & Diary", wishlist: "✈️ Wishlist", achievements: "🏆 Achievements", players: "👥 Players", player: "👤 Player", me: "🙂 My Profile" };
-  if (mine) titles.player = "🙂 My Profile";
-  titles.me = "✏️ Edit profile";
+  // F09: the travel words (docs/BRIEF.md word list)
+  const titles = { food: "🗺️ Food Map", wishlist: "✈️ Wishlist", achievements: "🧳 Trips", players: "👥 Travellers", player: passportTitle(arg), me: "✏️ Edit passport" };
   $("#page-title").textContent = titles[section] || "My Town";
   let done = null;
   try {
@@ -248,7 +254,7 @@ window.addEventListener("beforeunload", (e) => {
   if (ctx.user && ctx.leaveGuard?.()) { e.preventDefault(); e.returnValue = ""; }
 });
 
-/* ---------------- My profile ---------------- */
+/* ---------------- My passport (F09; was My profile) ---------------- */
 const AVATARS = ["🐻", "🐼", "🦄", "🐸", "🐯", "🐧", "🦁", "🐨", "🐵", "🦖", "🦊", "🐙", "🐝", "🦉", "🐳", "👽", "🤖", "🍕", "🌮", "🍣", "🧁", "🍩", "🔥", "⭐"];
 const COLORS = ["#ff4f8b", "#ff8a3d", "#ffc93c", "#2ec4a0", "#3d8bff", "#8b5cf6", "#e5484d", "#14b8a6"];
 
@@ -272,8 +278,8 @@ function renderMe(view) {
           <input type="color" name="color" value="${esc(p.color)}" style="width:52px" /></div>
         </div>
         <div class="modal-foot">
-          <a class="btn" href="#/player/${esc(ctx.user.uid)}">View my public page</a>
-          <button class="btn btn-primary" type="submit">Save profile</button>
+          <a class="btn" href="#/player/${esc(ctx.user.uid)}">View my passport</a>
+          <button class="btn btn-primary" type="submit">Save</button>
         </div>
       </form>
     </div>`;
@@ -304,7 +310,7 @@ function renderMe(view) {
     await ctx.refreshProfiles();
     $("#me-name").textContent = data.name;
     clean = snap(); // Q09: saved, so nothing to lose now
-    toast("Profile saved ✨");
+    toast("Passport saved ✨");
   });
 }
 

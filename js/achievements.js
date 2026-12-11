@@ -1,5 +1,5 @@
-// Achievements: a to-do list where each item is a custom-designed badge
-// that "unlocks" with a celebration animation when completed.
+// Trips (was Achievements; F09): a to-do list where each item has a custom-designed patch
+// and a celebration animation when the trip is complete. Code names still say achievement.
 import { $, $$, esc, toast, openModal, confirmBox, fmtDate, today, localDate, onSave, firstGraphemes, limitGraphemes } from "./ui.js";
 import { ANIMATIONS, SHAPES, iconHTML, celebrate, particles } from "./fx.js";
 
@@ -50,7 +50,7 @@ async function unlock(ctx, a) {
   const first = !a.firstUnlockedAt;
   await ctx.store.update("achievements", a.id, { done: true, doneAt: Date.now(), steps, firstUnlockedAt: a.firstUnlockedAt || Date.now() });
   celebrate(a);
-  if (first) await ctx.log("achievement", a.icon?.emoji || "🏆", `unlocked “${a.title}” (+${a.points || 0} pts)`);
+  if (first) await ctx.log("achievement", a.icon?.emoji || "🏆", `completed the trip “${a.title}” ✈️`); // F09: no points
 }
 
 // Q10: unlock every tracked achievement whose goal is reached. Runs one at a time (a second
@@ -87,10 +87,11 @@ export function setDueBadge(items) {
   const n = (items || []).filter(a => dueSoon(a)).length;
   el.textContent = n > 99 ? "99+" : String(n);
   el.hidden = !n;
-  el.title = n ? `${n} due soon` : "";
+  el.title = n ? `${n} landing soon` : ""; // F09
 }
 
-const TABS = ["active", "done", "all", "soon"], SORTS = ["created", "due", "points", "title", "unlocked"];
+// F09: no points sort; a saved "points" sort isn't in the list, so the tab's default is used
+const TABS = ["active", "done", "all", "soon"], SORTS = ["created", "due", "title", "unlocked"];
 const achPref = (k, ok) => { try { const v = localStorage.getItem("tq-ach-" + k); return ok.includes(v) ? v : null; } catch { return null; } };
 const setAchPref = (k, v) => { try { localStorage.setItem("tq-ach-" + k, v); } catch { /* ignore */ } };
 
@@ -108,25 +109,24 @@ export async function renderAchievements(view, ctx) {
   view.innerHTML = `
     <div class="card" style="margin-bottom:14px">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
-        <h2 style="margin:0">Level <span id="lvl"></span> <span class="muted" style="font-size:1rem" id="pts"></span></h2>
-        <span class="muted" id="ratio" style="font-weight:800"></span>
+        <h2 style="margin:0" id="trips-done"></h2>
       </div>
       <div class="progress" style="margin-top:8px"><div id="bar" style="width:0"></div></div>
     </div>
     <div class="toolbar">
       <div class="seg">
         <button data-tab="active">🎯 In progress</button>
-        <button data-tab="done">🏆 Unlocked</button>
-        <button data-tab="soon">⏰ Due soon</button>
+        <button data-tab="done">✈️ Complete</button>
+        <button data-tab="soon">🛬 Landing soon</button>
         <button data-tab="all">All</button>
       </div>
-      <input type="search" class="grow" id="a-q" placeholder="Search achievements…" />
+      <input type="search" class="grow" id="a-q" placeholder="Search trips…" />
       <select id="a-cat" style="width:auto"></select>
       <select id="a-sort" style="width:auto">
-        <option value="created">Newest</option><option value="due">Due date</option>
-        <option value="points">Most points</option><option value="title">A–Z</option><option value="unlocked">Unlocked date</option>
+        <option value="created">Newest</option><option value="due">Landing time</option>
+        <option value="title">A–Z</option><option value="unlocked">Completed date</option>
       </select>
-      <button class="btn btn-primary" id="a-new">＋ New achievement</button>
+      <button class="btn btn-primary" id="a-new">＋ New trip</button>
     </div>
     <div id="a-list"></div>`;
 
@@ -144,13 +144,12 @@ export async function renderAchievements(view, ctx) {
     const cats = [...new Set([...CATS, ...items.map(i => i.category).filter(Boolean)])];
     $("#a-cat").innerHTML = `<option value="">All categories</option>` + cats.map(c => `<option ${c === f.cat ? "selected" : ""}>${esc(c)}</option>`).join("");
 
-    const done = items.filter(i => i.done);
-    const pts = done.reduce((s, i) => s + (+i.points || 0), 0);
-    const level = Math.floor(pts / 100) + 1;
-    $("#lvl").textContent = level;
-    $("#pts").textContent = `· ${pts} pts`;
-    $("#ratio").textContent = `${done.length} / ${items.length} unlocked · ${100 - (pts % 100)} pts to level ${level + 1}`;
-    $("#bar").style.width = `${pts % 100}%`;
+    // F09: trips complete out of all trips; no levels or points
+    const done = items.filter(i => i.done).length;
+    $("#trips-done").textContent = items.length
+      ? `✈️ ${done} of ${items.length} ${items.length === 1 ? "trip" : "trips"} complete`
+      : "✈️ No trips planned yet";
+    $("#bar").style.width = `${items.length ? (done / items.length) * 100 : 0}%`;
 
     let list = items.filter(i =>
       (f.tab === "all" || (f.tab === "soon" ? dueSoon(i) : f.tab === "done" ? i.done : !i.done)) &&
@@ -160,7 +159,6 @@ export async function renderAchievements(view, ctx) {
     const by = {
       created: newest,
       due: (a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"),
-      points: (a, b) => (b.points || 0) - (a.points || 0),
       title: (a, b) => a.title.localeCompare(b.title),
       unlocked: (a, b) => (b.doneAt || 0) - (a.doneAt || 0) || newest(a, b), // B20: locked ones go last
     }[sortKey()];
@@ -168,13 +166,13 @@ export async function renderAchievements(view, ctx) {
 
     const host = $("#a-list");
     if (!items.length) {
-      host.innerHTML = `<div class="empty"><div class="big">🏆</div><p>No achievements yet. Make one up, or grab a starter:</p>
+      host.innerHTML = `<div class="empty"><div class="big">🧳</div><p>No trips yet. Plan one, or grab a starter:</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">${TEMPLATES.map((t, i) => `<button class="btn btn-sm" data-tpl="${i}">${t.icon.emoji} ${esc(t.title)}</button>`).join("")}</div></div>`;
       $$("[data-tpl]", host).forEach(b => b.onclick = () => edit(null, TEMPLATES[+b.dataset.tpl]));
       return;
     }
     if (!list.length) {
-      host.innerHTML = `<div class="empty"><div class="big">${f.tab === "done" ? "🔒" : "🎉"}</div><p>${f.tab === "done" ? "Nothing unlocked yet — go get one!" : f.tab === "active" ? "All caught up! Everything's unlocked." : f.tab === "soon" ? "Nothing due in the next 3 days." : "No matches."}</p></div>`;
+      host.innerHTML = `<div class="empty"><div class="big">${f.tab === "done" ? "🔒" : "🎉"}</div><p>${f.tab === "done" ? "No trips complete yet. Pick one and go!" : f.tab === "active" ? "All caught up! Every trip is complete." : f.tab === "soon" ? "Nothing landing in the next 3 days." : "No matches."}</p></div>`;
       return;
     }
     host.innerHTML = `<div class="grid-cards">${list.map(card).join("")}</div>`;
@@ -203,13 +201,12 @@ export async function renderAchievements(view, ctx) {
         ${a.description ? `<p class="desc">${esc(a.description)}</p>` : ""}
         <div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">
           ${a.category ? `<span class="chip">${esc(a.category)}</span>` : ""}
-          <span class="chip">⭐ ${esc(a.points || 0)} pts</span>
           ${a.done ? `<span class="chip">✅ ${new Date(a.doneAt).toLocaleDateString()}</span>`
                    : a.dueDate ? `<span class="chip" style="${overdue ? "color:var(--danger)" : ""}">📅 ${fmtDate(a.dueDate)}</span>` : ""}
         </div>
         ${tracked ? `
           <div class="progress" style="height:8px;margin:8px 0 4px"><div style="width:${Math.min(1, have / goal) * 100}%"></div></div>
-          <div class="muted track-line" style="font-size:.85rem;font-weight:700">🔄 ${Math.min(have, goal)} / ${goal} places ${esc(trackLabel(a.track))}</div>` : ""}
+          <div class="muted track-line" style="font-size:.85rem;font-weight:700">🔄 ${Math.min(have, goal)} / ${goal} ${goal === 1 ? "destination" : "destinations"} ${esc(trackLabel(a.track))}</div>` : ""}
         ${steps.length ? `
           <div class="progress" style="height:8px;margin:8px 0 4px"><div style="width:${(sd / steps.length) * 100}%"></div></div>
           <ul class="steps">${steps.map((s, i) => `<li class="${s.done ? "ok" : ""}"><input type="checkbox" data-step="${esc(a.id)}" data-sid="${esc(s.id)}" ${s.done ? "checked" : ""} ${a.done ? "disabled" : ""} /><span>${esc(s.text)}</span></li>`).join("")}</ul>` : ""}
@@ -219,8 +216,8 @@ export async function renderAchievements(view, ctx) {
           <button class="btn btn-sm btn-ghost" data-del="${esc(a.id)}">🗑️</button>
         </div>
       </div>
-      ${tracked // Q10: tracked ones unlock by themselves; ✓ only shows the state
-        ? `<button class="check" disabled title="Unlocks by itself from your food diary" aria-label="${a.done ? "Unlocked" : "Unlocks by itself"}">✓</button>`
+      ${tracked // Q10: tracked ones complete by themselves; ✓ only shows the state
+        ? `<button class="check" disabled title="Completes by itself from your Logbook" aria-label="${a.done ? "Trip complete" : "Completes by itself"}">✓</button>`
         : `<button class="check" data-check="${esc(a.id)}" title="${a.done ? "Mark as not done" : "Complete!"}" aria-label="${a.done ? "Mark as not done" : "Complete"}">✓</button>`}
     </article>`;
   }
@@ -235,7 +232,7 @@ export async function renderAchievements(view, ctx) {
     try { await fn(); } finally { saving.delete(id); }
   }
 
-  // B07: whole number 0–1000, the same range the form and the S01 rules allow.
+  // B07: whole number 0–1000, the same range the S01 rules allow.
   const clampPoints = (v) => Math.min(1000, Math.max(0, Math.round(+v || 0)));
 
   async function toggleDone(a) {
@@ -243,7 +240,7 @@ export async function renderAchievements(view, ctx) {
       // B07: remember that it was unlocked once. Achievements completed before B07 have
       // no firstUnlockedAt, so their doneAt stands in for it.
       await store.update("achievements", a.id, { done: false, doneAt: null, firstUnlockedAt: a.firstUnlockedAt || a.doneAt || Date.now() });
-      toast("Re-locked 🔒");
+      toast("Back in progress ↩️");
     } else {
       await unlock(ctx, a);
     }
@@ -274,50 +271,49 @@ export async function renderAchievements(view, ctx) {
   function edit(existing, template) {
     const base = existing || template || {};
     const a = {
-      title: "", description: "", category: "Food", points: 10, dueDate: "", animation: "confetti", sound: true,
+      title: "", description: "", category: "Food", dueDate: "", animation: "confetti", sound: true,
       ...structuredClone(base),
       icon: { emoji: "🏆", shape: "circle", bg1: "#ff4f8b", bg2: "#ffc93c", border: "#ffffff", shine: true, ...(base.icon || {}) },
     };
     const startSteps = withStepIds(a.steps); // Q11: templates have plain strings
     const tracked0 = isTracked(a); // Q10
     const stepRow = (s) => `<div class="step-row" data-sid="${esc(s.id)}">
-      <input name="step" maxlength="120" value="${esc(s.text)}" placeholder="A step" aria-label="Step" />
-      <button type="button" class="btn btn-sm btn-ghost" data-step-del aria-label="Remove step">✕</button></div>`;
+      <input name="step" maxlength="120" value="${esc(s.text)}" placeholder="A leg" aria-label="Leg" />
+      <button type="button" class="btn btn-sm btn-ghost" data-step-del aria-label="Remove leg">✕</button></div>`;
 
     let isDirty = () => false; // Q09: set once the form is drawn
     openModal({
-      title: existing ? "Edit achievement" : "New achievement",
+      title: existing ? "Edit trip" : "New trip",
       isDirty: () => isDirty(),
       render(body, close) {
         body.innerHTML = `
           <form id="ach-form">
             <label class="field">Title<input name="title" required maxlength="60" pattern=".*\\S.*" title="Can't be blank" value="${esc(a.title)}" placeholder="Eat at 5 food trucks" /></label>
-            <label class="field">Description<input name="description" maxlength="160" value="${esc(a.description)}" placeholder="What does it take to unlock?" /></label>
+            <label class="field">Description<input name="description" maxlength="160" value="${esc(a.description)}" placeholder="What does it take to complete?" /></label>
             <div class="row">
               <label class="field">Category<input name="category" list="ach-cats" value="${esc(a.category)}" /><datalist id="ach-cats">${CATS.map(c => `<option value="${c}">`).join("")}</datalist></label>
-              <label class="field">Points<input name="points" type="number" min="0" max="1000" value="${esc(a.points)}" /></label>
-              <label class="field">Due date<input name="dueDate" type="date" value="${esc(a.dueDate || "")}" /></label>
+              <label class="field">Landing time<input name="dueDate" type="date" value="${esc(a.dueDate || "")}" /></label>
             </div>
             <div class="field track-box">
-              <label style="display:flex;flex-direction:row;gap:.5rem;align-items:center"><input type="checkbox" name="trackOn" ${tracked0 ? "checked" : ""} /> 🔄 Track automatically from my food diary</label>
+              <label style="display:flex;flex-direction:row;gap:.5rem;align-items:center"><input type="checkbox" name="trackOn" ${tracked0 ? "checked" : ""} /> 🔄 Track automatically from my Logbook</label>
               <div id="track-fields" ${tracked0 ? "" : "hidden"}>
                 <div class="row">
-                  <label class="field">Count places by<select name="trackBy">
+                  <label class="field">Count destinations by<select name="trackBy">
                     <option value="tag" ${a.track?.by !== "category" ? "selected" : ""}>Tag</option>
                     <option value="category" ${a.track?.by === "category" ? "selected" : ""}>Category</option></select></label>
                   <label class="field">Which one<input name="trackValue" list="track-list" maxlength="40" value="${esc(a.track?.value || "")}" placeholder="patio, Tacos…" /><datalist id="track-list"></datalist></label>
                   <label class="field">Goal<input name="trackGoal" type="number" min="1" max="500" value="${esc(a.track?.goal || 5)}" /></label>
                 </div>
-                <p class="muted" style="font-size:.85rem;margin:.2rem 0 0">Counts places marked ✅ Been there or 💖 Regular spot. It unlocks by itself when the goal is reached.</p>
+                <p class="muted" style="font-size:.85rem;margin:.2rem 0 0">Counts destinations marked ✅ Been there or 🏠 Common destination. It completes by itself when the goal is reached.</p>
               </div>
             </div>
-            <div class="field" id="steps-field" ${tracked0 ? "hidden" : ""}>Steps <span class="muted" style="font-weight:600">(optional — finishing all of them unlocks it)</span>
+            <div class="field" id="steps-field" ${tracked0 ? "hidden" : ""}>Legs <span class="muted" style="font-weight:600">(optional — finishing all of them completes the trip)</span>
               <div id="step-list">${(existing ? startSteps : startSteps.map(s => ({ ...s, id: newStepId(), done: false }))).map(stepRow).join("")}</div>
-              <button type="button" class="btn btn-sm" id="step-add" style="align-self:flex-start">＋ Add step</button></div>
+              <button type="button" class="btn btn-sm" id="step-add" style="align-self:flex-start">＋ Add a leg</button></div>
 
-            <h3 class="section-title">🎨 Design the badge</h3>
+            <h3 class="section-title">🎨 Design the patch</h3>
             <div class="icon-designer">
-              <div class="icon-preview"><div id="ip"></div><button type="button" class="btn btn-sm" id="try">▶ Preview unlock</button></div>
+              <div class="icon-preview"><div id="ip"></div><button type="button" class="btn btn-sm" id="try">▶ Preview</button></div>
               <div>
                 <div class="field">Emoji
                   <div class="emoji-grid" id="ed-emoji">${EMOJIS.map(e => `<button type="button" data-e="${e}">${e}</button>`).join("")}</div>
@@ -367,7 +363,7 @@ export async function renderAchievements(view, ctx) {
           a.animation = b.dataset.an; paint();
           particles(ANIMATIONS[a.animation].particles, a.icon.emoji);
         });
-        $("#try", body).onclick = () => celebrate({ ...a, title: $("[name=title]", body).value || "Your achievement", points: +$("[name=points]", body).value });
+        $("#try", body).onclick = () => celebrate({ ...a, title: $("[name=title]", body).value || "Your trip" });
         $("[data-cancel]", body).onclick = close;
         paint();
 
@@ -404,7 +400,7 @@ export async function renderAchievements(view, ctx) {
 
         $("#ach-form", body).onsubmit = onSave(async (e) => {
           const fd = new FormData(e.target);
-          if (!fd.get("title").trim()) { toast("Give the achievement a title first"); return; } // B15
+          if (!fd.get("title").trim()) { toast("Give the trip a title first"); return; } // B15
           // Q11: each row keeps its step's id, so a reworded step keeps its tick and a new
           // step with an old step's words doesn't inherit one
           const oldSteps = existing ? withStepIds(existing.steps) : [];
@@ -422,14 +418,16 @@ export async function renderAchievements(view, ctx) {
           const data = {
             uid: user.uid, track,
             title: fd.get("title").trim(), description: fd.get("description").trim(),
-            category: fd.get("category").trim(), points: clampPoints(fd.get("points")), dueDate: fd.get("dueDate"),
+            // F09: points are off the screen. An edit keeps the saved number (S01 rules: whole number
+            // 0–1000, so an out-of-range old value is clamped); a new trip saves 0.
+            category: fd.get("category").trim(), points: existing ? clampPoints(existing.points) : 0, dueDate: fd.get("dueDate"),
             steps, icon: a.icon, animation: a.animation, sound: a.sound,
           };
           if (existing) { await store.update("achievements", existing.id, data); toast("Saved ✨"); }
           else {
             await store.add("achievements", { ...data, done: false, doneAt: null });
-            await ctx.log("goal", a.icon.emoji, `set a new goal: “${data.title}”`);
-            toast("Achievement created 🎯");
+            await ctx.log("goal", a.icon.emoji, `planned a new trip: “${data.title}”`); // F09
+            toast("Trip planned 🧳");
           }
           close();
           if (track) await checkTracked(ctx); // Q10: the goal may already be reached

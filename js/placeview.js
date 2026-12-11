@@ -40,7 +40,7 @@ export function showPlaceReadOnly(ctx, p) {
       const spent = visits.reduce((s, v) => s + (+v.spent || 0), 0);
       const q = p.lat != null ? `${p.lat},${p.lng}` : encodeURIComponent(p.address || p.name);
       body.innerHTML = `
-        <p class="muted" style="margin-top:0">${mineToo ? "Your place, as friends see it." : `From ${esc(owner?.name || "a player")}'s diary.`}</p>
+        <p class="muted" style="margin-top:0">${mineToo ? "Your destination, as friends see it." : `From ${esc(owner?.name || "a traveller")}'s Logbook.`}</p>
         <div class="meta" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
           ${priceTag(p.price)} ${stars(p.rating)} <span class="chip">${esc(p.category || "")}</span>
           <span class="chip">${esc(own(STATUSES, p.status) || "")}</span> ${p.favorite ? `<span class="chip">💖 Favorite</span>` : ""}
@@ -72,16 +72,16 @@ export function showPlaceReadOnly(ctx, p) {
 
       const want = body.querySelector("#want-try");
       if (!want) return;
-      const markHave = () => { want.textContent = "✓ In your diary"; want.disabled = true; want.dataset.have = "1"; };
+      const markHave = () => { want.textContent = "✓ In your Logbook"; want.disabled = true; want.dataset.have = "1"; };
       store.list("places", user.uid).then(mine => { if (alreadyHave(mine, p)) markHave(); }).catch(() => {});
-      // busy() re-enables the button when it finishes, so "In your diary" is set after it
+      // busy() re-enables the button when it finishes, so "In your Logbook" is set after it
       want.onclick = () => busy(want, async () => {
         const mine = await store.list("places", user.uid);
-        if (alreadyHave(mine, p)) { toast("Already in your diary"); return true; }
+        if (alreadyHave(mine, p)) { toast("Already in your Logbook"); return true; }
         const copy = wishlistCopy(p, user.uid, mine, owner?.name);
         await store.add("places", copy);
         await ctx.log("place", copy.emoji || CATEGORIES[copy.category] || "📍", `added to their wishlist: ${copy.name}`);
-        toast("Added to your Want to try 📌");
+        toast("Added to your Wishlist 📌");
         return true;
       }).then(ok => { if (ok) markHave(); })
         .catch(err => { console.warn("Want to try failed", err); toast("Couldn't add it. Please try again."); });
