@@ -78,7 +78,7 @@ A task is **Done** only when every **Done when** item passes:
 
 | ID | Task | Phase | Depends on | Status | Date | Commit |
 | --- | --- | --- | --- | --- | --- | --- |
-| F03 | Brief and word list (`docs/BRIEF.md`) | B0 Define | — | In progress | | |
+| F03 | Brief and word list (`docs/BRIEF.md`) | B0 Define | — | Done | 2026-12-11 | bd0c14c |
 | F04 | Tapping a place in the list shows it on the map | B1 Quick wins | F03 | Not started | | |
 | F05 | Change a place's status, or fix its details, in one tap | B1 Quick wins | F03 | Not started | | |
 | F06 | Find the address from a place's name | B1 Quick wins | F03 | Not started | | |
@@ -114,7 +114,7 @@ R01–R05's steps are in section 3.2.
 #### F03 · Brief and word list
 **Steps:** write `docs/BRIEF.md`: the one-paragraph "what My Town is" (above), who it's for, the four things you do (stamp, wish, plan trips, see friends), and a word list mapping today's words to the travel words (for example place → **spot**, visit → **stay** or **stop**, Achievements → **Trips** if (a) holds, unlocked → **complete**, activity feed → **Departures board**, player → **traveller**). Dan approves or changes the words.
 **Done when**
-- [ ] `docs/BRIEF.md` exists and Dan has approved the brief and the word list
+- [x] `docs/BRIEF.md` exists and Dan has approved the brief and the word list
 
 #### F04 · Tapping a place in the list shows it on the map
 **Steps:** in List view, tapping a place with a pin switches to Map view, flies to its pin (zoom 16) and opens its popup; the popup's "Open" still shows the details. A place with no pin opens its details as now. On wide screens, consider list and map side by side (decide in the task; ask Dan if it grows).
@@ -290,6 +290,7 @@ Newest at the top. One row per finished (or blocked) task, push or decision. Alp
 
 | Date | Task | Commit | What changed | How it was verified |
 | --- | --- | --- | --- | --- |
+| 2026-12-11 | F03 → Done | bd0c14c | `docs/BRIEF.md`: the brief (a travel passport for your own town; food and drink first, more modules later on one map), who it's for (Dan and friends in Austin, Atlanta, Virginia Beach, Canberra), the four things you do, map data, tone and the word list (place → destination, top 3 → Best stamps, Achievements → Trips with legs, Landing time and patches in Souvenirs, Regular spot → Common destination, Never again → No return ticket, feed → Departures board, profile → Passport). Answered open question (a). `TASKS.md`: F12 renamed Best stamps; R01, R02 and R05 changed to a city list with a repeatable per-city fetch, after checking the OSM wiki (public Overpass discourages website and app use). | Decided with Dan in a `grilling` session (design-walkthrough Phase 2); Dan approved the final summary ("this is good"). Docs only, no code change. Full suite 102 passed, 0 failed. |
 | 2026-12-11 | **Design audit** (UX1–UX5 added) | — | Dry run of the new `design-walkthrough` skill, Phase 1. `viewport-audit` (report only; evidence and `report.md` in `Desktop\viewport-audit\AUSTIN WEBSITE-2026-12-11`) and a `better-interface` review of sign-in → Food found 8 issues; they're filed as UX1–UX5 in the Beta table and section 3.1. No code change. | Rendered checks in a demo-mode copy built by the test harness (Python Playwright): every screen swept at 320–1920px; tab order, accessible names, contrast, target and input sizes on sign-in and Food at 390 and 1280px. Not verified: dialogs, dark mode, a real screen reader. |
 | 2026-12-11 | **Handoff tidy** | — | Alpha record archived to `docs/archive/TASKS_ALPHA.md`; this file trimmed to the beta; `docs/HANDOFF.md` rewritten for the next chat; `CLAUDE.md` updated. | Docs only, no code change. Checked: the archive is identical to the old `TASKS.md` (diff), and every task, open question, Needs Dan step and Found-during-work row carried over. Last full suite: 102 passed, 0 failed (Q15 fix). |
 | 2026-12-11 | **Beta plan** | — | Dan's beta list (stamps with rarest stays / 5 special / unlimited basic, own places only, a few designs; no leaderboard; wishlist; list → map; quick status and fixes; feed clean-up on undo; one shared map with duplicate matching; travel words; airplane loaders; address from name; map data) written as section 2b: F03–F16 plus R01–R05, in order. P03 replaced by F12–F14; Q20 and Q21 deferred; Brainstorm scope opened for stamps and the travel theme. | Plan only; no code change. Four open questions for Dan in 2b. |
