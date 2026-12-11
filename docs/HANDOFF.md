@@ -1,237 +1,180 @@
-# Taste Quest: handoff for the next Claude Code session
+# My Town: handoff from the alpha to the beta
 
-Written 2026-12-10 at the end of a long session, so a fresh session can pick up without the old chat.
-**Read this, then `CLAUDE.md`, then all of `TASKS.md`.** If this file and `TASKS.md` disagree, `TASKS.md` wins. It is the live record, and this file is a snapshot.
+Written 2026-12-10 at the end of the long **alpha** session. Dan called this the end of the alpha build: the next chat starts the **beta**.
+**Read this, then `CLAUDE.md`, then all of `TASKS.md`.** If this file and `TASKS.md` disagree, `TASKS.md` wins: it's the live record, and this file is a snapshot. The previous handoff (written before B18) is in git history.
 
 ---
 
 ## 1. What you're picking up
 
-**Taste Quest** is a static web app for Dan, the owner. It has:
+**My Town** (called **Taste Quest** until F02 on 2026-12-10) is Dan's food passport web app. It has:
 
-- a collapsible menu;
-- a **Food Map & Diary**: a Leaflet map plus a list of places, with visits, price, rating, notes, tags, filters and an address search;
-- an **Achievements** to-do list with custom badges and unlock animations;
-- **profiles and login**;
-- a **Players** page with a shared activity feed, a leaderboard and read-only player pages.
+- a **Food Map & Diary**: a Leaflet map and a list of places, with visits, photos, price, rating, notes, tags, filters, address search, Near me and Drop pin;
+- **Achievements**: a to-do list with a badge designer, steps, due dates, a Due soon tab, and goals that track the diary automatically;
+- **profiles and login**, including forgot password;
+- **Players**: a live activity feed with 🔥 reactions, a leaderboard with search, and read-only player pages with places, trophies and a map, where friends can copy a place with "Want to try";
+- **"Only me"** private notes and amounts, an **offline cache**, loading placeholders, and a passport and airport look.
 
 **How it's built and hosted**
 
 - Plain HTML/CSS/JS ES modules, with no framework and no build step.
-- Hosted on GitHub Pages from `main`: https://radarping.github.io/taste-quest/ (repo `RadarPing/taste-quest`).
-- Two backends behind one store interface (`js/store.js`):
-  - **`LocalStore`** is the demo mode. It keeps everything in browser localStorage under the key `tq-db-v1`, with the session in `tq-session`, plus two seeded demo players, `demo-maya` and `demo-leo`.
-  - **`FirebaseStore`** is online mode, using Firebase 10.12.2 Auth and Firestore from gstatic. The project ID is `taste-quest-744cb`.
-- **`js/config.js`** holds the real Firebase config on purpose: it isn't secret, and the security rules protect the data. Never commit `FIREBASE_CONFIG = null`. Use demo mode only locally, or through the test harness, which makes its own demo copy.
-
-**The current work** is the update plan in `TASKS.md`: bug fixes B01–B20, security rule S01, quality-of-life items Q01–Q21, and restaurant-data items R01–R05. Each task is done one at a time, tested, committed, recorded, and Dan is asked before the next one starts.
-
-**This folder is not "Album Walks".** The parent folder's `CLAUDE.md` describes another project; ignore it here. This folder's `CLAUDE.md` says the same.
+- **Live site:** https://radarping.github.io/taste-quest/, served by GitHub Pages from `main` of `RadarPing/taste-quest`. The repo, URL, Firebase project and all internal names (`tq-` localStorage keys, `window.tq`, the `taste-quest` launch config) still say Taste Quest. Only the visible name changed.
+- **Two backends behind one interface in `js/store.js`:**
+  - **`LocalStore`** is the demo mode. It keeps everything in localStorage `tq-db-v1` and includes demo players Maya and Leo.
+  - **`FirebaseStore`** is online mode: Firebase 10.12.2 from gstatic, project `taste-quest-744cb`.
+- **`js/config.js`** holds the real Firebase config on purpose. **Never commit `FIREBASE_CONFIG = null`.** The test harness makes its own demo copy.
+- **This folder is not "Album Walks".** Ignore the parent folder's `CLAUDE.md`.
 
 ---
 
-## 2. Where things stand (2026-12-10)
+## 2. Where things stand (end of alpha)
 
 **Git**
 
-- You're working on branch `update-2026-12`. The working tree is clean, apart from this new file.
-- **`main` is at `5be1150`**. That's live: Dan approved the merge and push. It includes T00, B02, B03, S01, B01, B11, B08, B04, B06, B05, B09, B10 and B12.
-- `update-2026-12` is **12 commits ahead of `main`** (B07, B13, B14, B15, B16, B17 and their records). **None of it is pushed.** Push only when Dan says so.
-  - The usual way: `git checkout main`, `git merge --ff-only update-2026-12`, `git push origin main`, then check out `update-2026-12` again.
-  - Afterwards, confirm the Pages build with `gh api repos/RadarPing/taste-quest/pages/builds/latest`. Wait for `built <hash>`.
+- You're working on branch `update-2026-12`. **Live `main` = `4924002`** (F02). The branch is ahead only by docs commits: the F02 push record and this handoff.
+- The alpha build is tagged **`v0.1.0-alpha`** on `4924002`. The tag is local only; push it only if Dan asks.
+- **How pushes were done this session**, each time only after Dan said "push":
+  1. `git push origin update-2026-12:main`.
+  2. Confirm with `curl -s "https://radarping.github.io/taste-quest/<changed file>?x=$RANDOM" | grep -c "<new code>"`. The Pages builds API lags behind, so curl is more reliable.
+  3. Add a "Push (Dan asked)" row to the Work log.
+- **Before pushing anything that needs new rules, Dan publishes the rules first.** He did that for Q15 and Q17.
 
-**Tasks: 19 of 48 done, 0 waiting on Dan, 29 not started.**
+**Tasks: 53 in the table. 37 Done, 8 Needs Dan, 8 Not started.**
 
 | Status | Tasks |
 | --- | --- |
-| Done | T00, B02, B03, S01, B07, B01, B11, B08, B04, B06, B05, B09, B10, B12, B13, B14, B15, B16, B17 |
-| Next (in table order) | **B18** keyboard access for cards and rows, then B19, B20, then Q01–Q21 (Q11 comes before Q10 in the table), then R01–R05 |
+| Done | T00, S01, B01–B11, B13–B20, Q01–Q13, Q18, F01, F02 |
+| **Needs Dan** (his check, or a console step) | **B12** (create the Firestore index: link and steps under B12), **Q14** (reset email arrives), **P01** (photos on iPhone), **P02** (friends' places, Want to try), **Q15** (🔥 online), **Q16** (live feed online), **Q17** (Only me online), **Q19** (offline on the phone) |
+| Not started (table order) | **Q20** installable app (PWA), **Q21** export/import my data, **R01–R05** restaurant data, and **P03** (an outline waiting on Dan's answers) |
 
-- S01 (Firestore rules) and B12 (a composite index on `activity`: `uid` asc, `at` desc) needed Firebase console steps. **Dan did both and reported they work online.** That report is recorded in the Work log.
-- **Test suite: 45 passed, 1 failed.** The single failure is **B18**'s own test: it is the next task, and it's the last test still failing from the T00 baseline. Every task so far has removed its tests from the failing list without breaking anything else.
+- Dan confirmed B19 (Drop pin) on his iPhone; it's Done.
+- **Dan reported that tapping other players didn't open their pages.** The cause was B12's missing Firestore index. A fix in `4121ce2` lets the page open anyway, with "Recent activity couldn't load right now" in place of the posts, until the index exists. I gave Dan the form values (composite; collection `activity`; `uid` Ascending, `at` Descending; scope Collection). He was going to create it; ask whether he did. Once it's done, B12 → Done.
+- **Rules Dan has published:** S01, P01 (photos), Q15 (reactions) and Q17 (private). The live `firestore.rules` should match the file. If something is refused online, first ask whether the latest file was published.
+- **Test suite: 101 passed, 0 failed** (`python tests/run_tests.py`, about 4–5 minutes).
 
-**Waiting on Dan right now:** only the go-ahead to start B18. He has said yes to every task in turn so far.
+**The last thing Dan asked for:** he said "Yes, start Q20", then stopped me before any work began, to move to this new chat. **Q20 is still `Not started` and untouched.** In the beta chat, start Q20 once Dan confirms. His last instruction was to start it, but check first, since he moved on.
 
-**Open item for Dan to decide:** "Found during work" in `TASKS.md` §5 has two items not yet made into tasks. Don't fix them unless Dan makes them tasks.
+**P03 ("Michelin Stars") waits on Dan.**
 
-- **Built-in names in data lookups** (found in B16). Lookups like `CATEGORIES[p.category]`, `STATUSES[...]` and `ANIMATIONS[...]` also match built-in names. For example, the category `constructor` shows `function Object() { [native code] }` as a pin emoji. The fix is the `own()` helper that's already in `ui.js`.
-- **Device clock for two timestamps** (found in B03). `doneAt` and `joinedAt` still come from the device clock in online mode.
+- The six open questions are in `TASKS.md` under P03.
+- For question 1 (the name), I offered "Taste Stars" and "My Top 3", but he hasn't answered.
+- "Michelin" is a trademark and shouldn't appear on screen. "Quest Stars" in the outline predates the rename. Something passport-flavoured, like "Stamps" or "Top 3 Destinations", may now fit better; offer that.
+
+**§5 "Found during work"** in `TASKS.md` has items Dan hasn't made into tasks. Don't fix them unless he says so:
+
+- the player map's +/− buttons slide over the sticky top bar;
+- the visit form has no "Discard changes?" question;
+- food page preferences are saved per browser, not per account;
+- built-in names in lookups (`CATEGORIES[...]` and similar; use `own()`);
+- `doneAt` and `joinedAt` come from the device clock.
+
+**Dashboard:** the alpha dashboard artifact is https://claude.ai/artifact/CRgghEGKGtNHMGfVBza2jM (Data type, slug `5c86d504-b8ed-49b8-91cb-aadd02d383b4`, dataset `datasets/tasks`). **Its data is from P02 and out of date.** To refresh it:
+
+1. Re-export with the script described in the old transcript (it splits on `|`), or write a new one.
+2. Upload the CSV.
+3. Run `db_write update` on `datasets/tasks` with `ifVersion`.
 
 ---
 
-## 3. How to work (the rules you must follow)
+## 3. Going into beta
 
-The full process is in `TASKS.md` §1, so read it. In short:
+Dan named the phase change but hasn't said what beta should include. **At the start of the beta chat, ask him in one question.** Suggested default (his call):
 
-1. **Start each session:** read `TASKS.md` in full, run `git status` and `git log --oneline -10`, and read the newest Work log row.
-2. **Pick the task:** resume one marked `In progress`; otherwise start the first `Not started` task in **table order** whose dependencies are `Done`. Tell Dan in one line which task you're starting.
-3. **Mark it:** set its status to `In progress` with the date in the Progress table.
-4. **Do the task:** follow its Steps and stay in scope. Log anything else you notice under §5 "Found during work"; don't fix it there.
-5. **Verify:**
-   - Run the task's test(s) **with and without the fix**. Stash `js/` to run them without it: `git stash push -q -- js/`, run, then `git stash pop -q`. They should fail without the fix and pass with it. If they fail for a different reason without the fix, say so honestly in the log.
-   - Then run the **full suite**. The only failures allowed are baseline tests for tasks not yet done.
-6. **Commit the code** as `"<ID>: <summary>"`.
-7. **Record it:** set the Progress row to `Done`, with the date and the short hash. Tick the Done-when boxes. Add a Work log row at the **top** of §4 saying what changed and **how it was verified**, with real numbers. Then commit `"docs: record <ID>"`.
-8. **Firebase console or phone steps:** set the status to `Needs Dan`, with exact numbered steps under the task. Mark it `Done` only after Dan confirms.
-9. **Don't push** unless Dan asks: pushing `main` updates the live site.
-10. **Then stop and ask Dan** whether to start the next task (name it). Don't chain tasks without asking.
-11. **Out of scope:** anything from the review's Brainstorm section (fog-of-war map, rarity tiers, themes, restyling, and so on).
+1. Close out the alpha checks: the B12 index, then his phone checks for Q14, P01, P02, Q15, Q16, Q17 and Q19. `docs/TEST_CHECKLIST.md` lists them all.
+2. Continue the table: Q20 → Q21 → R01–R05.
+3. P03, once he answers its questions.
+4. Any §5 items he promotes to tasks.
 
-**Commit trailer:** every commit message ends with the attribution line your session's system prompt asks for.
+He may also want friends testing it, a version label in the app, or a restyle follow-up. Don't assume any of these.
 
-**Dan's preferences seen in this session**
+The rules from `CLAUDE.md` and `TASKS.md` §1 carry over unchanged:
 
-- He reads progress over Remote Control (on his phone), so he may not see UI boxes. End each turn with a plain closing message: what changed, how it was verified, anything unverified, and a single question with its choices.
-- He's happy to approve one task at a time with "Yes, start X".
-- When he needs to do something, give short numbered steps. He didn't know how to start the local server; it turned out a preview server was already running.
+- one task at a time, in table order;
+- run tests with and without the change, then the full suite;
+- commit `"<ID>: summary"`, then `"docs: record <ID>"`;
+- **never push unless Dan asks**;
+- ask before starting the next task.
+
+New requests from Dan that aren't in the table become **F** tasks (F01, F02 so far): add a Progress row, then do them the same way.
+
+**Dan's working style**
+
+- He reads over **Remote Control on his phone**. End every turn with a plain closing message: what changed, how it was verified (real numbers), what isn't verified, and **one question with its choices** as the last line. Call the wrap-up tool first.
+- He approves step by step ("Yes, start X", "Yes, push"). Rules publishes are his job: give short numbered steps. **Don't create real accounts on the production Firebase.**
+- He likes quick turnarounds; F02 was "a quick five minute redesign". When his request is ambiguous, ask one short multiple-choice question. The name "My Town" came from asking.
 
 ---
 
 ## 4. Running and testing
 
-**Running the site locally**
-
-```
-python -m http.server 5173
-```
-
-Then open http://localhost:5173. ES modules need http, not `file://`.
-
-- This branch's `config.js` is in **online mode**, so a local server talks to the real Firebase project. `localhost` is an authorized domain by default.
-- **Don't create real accounts in the production Firebase yourself.** Dan does any online checks.
-- A preview server named `taste-quest` (port 5173) is set up in the app's launch config. Check `preview_list` before starting another.
-
-**The test suite**
-
-```
-python tests/run_tests.py            # whole suite
-python tests/run_tests.py B18        # only tests whose name starts with B18 (several prefixes allowed)
-```
-
-- It uses **Playwright 1.65.3** (Python) with its own Chromium. Leaflet 1.9.4 for the tests comes from `tests/node_modules` (`tests/package.json`). If it's missing, run `npm install` in `tests/`.
-- **How a run works:**
-  - It builds a throwaway copy of the site with `FIREBASE_CONFIG = null`, replacing only the real config line (a regex anchored at line start), and checks that the swap worked.
-  - It serves that copy on a random port and blocks all outside requests. Nominatim (the address search) is stubbed to return `[]`.
-  - It uses a fresh browser context for each test.
-- **Output:** one PASS/FAIL line per test, then a summary. Failing tests save a screenshot to `tests/screenshots/`, which git ignores.
-- A full run takes a few minutes, so use a long timeout (up to 500 s).
-
-**Harness API in `tests/run_tests.py`.** Write each test as `@test("<ID> description")` over `def _(h: Harness):`.
-
-| Helper | What it does |
-| --- | --- |
-| `h.page(ctx=None, **opts)` / `h.context()` | New page or context. Takes `timezone_id=...`, for example. Two pages in one context share localStorage, which is how the two-tab test works. |
-| `h.signup(p, name="Tester")` | Opens the site and signs up a fresh demo user, then waits until the app is ready |
-| `h.open(p, "#/food")`, `wait_ready(p)`, `go(p, "#/players")`, `reload(p)` | Navigation |
-| `add_place(p, name, **extra)`, `add_achievement(p, title, **extra)` | Write straight to the store. **Call `reload(p)` afterwards** so the page shows them. |
-| `list_mode(p)` | Sets the food page to List view (stored in localStorage, so reload after) |
-| `open_place(p, name)`, `open_add_place(p)`, `modals(p)` | Place popups, and a count of open popups |
-| `my_places / my_achievements / my_activity(p, type) / my_profile(p)` | Read the signed-in user's data from `tq.store.db` |
-| `slow_store(p, "update", 400)` | Delays a store method, to widen race windows |
-| `check(cond, msg)` | Assertion |
-| `window.__activeIntervals()`, `window.__mapCalls` | Init scripts that count live timers and `L.map` calls |
-| `h.errors` | Console and page errors collected for this test. Compare its length before and after an action. |
-| `rule_violations(db)` | A Python copy of the `firestore.rules` field limits, used by the S01 contract test. **Update it if you change the rules or what the app writes.** |
-
-The app exposes `window.tq` (the shared `ctx`), so tests can call `tq.store`, `tq.user`, `tq.profile` and so on.
+- **Local:** `python -m http.server 5173`, then http://localhost:5173. It runs in online mode, because the real config is committed. The `taste-quest` launch config in `.claude/launch.json` starts it.
+- **Tests:** `python tests/run_tests.py [name-substring ...]` uses Playwright (Python, Chromium) on a demo copy with outside requests blocked. Google Fonts are blocked too, so screenshots show fallback fonts.
+  - Helpers: `h.page`, `h.signup(p, name=)`, `go`, `reload`, `add_place` (writes straight to the store), `add_achievement`, `list_mode` (**call it, then `reload`**), `open_place`, `open_add_place`, `modals`, `my_places`, `check`, `rule_violations(db)`.
+  - Newer helpers: `friend_setup` (Alex with places, a photo and a trophy, then Bea), `tiny_jpeg`, `fire` / `fire_state` (Q15), `FAKE_LIVE` / `post` (Q16), `shared_place` / `private_docs` / `log_visit` (Q17), `SLOW_LIST` (Q18).
+- **`rule_violations(db)`** is a Python mirror of `firestore.rules`. It covers profiles, places, achievements, activity, photos, photoData, reactions and private. **Update it whenever the rules or the written data change.** Demo seed profiles (Maya, Leo) carry a `demo` key the rules would refuse, so check only the current user's data.
+- **F02's theme uppercases** headings, chips, badges and the page title. Read those in tests with `text_content` (DOM text), not `inner_text` (on-screen text).
+- **Screenshot scripts** I used are throwaway scripts in the session scratchpad. They import `run_tests` and use `build_site`, `serve` and `Harness`. Rewrite one when needed.
 
 ---
 
-## 5. Code map, including what this update added
+## 5. Code map (alpha)
 
 | File | Role |
 | --- | --- |
-| `index.html` | Shell: login screen, `#app`, menu, `#view`, `#modal-root`, toast root |
-| `js/app.js` | Boot, `ctx`, the auth screen, the `onAuth` handler, the menu, the **router** and the My Profile page |
-| `js/store.js` | `LocalStore` and `FirebaseStore`, both with the same interface |
-| `js/food.js` | Food map and list, filters, place popup, visit form, place editor, geocoding |
-| `js/achievements.js` | Achievement list, tabs and sort, ✓ toggle, steps, and the badge or icon designer |
-| `js/players.js` | Players feed and leaderboard (`renderPlayers`), and the player page (`renderPlayer`) |
-| `js/fx.js` | `iconHTML`, particles and the unlock celebration |
-| `js/ui.js` | Shared helpers (listed below) |
-| `firestore.rules` | **The only copy of the rules.** The README points to it. |
-| `css/styles.css` | All styles |
-| `docs/PROJECT_REPORT.md` | An earlier full report, with the source of commit `bdd73de` embedded as gzip+base64 |
+| `index.html` | Shell: login (passport card), `#app`, menu, `#view`, modal and toast roots |
+| `js/app.js` | Boot, `ctx` (`window.tq`), auth, menu, **router** (`navId` page boxes, Q18 placeholders, Q09 leave guard), My Profile edit page (`#/me`), the F01 My Profile link to `#/player/<uid>`, the Q13 due badge, Q19 sync toasts |
+| `js/store.js` | `LocalStore` and `FirebaseStore`, plus `openFirestore` and `settle` (Q19) |
+| `js/food.js` | Food map and list, filters (Q03), place popup, visit form, photos (P01), place editor, geocoding, Near me, Drop pin |
+| `js/private.js` | Q17: `stripPrivate`, `privatePart`, `mergePrivate`, `listMyPlaces`, `savePlace` |
+| `js/photos.js` | P01: `shrinkPhoto`, `thumbsHTML`, `openPhoto`, `wireThumbs` |
+| `js/placeview.js` | P02: `showPlaceReadOnly`, `wishlistCopy`, `alreadyHave` |
+| `js/achievements.js` | List, tabs and sort, steps, tracked goals (Q10, `checkTracked`), due soon (Q13), badge designer |
+| `js/players.js` | Feed (Q15 🔥, Q16 live) and leaderboard; player page (P02 tools, trophies, map, B12 fallback) |
+| `js/fx.js`, `js/ui.js` | Icons, celebrations; shared helpers (`esc`, `busy`, `onSave`, `toast(msg, ms, action)`, `openModal` with `isDirty`, `confirmBox`, `clickable`, `own`, `safeUrl`, `safeColor`, …) |
+| `css/styles.css` | All styles. **The F02 passport and airport theme is one override block at the end.** Adjust it there. |
+| `firestore.rules` | The only copy of the rules (Dan publishes it in the console) |
+| `docs/TEST_CHECKLIST.md` | Dan's live-site checklist |
 
-**Helpers in `ui.js`.** Use them rather than writing new ones.
+**Patterns that later work must keep**
 
-| Helper | What it's for |
-| --- | --- |
-| `esc` | Escaping for every bit of user text in HTML |
-| `safeColor(c, fallback)` | Only `#rrggbb` gets through (B02) |
-| `localDate()` / `today()` | Local `YYYY-MM-DD` (B05) |
-| `busy(btn, fn)` / `onSave(fn)` | One save per tap; `onSave` wraps an `onsubmit` handler (B04) |
-| `friendlyAuthError(err)` | Login error text (B13) |
-| `firstGraphemes(v, n)` / `limitGraphemes(input, n)` | Whole emoji; anything over 16 code points is dropped (B14) |
-| `own(obj, key)` | `Object.hasOwn` lookup (B16) |
-| `safeUrl(v)` | http(s) links only, and adds `https://` when missing (B17) |
-| `openModal` / `confirmBox` / `closeAllModals` | Popups. Open popups are kept in a `modalStack`, and one shared Escape listener closes only the top one (B09). |
-
-**Patterns this update introduced, which later tasks should keep**
-
-- **Router (`app.js`)**
-  - Every navigation increments `navId` and renders into a **fresh `.page` div** inside `#view`.
-  - A render that finishes after a newer navigation runs its own cleanup and leaves `#view` alone.
-  - Page modules check `view.isConnected` after every `await` (B01).
-  - Logout increments `navId`, runs cleanup, closes popups and clears `#view` (B08).
-  - After login with no hash, it uses `history.replaceState` and then a single `route()` (B11).
-- **Each page returns a cleanup function** (timers, maps). The player-page map cleanup also sets `map = null`. The first `fitBounds` uses `animate: false`, because removing a Leaflet map mid-animation throws.
-- **`LocalStore`** re-reads localStorage (`#refresh()`) right before every write and on the `storage` event, so two tabs don't overwrite each other (B10).
-- **Timestamps.** `FirebaseStore` writes `createdAt`, `updatedAt` and the activity `at` with `serverTimestamp()`. `fromDoc()` turns Firestore timestamps back into milliseconds. Feed text is clipped by `clipFeedText` to 200 characters without splitting graphemes (B03).
-- **Achievements**
-  - A first completion stores `firstUnlockedAt`. Only that first unlock posts to the feed; for older data, `doneAt` stands in when re-locking.
-  - Points go through `clampPoints` (whole number, 0–1000) (B07).
-  - The ✓ and step toggles go through an in-flight `Set` per achievement (B06).
-- **Player page.** It uses `store.listActivityFor(uid, 15)`. Firestore needs the `activity` index (`uid` asc, `at` desc), which now exists (B12).
-- **`defaultProfile`** caps the name at 30 characters, falling back to "Player". The place notes field has `maxlength="2000"`. Both exist so normal use never trips the S01 rules.
-
-**Firestore rules (S01, published by Dan)** check:
-
-- **profiles:** only known keys, name 1–30, bio ≤160, hex color, avatar ≤16;
-- **places:** name 1–80, notes ≤2000, hex color, `price` an integer 0–4, `rating` an integer 0–5, ≤500 visits, `uid` can't change;
-- **achievements:** title 1–60, `points` an integer 0–1000;
-- **activity:** known keys, type in [join, place, visit, goal, achievement], text ≤200, `at == request.time`.
-
-**If you add a field to `profiles` or `activity`, you must add it to the rules' `hasOnly` list and get Dan to republish**, or online saves will be refused.
+- **Every `FirebaseStore` write goes through `settle()`** (Q19). Otherwise Save hangs with no signal. Make new IDs on the device with `doc(collection(...))` plus `setDoc`; never use `addDoc`. A test checks the source for this.
+- **Every place write in `food.js` goes through `savePlace(store, cur, patch)`** (Q17), so private places never leak their notes or amounts. Read your own places with `listMyPlaces`.
+- **Pages return a cleanup function**, and check `view.isConnected` after every `await` (B01). The Players page cleanup stops the live listener and the poll timer.
+- **The feed:**
+  - `store.watchActivity(60, onChange, onError)` returns an unsubscribe function online, or `null` in demo mode, which means poll every 30 s.
+  - The leaderboard reloads only on page load and on Refresh.
+  - 🔥 counts come from `listReactions(ids)`, fetched only for new posts on live updates.
+- **New fields** on `profiles`, `activity` or new collections need rules changes plus a Dan publish. Push only after he publishes.
+- **Visible text** goes through `esc()`. Lookups keyed by saved data should use `own()`.
 
 ---
 
-## 6. Next task: B18 (to get you started)
+## 6. Next task: Q20 (when Dan confirms)
 
-From `TASKS.md`: make place cards, feed avatars and names, and leaderboard rows real `<button>` or `<a href>` elements, or give them `tabindex="0"`, `role="button"` and an Enter/Space handler. **Keep the current look.**
+From `TASKS.md`: add `manifest.json` (name, icons, theme color) and a small service worker that caches the app's own files, but not Firebase or map tiles. Check with Chrome's install prompt or Lighthouse.
 
-**Done when:**
+Notes for it:
 
-- the test "Tab reaches a place card and Enter opens it" passes; it's already in the suite and currently failing;
-- the same works for a leaderboard row. That's listed as a manual check, but you can probably automate it, as was done for B08's manual check.
-
-**Where the code is**
-
-- `food.js`: the place cards in list view (`.place-card`, opened by click).
-- `players.js`: feed rows (`[data-player]` on the avatar and name) and leaderboard rows (`.player-row[data-player]`), both handled with `el.onclick = () => ctx.go(...)`.
-- On the player page, `players.js` draws its own place cards with `cursor:default`. These aren't clickable, so leave them alone.
+- **Name:** **"My Town"**, with theme color navy `#14213d`. The background can be paper `#f4efe2`.
+- **Icons:** a ✈️ or 🛂 icon, as PNGs at 192 and 512 px, plus an `apple-touch-icon` for the iPhone home screen. iOS uses `apple-touch-icon` and `apple-mobile-web-app-*` meta tags.
+- **Scope:** the site lives at `/taste-quest/`, so use relative `start_url` and `scope` values (`./`). Register the service worker at `./sw.js`.
+- **Caching:** cache-first for the app shell, then update in the background. Bump a cache version on each release, so a push isn't stuck behind an old cache: Dan has been told "pull down to reload".
+- **Don't cache** gstatic Firebase, Firestore, Google Fonts or map tiles. Q19 already covers offline data.
+- **Tests:** Playwright can check that the manifest parses and the service worker registers on the demo copy. Dan checks "Add to Home Screen" on the iPhone, so the task ends as Needs Dan.
 
 ---
 
 ## 7. Environment quirks (Windows; Dan's PC)
 
-- **Shells:** the Bash tool is Git Bash and the PowerShell tool is Windows PowerShell 5.1.
-- **GitHub CLI** is at `C:\Program Files\GitHub CLI\gh.exe`, logged in as `RadarPing`. It may not be on PATH in Bash; call it by full path: `"/c/Program Files/GitHub CLI/gh.exe"`.
-- **Not installed:** the Firebase CLI and Java, so there's no Firestore emulator. Rules were checked with a Python contract test plus Dan's console checks.
-- **Line endings:** git has `core.autocrlf=true`, so the "LF will be replaced by CRLF" warnings are normal.
-- **Editing files with Python:**
-  - Use `with open(p, "w", encoding="utf-8", newline="\n") as f:`. Don't pass `newline="\\n"`. That once raised an error *after* the file had been opened for writing and emptied `README.md`; it was restored from git.
-  - **Bash heredocs containing JS template literals (backticks, `${...}`)** can trip Claude Code's safety check on shell commands. Write the edit script to the session's scratchpad folder with the Write tool and run it with `python <path> .` instead.
-  - Every edit script asserted `s.count(old) == 1` before replacing. Keep doing that.
-- **JS template literals:** HTML is built inside them, so a regex backslash in an HTML attribute must be doubled in the source. For example, `pattern=".*\\S.*"` renders as `.*\S.*`.
-
----
-
-## 8. Earlier history (before the TASKS.md work)
-
-- **Initial build.** Dan asked for a GitHub-hostable site with a collapsible menu, the food map and diary, and achievements with custom badges and animations, plus profiles, login and a multiplayer board. The site was built as Taste Quest.
-- **Setup:** git, the GitHub CLI, the repo and GitHub Pages were set up, then Firebase.
-- **First signup online** failed with `auth/operation-not-allowed`. Dan enabled Email/Password in Firebase Auth.
-- **`docs/PROJECT_REPORT.md`** was written: the request, the build, its limits and a code walkthrough, with the source of `bdd73de` embedded. The unpack steps were checked byte for byte.
-- **Evening date bug** (visit dates were UTC) was fixed in `88ed0ed`, before T00. B05 later only confirmed it and added a test.
-- **Then Dan said "read and follow the claude and tasks MD files"**, which started the TASKS.md process. For T00 he chose to write the test suite from scratch.
+- **Shells:** Bash is Git Bash; PowerShell is 5.1.
+- **GitHub CLI:** `"/c/Program Files/GitHub CLI/gh.exe"`, logged in as RadarPing.
+- **Not installed:** the Firebase CLI and Java, so there's no emulator. The rules are checked by the Python mirror and Dan's console.
+- **The "LF will be replaced by CRLF" warnings** are normal.
+- **Edit with Python scripts written to the session scratchpad.** Use the Write tool, then run `python <script> .`.
+  - Assert `s.count(old) == 1` before every replace, and write with `newline="\n"`.
+  - Bash heredocs with JS backticks or `${}` can trip the shell safety check.
+- **Two slips from this session to avoid:**
+  - Passing a bad `newline` value emptied `tests/run_tests.py`. It was restored from git at once.
+  - A `sed` meant to fix a script's search anchor also changed its replacement text, which wrote a wrong commit hash into a Work log row (fixed in `fb30941`).
+  - **Lesson:** after any scripted edit, run `git diff --stat` and read the changed lines.
+- **Sizes:** `TASKS.md` and `tests/run_tests.py` are large. Read them in parts, or search them, rather than whole.

@@ -1,12 +1,12 @@
-# Taste Quest (project instructions for Claude Code)
+# My Town (project instructions for Claude Code)
 
-This folder is **Taste Quest**, a static site (plain HTML/CSS/JS ES modules, no build step) hosted on GitHub Pages, with an optional Firebase backend. It is not the Album Walks project described in the parent folder's CLAUDE.md, so ignore those rules here.
+This folder is **My Town** (called Taste Quest until F02, 2026-12-10; the repo, URL and internal names still say taste-quest), a static site (plain HTML/CSS/JS ES modules, no build step) hosted on GitHub Pages, with an optional Firebase backend. It is not the Album Walks project described in the parent folder's CLAUDE.md, so ignore those rules here.
 
 ## The task list is TASKS.md
 
 All current work is planned and recorded in `TASKS.md`. Every session:
 
-1. Read `TASKS.md` in full before doing anything else, including section 1 ("How to work from this file").
+1. Read `docs/HANDOFF.md` (the latest snapshot: the alpha ended 2026-12-10, beta is next), then `TASKS.md` in full before doing anything else, including section 1 ("How to work from this file").
 2. Continue the task marked **In progress**; otherwise start the first **Not started** task, in table order, whose dependencies are **Done**.
 3. Work on **one task at a time**, follow its steps, and stay inside its scope.
 4. A task is **Done** only after every "Done when" check passes and the full test suite (`python tests/run_tests.py`) passes.
