@@ -56,20 +56,20 @@ A task is **Done** only when every **Done when** item passes:
 
 ## 2. Beta plan (Dan, 2026-12-11)
 
-**What My Town is (draft for F03; Dan approves the wording):** a travel passport for your own town. You collect **stamps** for the places you've been, keep a **wishlist** of where to go next, and see your friends' stamps on **one shared map**. No levels, no points, no leaderboard.
+**What My Town is (approved in F03; full brief and word list in `docs/BRIEF.md`):** a travel passport for your own town. Collect stamps for the food and drink destinations you've been to, keep a wishlist of where to go next, plan trips, and see your friends' stamps, whether they're across town or across the world. No levels, no points, no leaderboard. **Use the `docs/BRIEF.md` words in every new screen, toast, post and test.**
 
 **The beta is done when** every task below is Done, the map shows real restaurant data, and Dan has pushed and tagged `v0.2.0-beta`.
 
 **How we build fast**
 1. **Words first (F03).** One short brief and a word list (`docs/BRIEF.md`) before any UI work, so every later screen uses the travel words once instead of being renamed twice.
 2. **Quick wins next, no rules changes (B1).** Small, visible fixes that only touch the app's own files: Dan can check each one on his phone after a push.
-3. **Batch the database rules.** Every change that needs a `firestore.rules` publish (feed clean-up, rarest stays, stamps, shared places) is designed up front in F11, so Dan publishes **once per phase**, not once per task. Pushes wait for the publish, as before.
+3. **Batch the database rules.** Every change that needs a `firestore.rules` publish (feed clean-up, Best stamps, stamps, shared places) is designed up front in F11, so Dan publishes **once per phase**, not once per task. Pushes wait for the publish, as before.
 4. **Mock up only where the look is the question.** The stamp designer (F13) and the airplane loading screen (F10) get one page of 2–3 options for Dan to pick from before building. Everything else is built straight from the steps.
 5. **Map data before the shared map.** R01's restaurant snapshot gives every real place a stable ID (`osmId`), which makes matching duplicates (F15) far simpler and more reliable than matching names alone.
 6. **Same rules as the alpha:** one task at a time, a test for each, the full suite before Done, commit `"<ID>: …"`, never push unless Dan asks. Push and check on the phone at the end of each phase.
 
 **Open questions for Dan** (answer before the task that needs it; defaults in brackets)
-- **(a) Achievements and points, before F09.** With no leaderboard and no RPG words, what happens to Achievements? [Keep the to-do list as **"Trips"** (goals with steps and due dates), drop points and "unlocked"; finishing one says "Trip complete".]
+- ~~**(a) Achievements and points, before F09.**~~ **Answered by Dan in F03 (2026-12-11):** Achievements become **Trips** (legs, a Landing time, "Trip complete"); points and "unlocked" leave the screen; stored points stay in the data, unused (no rules change); the badge is now the trip's **patch**, kept in **Souvenirs**. See `docs/BRIEF.md`.
 - **(b) Basic stamps, before F14.** Is a basic stamp something you give by hand, or does every place marked Been there get one automatically? [By hand, one tap, unlimited.]
 - **(c) Shared map, before F15.** Does the shared map show every player's places (one pin per real place, with who has been there), or only merge your own duplicate copies? [Both: your copies merge, and the map shows one pin per real place with friends' stamps on it.]
 - **(d) Wishlist, before F07.** A separate Wishlist tab (places marked Want to try, plus ones copied from friends) is the plan. [Yes.]
@@ -78,7 +78,7 @@ A task is **Done** only when every **Done when** item passes:
 
 | ID | Task | Phase | Depends on | Status | Date | Commit |
 | --- | --- | --- | --- | --- | --- | --- |
-| F03 | Brief and word list (`docs/BRIEF.md`) | B0 Define | — | Not started | | |
+| F03 | Brief and word list (`docs/BRIEF.md`) | B0 Define | — | In progress | | |
 | F04 | Tapping a place in the list shows it on the map | B1 Quick wins | F03 | Not started | | |
 | F05 | Change a place's status, or fix its details, in one tap | B1 Quick wins | F03 | Not started | | |
 | F06 | Find the address from a place's name | B1 Quick wins | F03 | Not started | | |
@@ -92,7 +92,7 @@ A task is **Done** only when every **Done when** item passes:
 | UX4 | Phone-width fixes: Achievements tabs, feed rows | B1 Quick wins | F09 | Not started | | |
 | UX5 | A page title per screen; hover effects only with a mouse | B1 Quick wins | F09 | Not started | | |
 | F11 | Undone things leave the feed (+ the beta's rules design) | B2 Feed and rules | F09 | Not started | | |
-| F12 | Rarest stays: your top 3, edited slot by slot | B3 Stamps | F11 | Not started | | |
+| F12 | Best stamps: your top 3, edited slot by slot | B3 Stamps | F11 | Not started | | |
 | F13 | Stamp designer (placeholders first) | B3 Stamps | F11 | Not started | | |
 | F14 | Give stamps: 5 special, unlimited basic | B3 Stamps | F12, F13 | Not started | | |
 | R01 | Restaurant snapshot script | B4 Map data | F03 | Not started | | |
@@ -160,13 +160,13 @@ R01–R05's steps are in section 3.2.
 #### F11 · Undone things leave the feed (+ the beta's rules design)
 **Steps:**
 1. Feed posts get a reference to what they're about (`ref`: place, visit or trip ID). Deleting a visit or place, un-marking a trip, or Undo removes or brings back its post.
-2. Rules: the owner may delete their own posts, and `ref` is allowed. **In the same rules change, add everything B3 and F15 need** (rarest stays on the profile, stamps, stamp designs, shared place IDs), so Dan publishes once.
+2. Rules: the owner may delete their own posts, and `ref` is allowed. **In the same rules change, add everything B3 and F15 need** (Best stamps on the profile, stamps, stamp designs, shared place IDs), so Dan publishes once.
 3. Update `rule_violations(db)` to match.
 **Done when**
 - [ ] Test: delete a visit → its post is gone; Undo → it's back
 - [ ] `rule_violations` mirrors the new rules; Dan has published them (**Needs Dan**)
 
-#### F12 · Rarest stays: your top 3
+#### F12 · Best stamps: your top 3
 **Steps:** three slots on your passport page (My Profile → your public page). Each slot is edited directly: tap it, pick one of your places (search box), or clear it. Shown at the top of your page as three big cards; friends see them too. A deleted place leaves its slot empty.
 **Done when**
 - [ ] Test: set slot 2, reload, it's still there; a friend's view shows it; deleting the place empties the slot
@@ -178,7 +178,7 @@ R01–R05's steps are in section 3.2.
 - [ ] Test: design a stamp, save, reload; it draws the same
 
 #### F14 · Give stamps
-**Steps:** on your own places only: give a **basic** stamp (unlimited) or one of your **special** stamps (5 places in total can hold a special stamp), with an optional short note and the date. Stamps show on the card, popup, pin and your passport page; giving one posts to the feed. Rarest stays (F12) sit above them.
+**Steps:** on your own places only: give a **basic** stamp (unlimited) or one of your **special** stamps (5 places in total can hold a special stamp), with an optional short note and the date. Stamps show on the card, popup, pin and your passport page; giving one posts to the feed. Best stamps (F12) sit above them.
 **Done when**
 - [ ] Test: the 6th special stamp is refused with a clear message; basic stamps have no limit
 - [ ] A friend sees your stamps on your page and the shared map
@@ -215,24 +215,25 @@ Found by `viewport-audit` and a `better-interface` review of sign-in → Food. R
 
 ### 3.2 Restaurant data (R01–R05, from the alpha plan)
 
-**Goal:** show real restaurants, cafés, food trucks and bars on the food map, so Dan can add a place in two taps instead of typing it in.
+**Goal:** show real restaurants, cafés, food trucks and bars on the food map, so any traveller can add a destination in two taps instead of typing it in. **Cities (Dan, F03):** Austin; Atlanta and surrounding towns; Virginia Beach; Canberra and surrounding towns (Queanbeyan and the like). Adding a city must be repeatable.
 
-**Source decision:** use OpenStreetMap data from the Overpass API, but **fetch it once with a script and save it as a file in the repo**. The app must **not** query Overpass live from each visitor's browser. Overpass's usage policy counts every user of a website against one shared allowance, and asks regular uses to stay around 100 queries a day. A saved snapshot also loads faster and works offline. The data is © OpenStreetMap contributors (ODbL), so the map must show that attribution.
+**Source decision:** use OpenStreetMap data from the Overpass API, but **fetch it once with a script and save it as a file in the repo**. The app must **not** query Overpass live from each visitor's browser: the OpenStreetMap wiki says the public Overpass server is "for use by the OSM community only", that use in websites and apps is strongly discouraged, and that its response times are too long for direct user interaction (checked 2026-12-11). A saved snapshot also loads faster and works offline. The data is © OpenStreetMap contributors (ODbL), so the map must show that attribution.
 
 #### R01 · Restaurant snapshot script
 **Steps**
-1. Write `tools/fetch-restaurants.mjs` (Node 18+, run by hand, not by the site). It sends **one** Overpass query for the Austin area (a bounding box set at the top of the file) for nodes and ways with `amenity` = restaurant, cafe, fast_food, bar, pub, ice_cream or food_court. Use `out center tags;` so ways get a point.
-2. Keep only what the app needs, with short keys: `id` (for example `n123` or `w456`), `n` name, `la`/`lo` (5 decimals), `a` amenity, `c` cuisine, `ad` address built from `addr:housenumber`, `addr:street` and `addr:city`, `w` website, `p` phone. Drop entries with no name.
-3. Write `data/restaurants-austin.json` as `{ "fetched": "<date>", "source": "OpenStreetMap contributors, ODbL", "places": [...] }`. Print the count and file size.
-4. If the file is over about 1.5 MB, split it into grid tiles (`data/restaurants/<lat>_<lng>.json`, about 0.05° per tile) and write an index file listing the tiles.
+1. Write `data/cities.json`: a list of cities, each with an `id` (for example `austin`), a display name and a bounding box. Start with Austin, Atlanta (with surrounding towns), Virginia Beach and Canberra (with Queanbeyan and nearby towns).
+2. Write `tools/fetch-restaurants.mjs` (Node 18+, run by hand, not by the site). `node tools/fetch-restaurants.mjs <city-id>` fetches or refreshes one city; with no argument it lists the cities. It sends **one** Overpass query per city (waiting between cities if several are given) for nodes and ways with `amenity` = restaurant, cafe, fast_food, bar, pub, ice_cream or food_court. Use `out center tags;` so ways get a point.
+3. Keep only what the app needs, with short keys: `id` (for example `n123` or `w456`), `n` name, `la`/`lo` (5 decimals), `a` amenity, `c` cuisine, `ad` address built from `addr:housenumber`, `addr:street` and `addr:city`, `w` website, `p` phone. Drop entries with no name.
+4. Write each city as grid tiles (`data/restaurants/<city-id>/<lat>_<lng>.json`, about 0.05° per tile), each `{ "fetched": "<date>", "source": "OpenStreetMap contributors, ODbL", "places": [...] }`, plus `data/restaurants/index.json` listing every city's tiles and fetch date. Refreshing a city replaces only its own folder. Print the count and size per city.
 **Done when**
-- [ ] The script runs and the JSON is committed; count and size are in the log
-- [ ] Spot check: 5 known Austin spots (for example Franklin Barbecue, Ramen Tatsu-Ya) are in the file with sensible coordinates
+- [ ] The script runs for all four cities and the files are committed; count and size per city are in the log
+- [ ] Spot check: 5 known Austin spots (for example Franklin Barbecue, Ramen Tatsu-Ya) and 2 known spots in each other city are in the files with sensible coordinates
+- [ ] Adding a city is one entry in `data/cities.json` plus one command (checked by adding and removing a test city)
 
 #### R02 · "Discover" layer on the food map
 **Steps**
 1. Add a "🍽️ Discover" toggle to the food map toolbar. It's off by default, and its state is remembered.
-2. When it's turned on, load the snapshot once with `fetch("data/…")` (lazy, never on page load) and keep it in memory.
+2. When it's turned on, load only the tiles in view with `fetch("data/restaurants/…")` (lazy, never on page load; the index tells which tiles exist) and keep them in memory. Outside every city, show "No restaurant data here yet".
 3. Show only restaurants inside the visible map area, and only at zoom 14 or closer. Further out, show a hint: "Zoom in to see restaurants". Cap it at 300 markers per view.
 4. Draw them in their own Leaflet layer as small, plain dots, clearly different from Dan's own pins. Use one icon per amenity type (🍽️ ☕ 🚚 🍺 🍦). Redraw on `moveend`, waited out by 250 ms.
 5. Hide snapshot entries that are already one of the user's places: same `osmId`, or the same name within 50 m.
@@ -259,7 +260,7 @@ Found by `viewport-audit` and a `better-interface` review of sign-in → Food. R
 - [ ] Typing "franklin" and pressing Find offers Franklin Barbecue from the snapshot, with no Nominatim request (test checks network requests)
 
 #### R05 · Document the data refresh
-**Steps:** add a "Restaurant data" section to `README.md`: what the file is, the source and license, how to refresh it (`node tools/fetch-restaurants.mjs`, at most once a month), and how to change the area.
+**Steps:** add a "Restaurant data" section to `README.md`: what the files are, the source and license, how to refresh a city (`node tools/fetch-restaurants.mjs <city-id>`, at most once a month), and how to **add a city** (an entry in `data/cities.json`, finding its bounding box, then one command).
 **Done when**
 - [ ] README section written; Dan has read it
 
