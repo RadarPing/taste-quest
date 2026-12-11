@@ -2771,6 +2771,47 @@ def _(h: Harness):
     p.wait_for_selector(".toast:has-text('private notes')")
 
 
+SLOW_LIST = """ms => { const s = tq.store, real = s.list.bind(s);
+    s.list = (...a) => new Promise(ok => setTimeout(() => ok(real(...a)), ms)); }"""
+
+
+@test("Q18 a slow page shows placeholder cards, then the page; no placeholder left anywhere")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Tao")
+    add_place(p, "Slow Noodles"); list_mode(p); reload(p)
+    before = len(h.errors)
+    for route, ready in [("#/food", ".place-card"), ("#/achievements", "#a-list"), ("#/players", "#board .player-row"), ("#/me", "#me-form")]:
+        go(p, route); p.wait_for_selector(ready)
+        check(p.locator("#view .skeleton").count() == 0, f"placeholder left on {route}")
+    p.evaluate(SLOW_LIST, 900)
+    go(p, "#/achievements")
+    p.wait_for_selector("#view .skeleton[role=status] .sk-card", state="visible")
+    check(p.locator("#view .skeleton .sk-card").count() == 3, "expected 3 placeholder cards")
+    check(p.inner_text("#view .skeleton .sr-only") == "Loading…", "no screen-reader text")
+    p.wait_for_selector("#a-list")
+    check(p.locator("#view .skeleton").count() == 0, "placeholder stayed after the page drew")
+    # Leaving a slow page for another one: the new page has no placeholder once drawn.
+    go(p, "#/food"); go(p, "#/me"); p.wait_for_selector("#me-form"); p.wait_for_timeout(1100)
+    check(p.locator("#view .skeleton").count() == 0 and p.locator("#me-form").count() == 1, "slow page leaked into the next")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("Q18 a page that fails to load shows its error, never the placeholder")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Uma")
+    p.evaluate("""() => { tq.store.list = () => new Promise((_, no) => setTimeout(() => no(new Error('Offline right now')), 400)); }""")
+    go(p, "#/achievements")
+    p.wait_for_selector("#view .skeleton")
+    p.wait_for_selector("#view :text('Something broke loading this page')")
+    check(p.locator("#view .skeleton").count() == 0, "placeholder still up after the error")
+    # A page that draws nothing at all (here: a stub) doesn't keep it either.
+    p.evaluate("""() => { tq.store.list = () => new Promise(ok => setTimeout(() => ok([]), 300)); }""")
+    go(p, "#/food")
+    p.wait_for_function("() => !document.querySelector('#view .skeleton')", timeout=4000)
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

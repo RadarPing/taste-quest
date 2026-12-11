@@ -179,6 +179,10 @@ async function route() {
   const page = document.createElement("div");
   page.className = "page";
   view.append(page);
+  // Q18: placeholder cards until the page draws itself (it replaces them). They fade in after
+  // a moment, so a quick page never flashes them; the router clears any left after an error.
+  page.innerHTML = `<div class="skeleton" role="status"><span class="sr-only">Loading…</span>
+    ${`<div class="sk-card"><div class="sk-line w60"></div><div class="sk-line w90"></div><div class="sk-line w40"></div></div>`.repeat(3)}</div>`;
   const titles = { food: "🗺️ Food Map & Diary", achievements: "🏆 Achievements", players: "👥 Players", player: "👤 Player", me: "🙂 My Profile" };
   if (mine) titles.player = "🙂 My Profile";
   titles.me = "✏️ Edit profile";
@@ -197,6 +201,7 @@ async function route() {
     page.innerHTML = `<div class="empty"><div class="big">😵</div><p>Something broke loading this page.</p><pre class="muted">${esc(e.message)}</pre></div>`;
   }
   if (nav !== navId) { done?.(); return; } // stale: stop its timers/maps, leave #view alone
+  page.querySelector(":scope > .skeleton")?.remove(); // Q18: never left up
   cleanup = done;
   view.focus({ preventScroll: true });
 }

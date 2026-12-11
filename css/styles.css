@@ -420,6 +420,13 @@ input[type="checkbox"] { width: auto; accent-color: var(--pink); }
 @keyframes glow { 50% { box-shadow: 0 0 0 10px rgba(255, 201, 60, .5), 0 0 60px rgba(255, 201, 60, .9); } }
 @keyframes wiggle { 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
 
+/* Q18: loading placeholders */
+.skeleton { display: grid; gap: 14px; max-width: 720px; animation: sk-in .2s ease .15s both; }
+.sk-card { background: var(--card); border-radius: var(--radius-sm); box-shadow: var(--shadow); padding: 16px; display: grid; gap: 10px; }
+.sk-line { height: 12px; border-radius: 999px; background: linear-gradient(90deg, var(--bg-2) 25%, var(--line) 50%, var(--bg-2) 75%); background-size: 200% 100%; animation: sk-shine 1.2s linear infinite; }
+.sk-line.w40 { width: 40%; } .sk-line.w60 { width: 60%; height: 16px; } .sk-line.w90 { width: 90%; }
+@keyframes sk-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sk-shine { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
