@@ -107,7 +107,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 | Q15 | Reactions on feed posts | 5 QOL accounts | S01 | Needs Dan | 2026-12-10 | 33972dc |
 | Q16 | Live feed with `onSnapshot` | 5 QOL accounts | B01, B08 | Needs Dan | 2026-12-10 | 49326fb |
 | Q17 | Private notes and amounts | 5 QOL accounts | S01 | Needs Dan | 2026-12-10 | a6ce3e7 |
-| Q18 | Loading states | 5 QOL everywhere | B01 | Not started | | |
+| Q18 | Loading states | 5 QOL everywhere | B01 | Done | 2026-12-10 | 6f948cd |
 | Q19 | Firestore offline cache | 5 QOL everywhere | T00 | Not started | | |
 | Q20 | Installable app (PWA) | 5 QOL everywhere | T00 | Not started | | |
 | Q21 | Export / import my data | 5 QOL everywhere | T00 | Not started | | |
@@ -454,6 +454,8 @@ Each item below needs a test or a written manual check in its log entry.
 
 **Everywhere**
 - **Q18 · Loading states.** Show a skeleton card in `#view` while a page loads. It must never stay up after an error.
+  - [x] A slow page shows 3 placeholder cards (with "Loading…" for screen readers), then the page; none left on any page; a slow page left for another doesn't leak into it (test)
+  - [x] A page that fails shows its error and no placeholder; a page that draws nothing still loses it (test)
 - **Q19 · Firestore offline cache.** Use `initializeFirestore` with `persistentLocalCache()`, so the app opens instantly and works with no signal. Dan checks online.
 - **Q20 · Installable app.** Add `manifest.json` (name, icons, theme color) and a small service worker that caches the app's own files (not Firebase or map tiles). Check with Chrome's install prompt or Lighthouse.
 - **Q21 · Export / import my data.** "Download my data" on My Profile writes a JSON file of your profile, places and achievements. "Import" reads that file into the current account, skipping duplicates. This also moves demo data into Firebase.
@@ -518,6 +520,7 @@ Newest at the top. One row per finished (or blocked) task.
 
 | Date | Task | Commit | What changed | How it was verified |
 | --- | --- | --- | --- | --- |
+| 2026-12-10 | Q18 | 6f948cd | The router (`app.js`) puts 3 placeholder cards (`.skeleton` with `role=status` and a screen-reader "Loading…") into each new page box before the page loads. Pages replace them when they draw; the error message replaces them too; and after a render the router removes any still left. They fade in after 0.15 s, so quick pages don't flash; the shimmer follows the reduced-motion rule. CSS uses the site's colour tokens, so dark mode works. | New tests "Q18 a slow page shows placeholder cards, then the page; no placeholder left anywhere" and "Q18 a page that fails to load shows its error, never the placeholder"; both fail without the change and pass with it. Phone screenshot looks right. **Full suite: 99 passed, 0 failed.** Not pushed. |
 | 2026-12-10 | Push (Dan asked) | 696cb0c | Pushed Q17 (`main` 8303fd2 → 696cb0c). Dan said he published the Q17 rules before this push. No `js/config.js` changes. | The live `js/private.js` is served. Dan's online check is still open (steps under Q17). |
 | 2026-12-10 | Q17 | a6ce3e7 | "🔒 Only me" per place, in the place form. Private places keep their notes, plus each visit's amount spent **and visit note** (Claude's reading of "notes"), in `private/{uid}/places/{placeId}` = `{notes, visits: {visitId: {spent, note}}}`. The shared place keeps them blank, so other players never receive them. New `js/private.js`: `stripPrivate`, `privatePart`, `mergePrivate`, `listMyPlaces` (merges for the owner; if the private copies fail to load, shared copies plus the toast "Your private notes couldn't load right now") and `savePlace` (private: private copy first, so a failure loses nothing, then the blanked shared copy; unticking: shared copy gets everything back, then the private copy is removed). Every place write in `food.js` (add, edit, log, edit and delete visit, Undo) goes through `savePlace`; deleting a place removes its private copy. Stores: `listPrivate(uid)` (only your own; others get {}) and `setPrivate(placeId, data or null)`. **Rules:** owner-only read, write and delete; keys notes and visits; notes ≤ 2000; visits a map of ≤ 500. The popup says "🔒 Only me…". Your own public page (F01) shows what friends see. Status **Needs Dan**: publish the rules (steps under Q17). | New tests: "Q17 Only me keeps a place's notes and amounts from other players, through visits and edits", "Q17 turning Only me off shares them again; deleting the place removes the private copy", "Q17 if private notes can't load, the Food page still opens and says so". All three fail without the change and pass with it; the rules mirror checks private copies. Phone screenshot of the form looks right. **Full suite: 97 passed, 0 failed.** Not pushed. |
 | 2026-12-10 | Push (Dan asked) | 8303fd2 | Pushed Q16 (`main` 400e2ff → 8303fd2). No `firestore.rules` or `js/config.js` changes. | The live `js/store.js` has `watchActivity`. Dan's live-feed check is still open (steps under Q16). |
