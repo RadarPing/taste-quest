@@ -75,6 +75,10 @@ a { color: var(--blue); }
 .btn-ghost { background: transparent; }
 .btn-danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); background: transparent; }
 .btn-sm { padding: .35em .75em; font-size: .85rem; }
+/* F05: one-tap status buttons (popup and details); the pressed one also gets a check, not just a color */
+.status-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: .4rem 0 .6rem; }
+.status-pick .btn { justify-content: center; }
+.status-pick [aria-pressed="true"]::after { content: " ✓"; }
 .btn-block { width: 100%; }
 .icon-btn {
   width: 44px; height: 44px; border-radius: 14px; border: 0; background: var(--card);

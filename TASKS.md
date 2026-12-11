@@ -80,7 +80,7 @@ A task is **Done** only when every **Done when** item passes:
 | --- | --- | --- | --- | --- | --- | --- |
 | F03 | Brief and word list (`docs/BRIEF.md`) | B0 Define | — | Done | 2026-12-11 | bd0c14c |
 | F04 | Tapping a place in the list shows it on the map | B1 Quick wins | F03 | Done | 2026-12-11 | 210ed67 |
-| F05 | Change a place's status, or fix its details, in one tap | B1 Quick wins | F03 | Not started | | |
+| F05 | Change a place's status, or fix its details, in one tap | B1 Quick wins | F03 | In progress | | |
 | F06 | Find the address from a place's name | B1 Quick wins | F03 | Not started | | |
 | F07 | Wishlist tab | B1 Quick wins | F03 | Not started | | |
 | F08 | Remove the leaderboard | B1 Quick wins | F03 | Not started | | |
@@ -308,6 +308,7 @@ Problems noticed while working on something else. Don't fix them inside another 
 
 | Date | Found while | File and line | What was seen |
 | --- | --- | --- | --- |
+| 2026-12-11 | F05 (interface review) | `js/ui.js:12` (`toast(msg, ms, action)`); callers in `js/food.js` (visit Undo 5 s, status Undo 6 s) | Toasts with an **Undo** button disappear on a timer. A keyboard or screen-reader user may not reach Undo in time (WCAG 2.2.1 Timing Adjustable): a toast that carries an action should stay until it's used or dismissed, or pause while focused or hovered. Systemic (one helper); F05 used it as the alpha's Undo toasts do. |
 | 2026-12-11 | F04 (Dan's answer: not in F04) | `js/food.js` (`draw`, `drawMap`, `drawList`), `css/styles.css` | On wide screens the list and the map could sit side by side, so a tap on a card moves the map without leaving the list. F04 kept the phone flow (switch to Map, then back to the scrolled list). A layout change; Dan decides whether it becomes a task. |
 | 2026-12-10 | P02 (screenshots) | `js/players.js` (`#player-map`), `css/styles.css` | On a player's page, scrolling down slides the map's +/− zoom buttons over the sticky top bar (phone and desktop). Leaflet's controls have a high `z-index`; the top bar needs a higher one, or the map box needs `isolation: isolate`. The food page map may do the same. |
 | 2026-12-10 | P01 | `js/food.js` (`showPlace`: the visit form) | The place popup has no Q09 "Discard changes?" question: closing it after typing a visit, or after picking photos, loses them without asking. Q09 covered the place, achievement and profile forms, not the visit form. |

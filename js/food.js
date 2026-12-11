@@ -201,20 +201,26 @@ export async function renderFood(view, ctx) {
     }
     layer.clearLayers();
     const pinned = list.filter(p => p.lat != null && p.lng != null);
-    let focusMarker = null, focusPlace = null, focusOpen = null;
+    let focusMarker = null, focusPlace = null, focusOpen = null, reopen = null;
     for (const p of pinned) {
       const icon = L.divIcon({ className: "", iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -34],
         html: `<div class="place-pin" style="background:${safeColor(p.color)}"><span>${esc(p.emoji || CATEGORIES[p.category] || "📍")}</span></div>` });
       const m = L.marker([p.lat, p.lng], { icon, title: p.name }).addTo(layer);
       const pop = document.createElement("div");
       pop.innerHTML = `<h3>${esc(p.name)}</h3><div>${priceTag(p.price)} · ${stars(p.rating)}</div>
-        <div class="muted" style="margin:.3rem 0">${esc(p.category || "")} · ${STATUSES[p.status] || ""}</div>
+        <div class="muted" style="margin:.3rem 0">${esc(p.category || "")}</div>
+        ${statusPick(p)}
         <button class="btn btn-sm btn-primary" data-pop="open">Open</button>
-        <button class="btn btn-sm btn-blue" data-pop="visit">＋ Log visit</button>`;
+        <button class="btn btn-sm btn-blue" data-pop="visit">＋ Log visit</button>
+        <button class="btn btn-sm" data-pop="fix">✏️ Fix details</button>`;
       pop.querySelector("[data-pop=open]").onclick = () => showPlace(p);
       pop.querySelector("[data-pop=visit]").onclick = () => { map?.closePopup(); showPlace(p, { logVisit: true }); }; // Q02
-      m.bindPopup(pop);
+      pop.querySelector("[data-pop=fix]").onclick = () => { map?.closePopup(); editPlace(p); }; // F05
+      wireStatus(pop, p); // F05
+      // F05: the popup is taller now; keep it clear of the zoom, Near me and Drop pin buttons at the map's top
+      m.bindPopup(pop, { autoPanPaddingTopLeft: [10, 64] });
       if (p.id === focusId) { focusMarker = m; focusPlace = p; focusOpen = pop.querySelector("[data-pop=open]"); }
+      if (p.id === reopenId) reopen = { m, pop };
     }
     focusId = null;
     // B01: no zoom animation on first view; removing a map mid-animation throws in Leaflet.
@@ -224,6 +230,10 @@ export async function renderFood(view, ctx) {
       focusMarker.openPopup();
       $(".map-wrap", body)?.scrollIntoView({ block: "center" });
       focusOpen?.focus({ preventScroll: true }); // the tapped card is gone; keep keyboard focus on the popup (WCAG 2.4.3)
+    } else if (reopen) {
+      // F05: a status change redrew the pins; open the same popup again, focus on the new status
+      reopen.m.openPopup();
+      reopen.pop.querySelector("[aria-pressed=true]")?.focus({ preventScroll: true });
     } else if (fit && pinned.length) map.fitBounds(layer.getBounds().pad(0.2), { maxZoom: 15, animate: false });
     const missing = list.length - pinned.length;
     $(".map-missing", body)?.remove();
@@ -281,6 +291,40 @@ export async function renderFood(view, ctx) {
     draw();
   }
 
+  // F05: the four statuses as one-tap buttons; the current one is pressed
+  const statusPick = (p) => `<div class="status-pick" role="group" aria-label="Status">${Object.entries(STATUSES).map(([k, v]) =>
+    `<button type="button" class="btn btn-sm${k === p.status ? " btn-primary" : ""}" data-status="${k}" aria-pressed="${k === p.status}">${esc(v)}</button>`).join("")}</div>`;
+  // busy() disables the button while saving, which drops keyboard focus. The details view puts it back on the
+  // pressed status (WCAG 2.4.3); the map popup is redrawn and drawMap focuses the new one instead.
+  const wireStatus = (root, p, { refocus = false } = {}) => $$("[data-status]", root).forEach(b => b.onclick = () => busy(b, () => setStatus(p.id, b.dataset.status))
+    .then(() => { if (refocus && b.isConnected) $("[aria-pressed=true]", root)?.focus({ preventScroll: true }); }));
+  const markStatus = (root, status) => $$("[data-status]", root).forEach(b => {
+    const on = b.dataset.status === status;
+    b.setAttribute("aria-pressed", String(on)); b.classList.toggle("btn-primary", on);
+  });
+  let reopenId = null; // F05: the map popup to open again after a status change
+
+  // F05: save a status at once, with Undo in the toast. No feed post (Dan): F11 handles the feed.
+  async function setStatus(id, status, { undo = true } = {}) {
+    try {
+      const cur = places.find(x => x.id === id);
+      if (!cur || cur.status === status) return;
+      const old = cur.status || "wishlist";
+      await savePlace(store, cur, { status }); // Q17
+      if (placePopup?.id === id) placePopup.setStatus(status);
+      reopenId = id;
+      await reload();
+      reopenId = null;
+      checkTracked(ctx); // Q10: Been there may reach a goal
+      if (undo) toast(`Marked ${STATUSES[status]}`, 6000, { label: "Undo", run: () => setStatus(id, old, { undo: false }) });
+      else toast("Status put back ↩️");
+    } catch (err) {
+      reopenId = null;
+      console.warn("Status not saved", err);
+      toast("Couldn't save the status. Try again.");
+    }
+  }
+
   async function reload() {
     places = await listMyPlaces(store, user.uid, privFail);
     if (!view.isConnected) return; // B01
@@ -311,6 +355,7 @@ export async function renderFood(view, ctx) {
   }
 
   function showPlace(p, { logVisit = false } = {}) {
+    let pbody = null; // F05: so a status change can update this view in place
     const close = openModal({
       focus: logVisit ? "#visit-form [name=dish]" : undefined, // Q02: straight to the visit form
       onClose: () => { if (placePopup?.close === close) placePopup = null; },
@@ -322,8 +367,9 @@ export async function renderFood(view, ctx) {
         body.innerHTML = `
           <div class="meta" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
             ${priceTag(p.price)} ${stars(p.rating)} <span class="chip">${esc(p.category || "")}</span>
-            <span class="chip">${esc(STATUSES[p.status] || "")}</span> ${p.favorite ? `<span class="chip">💖 Favorite</span>` : ""}
+            ${p.favorite ? `<span class="chip">💖 Favorite</span>` : ""}
           </div>
+          ${statusPick(p)}
           ${p.address ? `<p>📍 ${esc(p.address)} · <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${q}">Directions ↗</a></p>` : ""}
           ${safeUrl(p.website) ? `<p>🔗 <a target="_blank" rel="noopener" href="${esc(safeUrl(p.website))}">${esc(p.website)}</a></p>` : ""}
           ${p.phone ? `<p>📞 ${esc(p.phone)}</p>` : ""}
@@ -359,10 +405,11 @@ export async function renderFood(view, ctx) {
           </div>
           <div class="modal-foot">
             <button class="btn btn-danger" id="del-place">Delete</button><span class="spacer"></span>
-            <button class="btn" id="edit-place">✏️ Edit</button>
+            <button class="btn" id="edit-place">✏️ Fix details</button>
           </div>`;
         let vr = 0;
         ratingInput($("#visit-rating", body), 0, v => vr = v);
+        pbody = body; wireStatus(body, p, { refocus: true }); // F05
 
         // P01: this place's photos (thumbnails), loaded after the popup opens
         let placePhotos = [];
@@ -489,7 +536,9 @@ export async function renderFood(view, ctx) {
         });
       },
     });
-    placePopup = { id: p.id, close };
+    // F05: setStatus keeps this view (and p, which the visit form reads) in step without closing it,
+    // so a half-typed visit isn't lost
+    placePopup = { id: p.id, close, setStatus: (s) => { p.status = s; if (pbody) markStatus(pbody, s); } };
   }
 
   /* ---------- add / edit ---------- */

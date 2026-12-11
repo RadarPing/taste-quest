@@ -2983,6 +2983,94 @@ def _(h: Harness):
     check(p.evaluate("document.activeElement?.textContent.includes('Spot 13')"), "tapped card doesn't have focus")
 
 
+def open_pin(p: Page, name: str) -> None:
+    """Map view: tap a place's pin and wait for its popup."""
+    p.click(f"#food-map .leaflet-marker-icon[title={json.dumps(name)}]")
+    p.wait_for_selector(f".leaflet-popup:has-text({json.dumps(name)})")
+
+
+def wishlist_stat(p: Page) -> str:
+    return p.evaluate("[...document.querySelectorAll('#food-stats .stat')].find(s => s.textContent.includes('wishlist')).querySelector('b').textContent")
+
+
+@test("F05 a status tap in the map popup saves at once; stats update and the popup stays open")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    pid = add_place(p, "Status Spot", status="wishlist")
+    reload(p); go(p, "#/food")
+    check(wishlist_stat(p) == "1", "wishlist stat before")
+    open_pin(p, "Status Spot")
+    check(p.get_attribute(".leaflet-popup [data-status=wishlist]", "aria-pressed") == "true", "current status isn't pressed")
+    p.click(".leaflet-popup [data-status=visited]")
+    p.wait_for_function("id => tq.store.db.places[id].status === 'visited'", arg=pid)
+    p.wait_for_selector(".leaflet-popup [data-status=visited][aria-pressed=true]")
+    p.wait_for_timeout(400)  # Leaflet fades the old popup out over 200 ms
+    check(p.locator(".leaflet-popup").count() == 1, f"popup didn't stay open: {p.locator('.leaflet-popup').count()} popups")
+    check(p.evaluate("document.activeElement?.matches('.leaflet-popup [data-status=visited]')"), "focus isn't on the new status")
+    check(wishlist_stat(p) == "0", f"wishlist stat after: {wishlist_stat(p)}")
+    p.wait_for_selector(".toast:has-text('Marked') .toast-action:has-text('Undo')")
+    check(my_activity(p, "place") == [] and my_activity(p, "visit") == [], "a status change posted to the feed")
+    check(len(h.errors) == 0, f"console errors: {h.errors}")
+
+
+@test("F05 a status filter hides the place after a tap, and Undo brings it back")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    pid = add_place(p, "Filter Spot", status="wishlist")
+    reload(p); go(p, "#/food")
+    p.click("#f-toggle"); p.select_option("#f-status", "wishlist"); p.click("#f-toggle")
+    open_pin(p, "Filter Spot")
+    p.click(".leaflet-popup [data-status=nope]")
+    p.wait_for_function("id => tq.store.db.places[id].status === 'nope'", arg=pid)
+    p.wait_for_selector("#food-map .leaflet-marker-icon[title='Filter Spot']", state="detached")
+    p.click(".toast .toast-action:has-text('Undo')")
+    p.wait_for_function("id => tq.store.db.places[id].status === 'wishlist'", arg=pid)
+    p.wait_for_selector("#food-map .leaflet-marker-icon[title='Filter Spot']")
+    p.wait_for_selector(".toast:has-text('Status put back')")
+
+
+@test("F05 a status tap in the details view saves without closing it or losing a half-typed visit")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    pid = add_place(p, "Detail Spot", status="wishlist", lat=None, lng=None)
+    list_mode(p); reload(p); go(p, "#/food")
+    open_place(p, "Detail Spot")
+    p.fill("#visit-form [name=dish]", "Half typed")
+    p.focus(".modal [data-status=regular]"); p.keyboard.press("Enter")
+    p.wait_for_function("id => tq.store.db.places[id].status === 'regular'", arg=pid)
+    p.wait_for_selector(".modal [data-status=regular][aria-pressed=true]")
+    check(modals(p) == 1, "the details view closed")
+    check(p.input_value("#visit-form [name=dish]") == "Half typed", "the half-typed visit was lost")
+    check(p.get_attribute(".modal [data-status=wishlist]", "aria-pressed") == "false", "old status still pressed")
+    check(p.evaluate("document.activeElement?.matches('.modal [data-status=regular]')"),
+          f"keyboard focus moved to {p.evaluate('document.activeElement?.outerHTML.slice(0, 60)')}")
+    # A visit logged now keeps Regular (only Want to try turns into Been there)
+    p.click("#visit-submit")
+    p.wait_for_function("id => tq.store.db.places[id].visits.length === 1", arg=pid)
+    check(p.evaluate("id => tq.store.db.places[id].status", pid) == "regular", "logging a visit undid the new status")
+
+
+@test("F05 Fix details opens the editor with the place filled in, from the popup and the details view")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Fixable Diner", address="9 Fix St", category="Tacos")
+    reload(p); go(p, "#/food")
+    open_pin(p, "Fixable Diner")
+    p.click(".leaflet-popup [data-pop=fix]")
+    p.wait_for_selector("#place-form")
+    check(p.input_value("#place-form [name=name]") == "Fixable Diner" and p.input_value("#place-form [name=address]") == "9 Fix St"
+          and p.input_value("#place-form [name=category]") == "Tacos", "editor isn't filled in (popup)")
+    p.keyboard.press("Escape"); p.wait_for_selector("#place-form", state="detached")
+    open_place(p, "Fixable Diner")
+    p.click("#edit-place:has-text('Fix details')")
+    p.wait_for_selector("#place-form")
+    check(p.input_value("#place-form [name=name]") == "Fixable Diner", "editor isn't filled in (details)")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #
