@@ -3038,6 +3038,8 @@ def _(h: Harness):
     pid = add_place(p, "Detail Spot", status="wishlist", lat=None, lng=None)
     list_mode(p); reload(p); go(p, "#/food")
     open_place(p, "Detail Spot")
+    # the details view focuses its first field 50 ms after opening; wait for that, or it can steal focus later
+    p.wait_for_function("!!document.activeElement?.closest('.modal')")
     p.fill("#visit-form [name=dish]", "Half typed")
     p.focus(".modal [data-status=regular]"); p.keyboard.press("Enter")
     p.wait_for_function("id => tq.store.db.places[id].status === 'regular'", arg=pid)
@@ -3186,6 +3188,185 @@ def _(h: Harness):
     p.click("#geo")
     p.wait_for_selector("#geo-results [data-i]")
     check(len(asked) == 1 and "viewbox=" in asked[0] and "bounded=1" not in asked[0], f"address search: {asked}")
+
+
+def wish_names(p: Page) -> list[str]:
+    """The Wishlist rows' names, top to bottom (DOM text, not the F02 capitals)."""
+    return p.eval_on_selector_all(".wish-row h3", "els => els.map(e => e.textContent.replace(/^\\S+\\s+/, '').trim())")
+
+
+def add_places_in_order(p: Page, *places: tuple) -> list[str]:
+    """Adds places one by one, a little apart, so their createdAt order is certain."""
+    ids = []
+    for name, extra in places:
+        ids.append(add_place(p, name, **extra))
+        p.wait_for_timeout(15)
+    return ids
+
+
+@test("F07 the Wishlist shows Want to try destinations newest first; Been there takes one off and Undo puts it back")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    old = add_places_in_order(p, ("Old Wish", {}), ("Visited Spot", {"status": "visited"}),
+                              ("Pinless Wish", {"lat": None, "lng": None, "address": ""}))[0]
+    add_place(p, "New Wish", address="900 E 11th St, Austin, Texas, 78702, United States")
+    reload(p); go(p, "#/wishlist")
+    p.wait_for_selector(".wish-row")
+    check(p.text_content("#page-title") == "✈️ Wishlist", f"title: {p.text_content('#page-title')}")
+    check(p.locator(".nav-link.active[data-route=wishlist]").count() == 1, "Wishlist isn't the active menu link")
+    names = wish_names(p)
+    check(names == ["New Wish", "Pinless Wish", "Old Wish"], f"rows: {names}")
+    check("3 destinations you want to try" in p.text_content("#wish-count"), f"count: {p.text_content('#wish-count')}")
+    check("900 E 11th St, Austin" in p.text_content(".wish-row:has-text('New Wish')")
+          and "United States" not in p.text_content(".wish-row:has-text('New Wish')"), "short address")
+    pinless = ".wish-row:has-text('Pinless Wish')"
+    check(p.locator(f"{pinless} [data-act=map]").count() == 0 and "No map pin yet" in p.text_content(pinless), "pinless row")
+    check(p.locator(".wish-row:has-text('Old Wish') [data-act=map]").count() == 1, "pinned row has no Show on map")
+    p.click(".wish-row:has-text('Old Wish') [data-act=been]")
+    p.wait_for_function("id => tq.store.db.places[id].status === 'visited'", arg=old)
+    p.wait_for_selector(".wish-row:has-text('Old Wish')", state="detached")
+    check(wish_names(p) == ["New Wish", "Pinless Wish"], f"rows after Been there: {wish_names(p)}")
+    p.click(".toast:has-text('Marked ✅ Been there') .toast-action:has-text('Undo')")
+    p.wait_for_function("id => tq.store.db.places[id].status === 'wishlist'", arg=old)
+    p.wait_for_selector(".wish-row:has-text('Old Wish')")
+    p.wait_for_selector(".toast:has-text('Put back on your Wishlist')")
+    check(wish_names(p) == ["New Wish", "Pinless Wish", "Old Wish"], f"rows after Undo: {wish_names(p)}")
+    check(my_activity(p, "place") == [] and my_activity(p, "visit") == [], "Been there posted to the feed")
+    check(len(h.errors) == 0, f"console errors: {h.errors}")
+
+
+@test("F07 a destination copied from a friend says who it came from; my own says Added by you")
+def _(h: Harness):
+    p = h.page()
+    alex = friend_setup(h, p)
+    add_place(p, "My Own Wish")
+    go(p, f"#/player/{alex}")
+    p.click(".place-card:has-text('Taco Palace') h3")
+    p.wait_for_selector("#want-try:not([disabled])")
+    p.click("#want-try")
+    p.wait_for_selector("#want-try:has-text('In your diary')")
+    c = [x for x in my_places(p) if x["name"] == "Taco Palace"][0]
+    check(c.get("fromUid") == alex and c.get("fromName") == "Alex", f"copy's source: {c.get('fromUid')!r} {c.get('fromName')!r}")
+    p.keyboard.press("Escape")
+    go(p, "#/wishlist")
+    p.wait_for_selector(".wish-row:has-text('Taco Palace')")
+    src = ".wish-row:has-text('Taco Palace') .wish-from"
+    check(p.text_content(src).strip() == "From Alex", f"source line: {p.text_content(src)!r}")
+    check(p.get_attribute(f"{src} a", "href") == f"#/player/{alex}", "source link")
+    check(p.text_content(".wish-row:has-text('My Own Wish') .wish-from").strip() == "Added by you", "own row's source line")
+    # The saved name is the fallback when the friend's profile isn't known
+    p.evaluate("id => { delete tq.profiles[id]; }", alex)
+    go(p, "#/food"); go(p, "#/wishlist")
+    p.wait_for_selector(".wish-row:has-text('Taco Palace')")
+    check(p.text_content(src).strip() == "From Alex", f"fallback source line: {p.text_content(src)!r}")
+    p.click(f"{src} a")
+    p.wait_for_function("h => location.hash === h", arg=f"#/player/{alex}")
+
+
+@test("F07 Remove asks first; Cancel keeps the destination, Delete removes it with its photos")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    pid = add_place(p, "Gone Soon")
+    jpg = tiny_jpeg(p)
+    p.evaluate("""([pid, jpg]) => tq.store.addPhoto({ uid: tq.user.uid, placeId: pid, visitId: 'v1', thumb: jpg, data: jpg, w: 40, h: 40 })""", [pid, jpg])
+    reload(p); go(p, "#/wishlist")
+    row = ".wish-row:has-text('Gone Soon')"
+    p.click(f"{row} [data-act=remove]")
+    p.wait_for_selector(".modal:has-text('Remove “Gone Soon” from your Wishlist?')")
+    p.click(".modal [data-no]")
+    check(modals(p) == 0, "question didn't close")
+    check(p.locator(row).count() == 1 and len(my_places(p)) == 1, "Cancel removed it")
+    p.wait_for_function("document.activeElement?.matches('.wish-row [data-act=remove]')")
+    p.click(f"{row} [data-act=remove]")
+    p.click(".modal [data-yes]")
+    p.wait_for_selector(".toast:has-text('Removed from your Wishlist')")
+    check(my_places(p) == [], f"still saved: {my_places(p)}")
+    check(p.evaluate("pid => tq.store.listPhotos({ uid: tq.user.uid, placeId: pid })", pid) == [], "its photos were left behind")
+    p.wait_for_selector(".empty:has-text('Your Wishlist is empty')")
+    check(p.evaluate("document.activeElement && document.activeElement !== document.body"), "focus fell to <body>")
+    food = (ROOT / "js" / "food.js").read_text(encoding="utf-8")
+    wish = (ROOT / "js" / "wishlist.js").read_text(encoding="utf-8")
+    check("remove(\"places\"" not in food + wish and "deletePlace(store" in food and "deletePlace(store" in wish,
+          "food.js and wishlist.js don't share one delete")
+
+
+@test("F07 Show on map opens the Food map at that destination with its popup, even past a status filter")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Map Wish", lat=30.3100, lng=-97.7000)
+    add_place(p, "Other Visited", status="visited")
+    list_mode(p); reload(p)
+    go(p, "#/food")
+    p.click("#f-toggle"); p.select_option("#f-status", "visited"); p.click("#f-toggle")
+    go(p, "#/wishlist")
+    p.click(".wish-row:has-text('Map Wish') [data-act=map]")
+    p.wait_for_function("location.hash === '#/food'")
+    p.wait_for_selector(".leaflet-popup:has-text('Map Wish')")
+    check(p.locator("[data-mode=map].active").count() == 1, "Map isn't the active view")
+    check(p.input_value("#f-status") == "", "status filter wasn't cleared")
+    check(p.evaluate("document.activeElement?.matches('.leaflet-popup [data-pop=open]')"), "focus isn't on the popup's Open")
+    check(p.evaluate("sessionStorage.getItem('tq-food-show')") is None, "the request was left behind")
+    # The next visit to the Food page doesn't show it again
+    go(p, "#/players"); go(p, "#/food")
+    p.wait_for_selector("#food-map")
+    p.wait_for_timeout(300)
+    check(p.locator(".leaflet-popup").count() == 0, "popup opened again on a later visit")
+    check(len(h.errors) == 0, f"console errors: {h.errors}")
+
+
+@test("F07 an empty Wishlist says how to add destinations and links to the Food Map")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Been Already", status="visited")
+    reload(p); go(p, "#/wishlist")
+    p.wait_for_selector(".empty")
+    t = p.text_content(".empty")
+    check("Your Wishlist is empty. Mark a destination Want to try on the Food Map, or copy one from a friend's Passport." in t, f"empty text: {t!r}")
+    check(p.locator(".wish-row").count() == 0, "a visited place is listed")
+    p.click(".empty a:has-text('Go to the Food Map')")
+    p.wait_for_function("location.hash === '#/food'")
+    p.wait_for_selector("#food-stats .stat")
+
+
+@test("F07 after Been there, keyboard focus moves to the next row's first button, never <body>")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_places_in_order(p, ("Third", {}), ("Second", {}), ("First", {}))
+    reload(p); go(p, "#/wishlist")
+    p.wait_for_selector(".wish-row")
+    p.focus(".wish-row:has-text('First') [data-act=been]")
+    p.keyboard.press("Enter")
+    p.wait_for_selector(".wish-row:has-text('First')", state="detached")
+    check(p.evaluate("document.activeElement?.matches('.wish-row:first-of-type button')")
+          and "Second" in p.evaluate("document.activeElement.closest('.wish-row')?.textContent || ''"),
+          f"focus is on {p.evaluate('document.activeElement?.outerHTML.slice(0, 80)')}")
+    # The last row: focus goes to the row before it
+    p.focus(".wish-row:has-text('Third') [data-act=been]")
+    p.keyboard.press("Enter")
+    p.wait_for_selector(".wish-row:has-text('Third')", state="detached")
+    check("Second" in p.evaluate("document.activeElement?.closest('.wish-row')?.textContent || ''"), "focus didn't go to the previous row")
+    p.focus(".wish-row:has-text('Second') [data-act=been]")
+    p.keyboard.press("Enter")
+    p.wait_for_selector(".empty")
+    check(p.evaluate("document.activeElement !== document.body"), "focus fell to <body>")
+
+
+@test("F07 the Wishlist doesn't scroll sideways on a 320 px phone")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "A Very Long Destination Name That Keeps Going And Going", category="Food truck",
+              address="12345 Extraordinarily Long Boulevard Name, Austin, Texas")
+    p.set_viewport_size({"width": 320, "height": 640})
+    reload(p); go(p, "#/wishlist")
+    p.wait_for_selector(".wish-row")
+    w = p.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+    check(w[0] <= w[1], f"page is {w[0]} px wide in a {w[1]} px window")
 
 
 # --------------------------------------------------------------------------- #

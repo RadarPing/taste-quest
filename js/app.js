@@ -4,6 +4,7 @@ import { $, $$, esc, toast, avatar, closeAllModals, confirmBox, onSave, busy, fr
 import { renderFood } from "./food.js";
 import { renderAchievements, setDueBadge } from "./achievements.js";
 import { renderPlayers, renderPlayer } from "./players.js";
+import { renderWishlist } from "./wishlist.js";
 
 const store = await createStore();
 
@@ -195,13 +196,14 @@ async function route() {
   // a moment, so a quick page never flashes them; the router clears any left after an error.
   page.innerHTML = `<div class="skeleton" role="status"><span class="sr-only">Loading…</span>
     ${`<div class="sk-card"><div class="sk-line w60"></div><div class="sk-line w90"></div><div class="sk-line w40"></div></div>`.repeat(3)}</div>`;
-  const titles = { food: "🗺️ Food Map & Diary", achievements: "🏆 Achievements", players: "👥 Players", player: "👤 Player", me: "🙂 My Profile" };
+  const titles = { food: "🗺️ Food Map & Diary", wishlist: "✈️ Wishlist", achievements: "🏆 Achievements", players: "👥 Players", player: "👤 Player", me: "🙂 My Profile" };
   if (mine) titles.player = "🙂 My Profile";
   titles.me = "✏️ Edit profile";
   $("#page-title").textContent = titles[section] || "My Town";
   let done = null;
   try {
     if (section === "food") done = await renderFood(page, ctx);
+    else if (section === "wishlist") done = await renderWishlist(page, ctx); // F07
     else if (section === "achievements") done = await renderAchievements(page, ctx);
     else if (section === "players") done = await renderPlayers(page, ctx);
     else if (section === "player") done = await renderPlayer(page, ctx, arg);

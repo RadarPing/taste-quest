@@ -69,3 +69,11 @@ export async function savePlace(store, cur, patch) {
   }
   return cur.id;
 }
+
+/** Delete one of my places for good: the shared copy, its Q17 private copy, and every photo
+ *  of it (P01). Used by the details view's Delete and the Wishlist's Remove (F07). */
+export async function deletePlace(store, uid, p) {
+  await store.remove("places", p.id);
+  if (p.private) await store.setPrivate(p.id, null).catch(e => console.warn("Private notes not removed", e)); // Q17
+  for (const ph of await store.listPhotos({ uid, placeId: p.id })) await store.removePhoto(ph.id);
+}

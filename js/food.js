@@ -4,7 +4,7 @@ import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, tod
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
 import { checkTracked } from "./achievements.js";
 import { MAX_PHOTOS, shrinkPhoto, thumbsHTML, wireThumbs } from "./photos.js";
-import { listMyPlaces, savePlace } from "./private.js";
+import { listMyPlaces, savePlace, deletePlace } from "./private.js";
 
 export const CATEGORIES = {
   "Restaurant": "🍽️", "Food truck": "🚚", "Café": "☕", "Bakery": "🥐", "BBQ": "🍖",
@@ -530,10 +530,8 @@ export async function renderFood(view, ctx) {
         $("#edit-place", body).onclick = () => { close(); editPlace(p); };
         $("#del-place", body).onclick = (e) => busy(e.currentTarget, async () => {
           if (!(await confirmBox(`Delete “${p.name}” and its ${visits.length} visit(s)?`))) return;
-          await store.remove("places", p.id);
-          if (p.private) await store.setPrivate(p.id, null).catch(e => console.warn("Private notes not removed", e)); // Q17
-          // P01: and every photo of it (looked up again, in case the list above is still loading)
-          for (const ph of await store.listPhotos({ uid: user.uid, placeId: p.id })) await store.removePhoto(ph.id);
+          // Q17, P01: the place, its private copy and every photo (looked up again, in case the list above is still loading)
+          await deletePlace(store, user.uid, p);
           close(); toast("Deleted"); reload();
         });
       },
@@ -775,6 +773,17 @@ export async function renderFood(view, ctx) {
   }
 
   draw();
+  // F07: the Wishlist's "Show on map" asked for this place: show it like a list tap (F04),
+  // clearing the filters first if they hide it
+  let showId = null;
+  try { showId = sessionStorage.getItem("tq-food-show"); sessionStorage.removeItem("tq-food-show"); } catch { /* ignore */ }
+  const wanted = showId && places.find(p => p.id === showId);
+  if (wanted && wanted.lat != null && wanted.lng != null) {
+    if (!filtered().some(p => p.id === wanted.id)) $("#f-clear").onclick();
+    showOnMap(wanted);
+    // the router focuses the page once this returns; put focus back on the popup's Open (WCAG 2.4.3)
+    setTimeout(() => { if (view.isConnected) $(".leaflet-popup [data-pop=open]", view)?.focus({ preventScroll: true }); }, 0);
+  }
   return () => destroyMap();
 }
 

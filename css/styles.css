@@ -82,6 +82,12 @@ a { color: var(--blue); }
 /* F06: a name-search match: its name, then its address */
 .geo-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; white-space: normal; text-align: left; margin: 0 0 6px; }
 .geo-pick .muted { font-weight: 600; }
+/* F07: a Wishlist row: where it came from, then its buttons (they wrap on a narrow phone) */
+.wish-list { display: grid; gap: 12px; }
+.wish-row h3 { overflow-wrap: anywhere; }
+.wish-row .meta { overflow-wrap: anywhere; }
+.wish-from { font-size: .85rem; margin: .3rem 0 .5rem; }
+.wish-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .btn-block { width: 100%; }
 .icon-btn {
   width: 44px; height: 44px; border-radius: 14px; border: 0; background: var(--card);

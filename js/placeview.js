@@ -13,8 +13,8 @@ export function alreadyHave(mine, p) {
 }
 
 /** The copy saved by "Want to try": where it is and what it is, none of the friend's own
- *  ratings, notes, tags or visits. */
-export function wishlistCopy(p, uid, mine) {
+ *  ratings, notes, tags or visits. F07: plus who it came from (fromUid, fromName). */
+export function wishlistCopy(p, uid, mine, ownerName) {
   const price = Math.round(+p.price) || 0;
   return {
     uid, name: String(p.name || "").trim().slice(0, 80) || "Place",
@@ -24,6 +24,7 @@ export function wishlistCopy(p, uid, mine) {
     price: Math.min(4, Math.max(0, price)), rating: 0, status: "wishlist",
     website: safeUrl(p.website) ? p.website : "", phone: p.phone || "",
     tags: [], notes: "", favorite: false, visits: [],
+    fromUid: p.uid, fromName: [...String(ownerName || "").trim()].slice(0, 30).join("").trim(), // F07
   };
 }
 
@@ -77,7 +78,7 @@ export function showPlaceReadOnly(ctx, p) {
       want.onclick = () => busy(want, async () => {
         const mine = await store.list("places", user.uid);
         if (alreadyHave(mine, p)) { toast("Already in your diary"); return true; }
-        const copy = wishlistCopy(p, user.uid, mine);
+        const copy = wishlistCopy(p, user.uid, mine, owner?.name);
         await store.add("places", copy);
         await ctx.log("place", copy.emoji || CATEGORIES[copy.category] || "📍", `added to their wishlist: ${copy.name}`);
         toast("Added to your Want to try 📌");
