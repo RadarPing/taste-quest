@@ -1,6 +1,6 @@
 # My Town (formerly Taste Quest): update plan and work record
 
-> **Alpha complete (2026-12-10).** Dan closed the alpha build at live `main` `4924002` (tag `v0.1.0-alpha`, pushed). The beta continues from this file: see `docs/HANDOFF.md` §3. 37 tasks Done, 8 Needs Dan, 8 Not started; full suite 101 passed. **Beta (from 2026-12-10):** B12, P01 and P02 confirmed by Dan, so 40 Done, 5 Needs Dan.
+> **Alpha complete (2026-12-10).** Dan closed the alpha build at live `main` `4924002` (tag `v0.1.0-alpha`, pushed). The beta continues from this file: see `docs/HANDOFF.md` §3. 37 tasks Done, 8 Needs Dan, 8 Not started; full suite 101 passed. **Beta (from 2026-12-10):** B12, P01, P02, Q16 and Q17 confirmed by Dan; Q15 reopened (🔥 won't save online). 42 Done, 1 In progress, 2 Needs Dan.
 
 This file is the task list **and** the record of finished work for the next Taste Quest update.
 Claude Code reads it at the start of every session, works on one task at a time, and writes back here when a task is verified.
@@ -107,9 +107,9 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 | F01 | My Profile opens my public page (Dan's fix) | 5 QOL accounts | P02 | Done | 2026-12-10 | 9d47a0c |
 | F02 | Rename to "My Town" + quick passport/airport restyle (Dan's request) | 5 QOL everywhere | — | Done | 2026-12-10 | f43169a |
 | P03 | "Michelin Stars": top 3 and a custom star (outline; Dan decides first) | 5 QOL accounts | P02 | Not started | | |
-| Q15 | Reactions on feed posts | 5 QOL accounts | S01 | Needs Dan | 2026-12-10 | 33972dc |
-| Q16 | Live feed with `onSnapshot` | 5 QOL accounts | B01, B08 | Needs Dan | 2026-12-10 | 49326fb |
-| Q17 | Private notes and amounts | 5 QOL accounts | S01 | Needs Dan | 2026-12-10 | a6ce3e7 |
+| Q15 | Reactions on feed posts | 5 QOL accounts | S01 | In progress | 2026-12-10 | 33972dc |
+| Q16 | Live feed with `onSnapshot` | 5 QOL accounts | B01, B08 | Done | 2026-12-10 | 49326fb |
+| Q17 | Private notes and amounts | 5 QOL accounts | S01 | Done | 2026-12-10 | a6ce3e7 |
 | Q18 | Loading states | 5 QOL everywhere | B01 | Done | 2026-12-10 | 6f948cd |
 | Q19 | Firestore offline cache | 5 QOL everywhere | T00 | Needs Dan | 2026-12-10 | 02e83fa |
 | Q20 | Installable app (PWA) | 5 QOL everywhere | T00 | Not started | | |
@@ -444,16 +444,17 @@ Each item below needs a test or a written manual check in its log entry.
   - [x] Demo mode: tapping 🔥 lights it and counts it; a second player's 🔥 adds to the count; tapping again takes only your own back; it survives a reload (tests)
   - [x] A failed save goes back and says so; if reactions can't be read at all (rules not published yet), the feed and leaderboard still show, just without 🔥 buttons (tests)
   - [ ] **Dan publishes the rules and checks online.** Steps: 1) Firebase console → Firestore Database → **Rules**. 2) Replace everything there with the whole of `firestore.rules` from this folder (new part: `match /reactions/{rid}` inside `activity`), then **Publish**. 3) On the live site (after the push), open Players: each post has a grey 🔥. Tap one: it turns orange with a 1. Reload: still there. 4) Ask a friend to 🔥 the same post: it shows 2 for both of you. Tap yours again: back to 1. Tell Claude → Q15 `Done`.
+  - **Reopened 2026-12-11:** on the live site Dan's 🔥 tap showed "Couldn't save your 🔥. Try again." The 🔥 buttons do show, so reading reactions works; the save is refused. The code and `firestore.rules` look right; the real Firestore error is needed next (browser console on a computer).
 - **Q16 · Live feed.** Replace the 30 s polling with `onSnapshot` on the feed query in Firebase mode. The unsubscribe goes in the page's cleanup. Demo mode can keep polling. Leaderboard stats refresh only on page load and with the Refresh button.
   - [x] Online (listener stand-in in tests): a new post shows without reload; no 30 s timer; the leaderboard isn't reloaded by feed updates; 🔥 is fetched only for new posts; filter and my 🔥 survive updates; 🔄 Refresh reloads the leaderboard and all 🔥 counts
   - [x] Leaving the page or logging out stops the listener; a late update doesn't draw on another page (B01, B08)
   - [x] If the listener fails, the page falls back to checking every 30 s
-  - [ ] **Dan's check (after the push):** have Players open on your phone while a friend (or you, on a computer) adds a place or logs a visit. The post should appear on the phone within a few seconds, with no reload or Refresh. Tell Claude → Q16 `Done`. No rules or console steps needed.
+  - [x] **Dan's check (after the push):** have Players open on your phone while a friend (or you, on a computer) adds a place or logs a visit. The post should appear on the phone within a few seconds, with no reload or Refresh. Tell Claude → Q16 `Done`. No rules or console steps needed.
 - **Q17 · Private notes and amounts.** A "Only me" checkbox for notes and amounts spent. Private fields are stored in `private/{uid}/places/{placeId}`, which only the owner can read (new rule; `Needs Dan`). Other players never receive them.
   - [x] A place marked "🔒 Only me": its notes and every visit's amount spent and note are stored only in the private copy; the shared copy has them blank, through new visits, visit edits and deletes (tests)
   - [x] The owner still sees everything (popup, list, search, spent total); another player sees none of it on the player page or in the read-only popup, and can't read the private copy (tests)
   - [x] Unticking shares them again and removes the private copy; deleting the place removes it too; if private notes can't load, the Food page opens with a note (tests)
-  - [ ] **Dan publishes the rules and checks online.** Steps: 1) Firebase console → Firestore Database → **Rules**. 2) Replace everything there with the whole of `firestore.rules` from this folder (new part: `match /private/{uid}/places/{placeId}`), then **Publish**. 3) After the push, on your phone: open one of your places → ✏️ Edit → tick **🔒 Only me** → Save. You should still see your notes and amounts. 4) Ask a friend to open your page → that place: no notes, no $ amounts. Tell Claude → Q17 `Done`.
+  - [x] **Dan publishes the rules and checks online.** Steps: 1) Firebase console → Firestore Database → **Rules**. 2) Replace everything there with the whole of `firestore.rules` from this folder (new part: `match /private/{uid}/places/{placeId}`), then **Publish**. 3) After the push, on your phone: open one of your places → ✏️ Edit → tick **🔒 Only me** → Save. You should still see your notes and amounts. 4) Ask a friend to open your page → that place: no notes, no $ amounts. Tell Claude → Q17 `Done`.
 
 **Everywhere**
 - **Q18 · Loading states.** Show a skeleton card in `#view` while a page loads. It must never stay up after an error.
@@ -526,6 +527,7 @@ Newest at the top. One row per finished (or blocked) task.
 
 | Date | Task | Commit | What changed | How it was verified |
 | --- | --- | --- | --- | --- |
+| 2026-12-11 | Q16, Q17 → Done; Q15 reopened | — | Dan's phone checks on the live site: the live feed works, and Only me hides notes and amounts from friends. 🔥 fails online with "Couldn't save your 🔥. Try again.", so Q15 is back to In progress. Status changes only. | Dan's own checks on the live site. Q15: cause not found yet (see the note under Q15). Still Needs Dan: Q14, Q19. |
 | 2026-12-10 | **Beta start:** B12, P01, P02 → Done | — | Dan chose to close the alpha checks before Q20. He ticked B12 (Firestore index created), P01 (photos on the iPhone) and P02 (friends' places, Want to try) in `docs/TEST_CHECKLIST.md`, plus Q04 (Near me) from the optional list. Status changes and ticks only; no code change. | Dan's own checks on the live site and in the Firebase console, recorded as ticks in `docs/TEST_CHECKLIST.md`. Still Needs Dan: Q14, Q15, Q16, Q17, Q19. |
 | 2026-12-10 | **End of alpha** | — | Dan: "this will have been the alpha build, now we are moving into beta in the next chat." Q20 was approved, then stopped before any work began; it's still Not started. Rewrote `docs/HANDOFF.md` for the beta chat (state, Needs Dan list, patterns, next steps for Q20, beta questions for Dan); updated `docs/TEST_CHECKLIST.md` (all open phone and console checks) and `CLAUDE.md` (name, read the handoff first); tagged `v0.1.0-alpha` on `4924002`. Dan then asked to push both: `main` 4924002 → 00b2cd6 (docs only) and the tag are on GitHub. | Docs only. The task counts were taken from the Progress table (37 Done, 8 Needs Dan, 8 Not started). Last full suite: 101 passed, 0 failed (F02). |
 | 2026-12-10 | Push (Dan asked) | 4924002 | Pushed F02 (`main` fb30941 → 4924002). No rules or config changes. | The live `index.html` has the title "My Town" and the live `css/styles.css` has the F02 theme block. |
