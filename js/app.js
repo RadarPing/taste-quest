@@ -99,10 +99,10 @@ store.onAuth(async (user) => {
     ctx.profile = { ...defaultProfile(user.uid, store.pendingName || user.email.split("@")[0]), welcomed: true };
     store.pendingName = null;
     await store.saveProfile(user.uid, ctx.profile);
-    await ctx.log("join", "👋", "joined Taste Quest");
+    await ctx.log("join", "👋", "joined My Town");
   } else if (!ctx.profile.welcomed) {
     await store.saveProfile(user.uid, { welcomed: true });
-    await ctx.log("join", "👋", "joined Taste Quest");
+    await ctx.log("join", "👋", "joined My Town");
   }
   await ctx.refreshProfiles();
   $("#auth-screen").hidden = true;
@@ -198,7 +198,7 @@ async function route() {
   const titles = { food: "🗺️ Food Map & Diary", achievements: "🏆 Achievements", players: "👥 Players", player: "👤 Player", me: "🙂 My Profile" };
   if (mine) titles.player = "🙂 My Profile";
   titles.me = "✏️ Edit profile";
-  $("#page-title").textContent = titles[section] || "Taste Quest";
+  $("#page-title").textContent = titles[section] || "My Town";
   let done = null;
   try {
     if (section === "food") done = await renderFood(page, ctx);

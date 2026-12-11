@@ -430,3 +430,104 @@ input[type="checkbox"] { width: auto; accent-color: var(--pink); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ============ F02: "My Town" passport & airport theme ============
+   One override block on top of the original styles, so it's easy to adjust or remove.
+   Passport navy and gold, departure-board yellow, boarding-pass cards, stamp-style trophies. */
+:root {
+  --bg: #f4efe2;            /* passport page paper */
+  --bg-2: #e9e1cc;
+  --card: #fffdf6;
+  --ink: #14213d;           /* passport navy */
+  --ink-2: #55607a;
+  --line: #d9cfb6;
+  --navy: #14213d;
+  --navy-2: #1f3260;
+  --gold: #c9a227;
+  --board: #ffcc00;         /* airport departure-board yellow */
+  --pink: #b8322a;          /* stamp red (was the pink accent) */
+  --orange: #d98e04;
+  --yellow: #ffcc00;
+  --blue: #1f4e8c;
+  --purple: #3b4f7a;
+  --primary: var(--navy);
+  --radius: 14px;
+  --radius-sm: 10px;
+  --shadow: 0 4px 16px rgba(20, 33, 61, .10);
+  --shadow-lg: 0 16px 44px rgba(20, 33, 61, .25);
+  --font-display: "Oswald", "Baloo 2", system-ui, sans-serif;
+  --font-mono: "Space Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c1426; --bg-2: #15203a; --card: #18243f; --ink: #f4efe2; --ink-2: #aab3c7; --line: #2a3a5e;
+    --pink: #e0574d; --blue: #7fb0ff; --purple: #9fb2e0;
+  }
+}
+body {
+  background:
+    repeating-radial-gradient(circle at 50% 120%, transparent 0 22px, rgba(31, 78, 140, .045) 23px 24px),
+    var(--bg);
+  background-attachment: fixed;
+}
+h1, h2, h3 { letter-spacing: .02em; }
+h2, .section-title, .group-title { text-transform: uppercase; }
+
+/* Top bar: airport signage */
+.topbar { background: var(--navy); border-bottom: 3px solid var(--board); color: #fff; }
+.topbar .page-title { color: var(--board); text-transform: uppercase; letter-spacing: .06em; }
+.topbar .icon-btn { background: var(--navy-2); color: #fff; box-shadow: none; }
+
+/* Menu: the passport cover */
+.sidebar { background: linear-gradient(160deg, var(--navy), var(--navy-2)); color: #f4efe2; }
+.sidebar .brand { color: var(--gold); font-family: var(--font-display); text-transform: uppercase; letter-spacing: .12em; }
+.sidebar .nav-link { color: #f4efe2; }
+.sidebar .nav-link:hover { background: rgba(255, 255, 255, .08); }
+.nav-link.active, .sidebar .nav-link.active { background: var(--board); color: var(--navy); }
+.sidebar-foot, .sidebar-foot .muted { color: #cfd6e6; }
+
+/* Buttons: boarding-gate yellow, navy secondary */
+.btn { border-radius: 10px; letter-spacing: .02em; }
+.btn-primary { background: var(--board); color: var(--navy); border-color: var(--navy); }
+.btn-blue { background: var(--navy); color: #fff; }
+input:focus, select:focus, textarea:focus { border-color: var(--navy-2); box-shadow: 0 0 0 4px rgba(31, 50, 96, .15); }
+input[type="checkbox"] { accent-color: var(--navy-2); }
+.link-btn { color: var(--blue); }
+
+/* Tags and counts: printed like a boarding pass */
+.badge, .chip, .feed .time, .stat span, .nav-badge, .react-btn span {
+  font-family: var(--font-mono); text-transform: uppercase; letter-spacing: .04em;
+}
+.badge, .chip { border-radius: 6px; border: 1px solid var(--line); }
+.nav-badge { background: var(--pink); }
+.seg, .tabs { border-radius: 10px; }
+.seg button, .tab { border-radius: 8px; }
+
+/* Cards: boarding passes with a perforated stub */
+.card, .stat, .place-card, .feed li, .filters { border: 1px solid var(--line); }
+.place-card { border-top: 0; border-left: 8px solid var(--c, var(--navy)); padding-right: 30px; }
+.place-card::after {
+  content: ""; position: absolute; top: 12px; bottom: 12px; right: 14px;
+  border-right: 2px dashed var(--line);
+}
+.stat b { font-family: var(--font-mono); letter-spacing: -.02em; }
+
+/* Trophies: passport stamps */
+.trophy > :first-child { transform: rotate(-7deg); filter: saturate(.9); }
+.trophy:nth-child(even) > :first-child { transform: rotate(5deg); }
+.trophy { font-family: var(--font-mono); text-transform: uppercase; font-size: .7rem; }
+
+/* Login: the passport itself */
+.auth-card {
+  background: linear-gradient(160deg, var(--navy), var(--navy-2)); color: #f4efe2;
+  border-radius: 18px; border: 2px solid var(--gold);
+}
+.auth-card h1 { background: none; color: var(--gold); text-transform: uppercase; letter-spacing: .14em; -webkit-text-fill-color: var(--gold); }
+.auth-card .muted, .auth-card .mode-note { color: #cfd6e6; }
+.passport-kicker { font-family: var(--font-mono); text-transform: uppercase; letter-spacing: .25em; font-size: .72rem; color: var(--gold); margin: .2rem 0 .1rem; }
+.auth-card form { background: var(--card); color: var(--ink); border-radius: 12px; padding: 14px; }
+.auth-card .tabs { background: rgba(255, 255, 255, .1); }
+.auth-card .tab { color: #cfd6e6; }
+.auth-card .tab.active { background: var(--board); color: var(--navy); }
+.auth-card .link-btn { color: var(--blue); }
+.sidebar-foot .btn { background: transparent; color: #f4efe2; border-color: rgba(244, 239, 226, .45); }

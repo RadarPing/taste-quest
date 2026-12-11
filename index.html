@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Taste Quest</title>
-  <meta name="description" content="Food map & diary plus an achievements board, with friends." />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍜</text></svg>" />
+  <title>My Town</title>
+  <meta name="description" content="Your food passport for town: a map and diary of places, stamps to collect, and friends' travels." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✈️</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@400;600;700;800&family=Oswald:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
@@ -15,9 +15,10 @@
   <!-- Login / sign-up screen -->
   <section id="auth-screen" class="auth-screen" hidden>
     <div class="auth-card">
-      <div class="auth-logo">🍜🏆</div>
-      <h1>Taste Quest</h1>
-      <p class="muted">Log the food spots you love. Unlock achievements. Spy on your friends' adventures.</p>
+      <div class="auth-logo">🛂✈️</div>
+      <p class="passport-kicker">Passport · Food &amp; Travel</p>
+      <h1>My Town</h1>
+      <p class="muted">Your passport to the food spots around town. Collect stamps, plan your next stop, and see where friends have landed.</p>
       <div class="tabs" role="tablist">
         <button class="tab active" data-auth-tab="login" type="button">Log in</button>
         <button class="tab" data-auth-tab="signup" type="button">Sign up</button>
@@ -47,13 +48,13 @@
       <button id="menu-toggle" class="icon-btn" aria-label="Toggle menu" aria-expanded="false" aria-controls="sidebar">
         <span class="burger"><span></span><span></span><span></span></span>
       </button>
-      <h1 id="page-title" class="page-title">Taste Quest</h1>
+      <h1 id="page-title" class="page-title">My Town</h1>
       <button id="me-btn" class="avatar-btn" aria-label="My profile"></button>
     </header>
 
     <nav id="sidebar" class="sidebar" aria-label="Main">
       <div class="sidebar-head">
-        <span class="brand">🍜 Taste Quest</span>
+        <span class="brand">🛂 My Town</span>
       </div>
       <a href="#/food" class="nav-link" data-route="food"><span class="nav-ico">🗺️</span><span>Food Map &amp; Diary</span></a>
       <a href="#/achievements" class="nav-link" data-route="achievements"><span class="nav-ico">🏆<span class="nav-badge" id="due-badge" hidden></span></span><span>Achievements</span></a>
