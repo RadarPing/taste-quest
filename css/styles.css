@@ -142,6 +142,9 @@ input[type="checkbox"] { width: auto; accent-color: var(--pink); }
 .mode-note { font-size: .8rem; color: var(--ink-2); margin: 1rem 0 0; }
 /* Q14 */
 .link-btn { background: none; border: 0; padding: 2px 0; color: var(--pink); font: inherit; font-weight: 800; font-size: .85rem; cursor: pointer; align-self: flex-end; text-decoration: underline; }
+/* UX2: the live regions stay rendered so screen readers announce new text; empty = no space
+   (display:none would drop them from the accessibility tree) */
+#auth-error:empty, #auth-info:empty { margin: 0; padding: 0; }
 .auth-info { background: var(--bg-2); color: var(--ink); border-radius: 12px; padding: .55rem .75rem; font-weight: 700; font-size: .88rem; margin: .25rem 0; }
 
 /* ============ Shell ============ */

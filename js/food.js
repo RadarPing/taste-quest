@@ -77,7 +77,7 @@ export async function renderFood(view, ctx) {
         <button data-mode="map">🗺️ Map</button>
         <button data-mode="list">📒 Logbook</button>
       </div>
-      <input class="grow" type="search" id="f-q" placeholder="Search name, address, notes, dishes…" />
+      <input class="grow" type="search" id="f-q" aria-label="Search destinations" placeholder="Search name, address, notes, dishes…" />
       <button class="btn" id="f-toggle">⚙️ Filters <span id="f-count" class="badge" hidden></span></button>
       <button class="btn btn-primary" id="add-place">＋ Add a destination</button>
     </div>

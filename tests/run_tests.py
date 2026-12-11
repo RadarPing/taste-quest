@@ -2125,7 +2125,7 @@ def _(h: Harness):
     p.fill("#auth-form [name=email]", "  dan@example.test ")
     p.click("#forgot-pw")
     check(p.evaluate("document.querySelector('#forgot-pw').disabled"), "link not busy while sending")
-    p.wait_for_selector("#auth-info:not([hidden])")
+    p.wait_for_selector("#auth-info:not(:empty)")
     check(p.evaluate("window.__sent") == ["dan@example.test"], f"sent to {p.evaluate('window.__sent')}")
     check("reset link is on its way" in auth_msgs(p)[1] and "dan@example.test" in auth_msgs(p)[1], f"success text: {auth_msgs(p)}")
     # No account: the same message (no hint whether the account exists).
@@ -2139,8 +2139,33 @@ def _(h: Harness):
     p.evaluate("window.__fail = null; tq.store.mode = 'local'")
     p.click("#forgot-pw")
     p.fill("#auth-form [name=password]", "whatever1")
-    p.click("#auth-submit"); p.wait_for_selector("#auth-error:not([hidden])")
+    p.click("#auth-submit"); p.wait_for_selector("#auth-error:not(:empty)")
     check(not p.is_visible("#auth-info"), "reset note still showing next to a login error")
+
+
+@test("UX2 a failed login is announced, and the Food search has a name")
+def _(h: Harness):
+    p = h.page()
+    h.open(p)
+    p.wait_for_selector("#auth-screen:not([hidden])")
+    attrs = "s => { const e = document.querySelector(s); return e && [e.getAttribute('role'), e.hasAttribute('hidden'), e.textContent]; }"
+    before = p.evaluate(f"({attrs})('#auth-error')")
+    check(before == ["alert", False, ""], f"error box before attempt: {before}")
+    # empty boxes stay rendered (in the accessibility tree) but take no space
+    sizes = p.evaluate("['#auth-error', '#auth-info'].map(s => { const e = document.querySelector(s), c = getComputedStyle(e); return [c.display, e.getBoundingClientRect().height, c.marginTop, c.marginBottom]; })")
+    for sel, (disp, hgt, mt, mb) in zip(("#auth-error", "#auth-info"), sizes):
+        check(disp != "none" and hgt == 0 and mt == "0px" and mb == "0px", f"{sel} empty box: display={disp} height={hgt} margins={mt}/{mb}")
+    p.fill("#auth-form [name=email]", "nobody-ux2@example.test")
+    p.fill("#auth-form [name=password]", "whatever1")
+    p.click("#auth-submit"); p.wait_for_selector("#auth-error:not(:empty)")
+    role, hidden, text = p.evaluate(f"({attrs})('#auth-error')")
+    check(role == "alert" and not hidden and text.strip(), f"error box after attempt: {role} {hidden} {text!r}")
+    role, hidden, _t = p.evaluate(f"({attrs})('#auth-info')")
+    check(role == "status" and not hidden, f"info box: {role} {hidden}")
+    h.signup(p)
+    p.evaluate("location.hash = '#/food'"); p.wait_for_selector("#f-q")
+    check(p.get_by_role("searchbox", name="Search destinations").count() == 1, "Food search has no accessible name")
+    check(not h.errors, f"console errors: {h.errors}")
 
 
 _PHOTO_DIR: Path | None = None

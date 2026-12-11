@@ -39,31 +39,32 @@ $$("[data-auth-tab]").forEach(btn => btn.onclick = () => {
   $$("[data-auth-tab]").forEach(b => b.classList.toggle("active", b === btn));
   $$(".signup-only").forEach(el => el.hidden = authMode !== "signup");
   $$(".login-only").forEach(el => el.hidden = authMode !== "login"); // Q14
-  $("#auth-info").hidden = true;
+  clearAuthMsgs();
   $("#auth-submit").textContent = authMode === "signup" ? "Create account" : "Log in";
   $("#auth-form [name=password]").autocomplete = authMode === "signup" ? "new-password" : "current-password";
-  $("#auth-error").hidden = true;
 });
+
+// UX2: #auth-error (role=alert) and #auth-info (role=status) never leave the DOM, so screen
+// readers announce them; "hidden" means empty text (CSS :empty hides the box).
+function clearAuthMsgs() { $("#auth-error").textContent = ""; $("#auth-info").textContent = ""; }
 
 $("#auth-form").onsubmit = onSave(async (e) => {
   const f = Object.fromEntries(new FormData(e.target));
-  $("#auth-error").hidden = true;
-  $("#auth-info").hidden = true;
+  clearAuthMsgs(); // before the await, so a repeated identical error is re-announced
   try {
     if (authMode === "signup") await store.signUp(f);
     else await store.signIn(f);
     e.target.reset();
   } catch (err) {
     $("#auth-error").textContent = friendlyAuthError(err);
-    $("#auth-error").hidden = false;
   }
 });
 
 // Q14: "Forgot password?" emails a reset link to the address typed above. Firebase doesn't
 // say whether an account exists (and neither do we), so success reads the same for any address.
 const authMsg = (sel, text) => {
-  $("#auth-error").hidden = $("#auth-info").hidden = true;
-  $(sel).textContent = text; $(sel).hidden = false;
+  clearAuthMsgs();
+  $(sel).textContent = text;
 };
 $("#forgot-pw").onclick = (e) => busy(e.currentTarget, async () => {
   const input = $("#auth-form [name=email]");
