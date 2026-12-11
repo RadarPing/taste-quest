@@ -86,6 +86,11 @@ A task is **Done** only when every **Done when** item passes:
 | F08 | Remove the leaderboard | B1 Quick wins | F03 | Not started | | |
 | F09 | Travel words everywhere; no levels, points or RPG words | B1 Quick wins | F03, F08 | Not started | | |
 | F10 | Airplane loading screens | B1 Quick wins | F03 | Not started | | |
+| UX1 | Login errors say how to recover | B1 Quick wins | F03 | Not started | | |
+| UX2 | Screen readers hear login errors; the Food search has a label | B1 Quick wins | — | Not started | | |
+| UX3 | Stop the endless logo bob on the sign-in screen | B1 Quick wins | — | Not started | | |
+| UX4 | Phone-width fixes: Achievements tabs, feed rows | B1 Quick wins | F09 | Not started | | |
+| UX5 | A page title per screen; hover effects only with a mouse | B1 Quick wins | F09 | Not started | | |
 | F11 | Undone things leave the feed (+ the beta's rules design) | B2 Feed and rules | F09 | Not started | | |
 | F12 | Rarest stays: your top 3, edited slot by slot | B3 Stamps | F11 | Not started | | |
 | F13 | Stamp designer (placeholders first) | B3 Stamps | F11 | Not started | | |
@@ -189,6 +194,25 @@ R01–R05's steps are in section 3.2.
 **Done when**
 - [ ] Q14 and Q19 Done; the beta is live and tagged
 
+#### UX1–UX5 · Interface fixes (from the 2026-12-11 design walkthrough)
+Found by `viewport-audit` and a `better-interface` review of sign-in → Food. Reports: `Desktop\viewport-audit\AUSTIN WEBSITE-2026-12-11\report.md` and the review in the 2026-12-11 chat. Restyling stays out of scope; these are fixes, not a new look.
+
+**UX1 · Login errors say how to recover.** Rewrite `AUTH_ERRORS` and the fallback in `js/ui.js` (67–83) and the demo error in `js/store.js:108` so each names the next step, in F03's words: for example "Email or password is wrong. Check both, or use Forgot password.", "Enter an email like name@example.com.", "No account with that email here. Check it, or sign up.", and a fallback with no "Something went wrong" or "Please".
+- [ ] Test: each `friendlyAuthError` case returns a message that names a next step (update the B13 test)
+
+**UX2 · Screen readers hear login errors; the Food search has a label.** Keep `#auth-error` (`index.html:37`) in the page with `role="alert"` and change only its text (no `hidden` toggle, `js/app.js:56`). Add `aria-label="Search places"` to `#f-q` (`js/food.js:76`).
+- [ ] Test: a failed login puts the message in a `role="alert"` element; `#f-q` has an accessible name
+
+**UX3 · Stop the endless logo bob.** `.auth-logo` (`css/styles.css:121`) animates forever with no pause (WCAG 2.2.2). Remove the animation, or run it once.
+- [ ] Test: `.auth-logo` has no infinite animation
+
+**UX4 · Phone-width fixes.** At 320px: the Achievements tab row (`.seg`, `css/styles.css:107`) is 2px too wide and scrolls the page sideways; Players feed rows squeeze the sentence to a word per line (move the time under the text on phones). Title truncation ("FOOD MAP &…", `.page-title`, `:141`) is fixed by F09's shorter titles; check it after.
+- [ ] Test: no screen scrolls sideways at 320px (an overflow check per route)
+- [ ] Feed rows read on one or two lines at 390px (screenshot check)
+
+**UX5 · A page title per screen; hover only with a mouse.** `route()` (`js/app.js:173`) sets `document.title` to "<screen> · My Town". Wrap the `:hover` rules (`css/styles.css` 71, 171, 232, 250, 293, 371, 406, 485) in `@media (hover: hover)` so a tapped button doesn't stay lifted on phones.
+- [ ] Test: each route sets its own `document.title`
+
 ### 3.2 Restaurant data (R01–R05, from the alpha plan)
 
 **Goal:** show real restaurants, cafés, food trucks and bars on the food map, so Dan can add a place in two taps instead of typing it in.
@@ -265,6 +289,7 @@ Newest at the top. One row per finished (or blocked) task, push or decision. Alp
 
 | Date | Task | Commit | What changed | How it was verified |
 | --- | --- | --- | --- | --- |
+| 2026-12-11 | **Design audit** (UX1–UX5 added) | — | Dry run of the new `design-walkthrough` skill, Phase 1. `viewport-audit` (report only; evidence and `report.md` in `Desktop\viewport-audit\AUSTIN WEBSITE-2026-12-11`) and a `better-interface` review of sign-in → Food found 8 issues; they're filed as UX1–UX5 in the Beta table and section 3.1. No code change. | Rendered checks in a demo-mode copy built by the test harness (Python Playwright): every screen swept at 320–1920px; tab order, accessible names, contrast, target and input sizes on sign-in and Food at 390 and 1280px. Not verified: dialogs, dark mode, a real screen reader. |
 | 2026-12-11 | **Handoff tidy** | — | Alpha record archived to `docs/archive/TASKS_ALPHA.md`; this file trimmed to the beta; `docs/HANDOFF.md` rewritten for the next chat; `CLAUDE.md` updated. | Docs only, no code change. Checked: the archive is identical to the old `TASKS.md` (diff), and every task, open question, Needs Dan step and Found-during-work row carried over. Last full suite: 102 passed, 0 failed (Q15 fix). |
 | 2026-12-11 | **Beta plan** | — | Dan's beta list (stamps with rarest stays / 5 special / unlimited basic, own places only, a few designs; no leaderboard; wishlist; list → map; quick status and fixes; feed clean-up on undo; one shared map with duplicate matching; travel words; airplane loaders; address from name; map data) written as section 2b: F03–F16 plus R01–R05, in order. P03 replaced by F12–F14; Q20 and Q21 deferred; Brainstorm scope opened for stamps and the travel theme. | Plan only; no code change. Four open questions for Dan in 2b. |
 | 2026-12-11 | Q15 → Done | 2676819 | Dan published the fixed `firestore.rules`. No code change. | Dan: "Published, 🔥 works" on the live site. |
