@@ -251,6 +251,38 @@ class LocalStore {
 /* ------------------------------------------------------------ */
 const FB = "https://www.gstatic.com/firebasejs/10.12.2/";
 
+/** Q19: Firestore with its offline cache on (kept in this browser, shared by its tabs), so
+ *  the app opens from the cache and works with no signal. Falls back to the normal (memory)
+ *  cache if the browser refuses. */
+export function openFirestore(F, app) {
+  try {
+    return F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
+  } catch (e) {
+    console.warn("Offline cache unavailable; continuing without it", e);
+    return F.getFirestore(app);
+  }
+}
+
+/** Q19: how long a save waits for the server before the app carries on. */
+export const SYNC_WAIT = 4000;
+/** Q19: a Firestore write only settles once the server has it, which never happens with no
+ *  signal. Wait up to `wait` ms: a quick success or failure behaves as before. After that the
+ *  write is already kept on this device and syncs by itself later; the page carries on, and
+ *  a "tq-sync" event says so ("queued"), or later that it failed ("failed"). */
+export function settle(write, wait = SYNC_WAIT) {
+  let timer;
+  const LATE = {}; // a marker only the timeout returns
+  const late = new Promise(ok => { timer = setTimeout(() => ok(LATE), wait); });
+  return Promise.race([write.finally(() => clearTimeout(timer)), late]).then(r => {
+    if (r !== LATE) return r;
+    window.dispatchEvent(new CustomEvent("tq-sync", { detail: { state: "queued" } }));
+    write.then(
+      () => window.dispatchEvent(new CustomEvent("tq-sync", { detail: { state: "synced" } })),
+      e => { console.warn("A change saved offline couldn't sync", e); window.dispatchEvent(new CustomEvent("tq-sync", { detail: { state: "failed", error: e } })); });
+    return undefined;
+  });
+}
+
 class FirebaseStore {
   mode = "firebase";
   async init(config) {
@@ -259,7 +291,7 @@ class FirebaseStore {
     this.F = await import(FB + "firebase-firestore.js");
     this.app = app.initializeApp(config);
     this.auth = this.A.getAuth(this.app);
-    this.db = this.F.getFirestore(this.app);
+    this.db = openFirestore(this.F, this.app); // Q19
     return this;
   }
   currentUser() {
@@ -288,7 +320,7 @@ class FirebaseStore {
     return s.exists() ? fromDoc(s.data(), id) : null;
   }
   async saveProfile(id, data) {
-    await this.F.setDoc(this.F.doc(this.db, "profiles", id), { ...data, id }, { merge: true });
+    await settle(this.F.setDoc(this.F.doc(this.db, "profiles", id), { ...data, id }, { merge: true })); // Q19
   }
   async listProfiles() { return this.listAll("profiles"); }
 
@@ -304,13 +336,15 @@ class FirebaseStore {
   async add(col, data) {
     // B03: the server sets the time, so a wrong (or faked) device clock can't skew sorting.
     const now = this.F.serverTimestamp();
-    const ref = await this.F.addDoc(this.F.collection(this.db, col), { ...data, createdAt: now, updatedAt: now });
+    // Q19: the id is made here, so it's known even while the save waits for signal
+    const ref = this.F.doc(this.F.collection(this.db, col));
+    await settle(this.F.setDoc(ref, { ...data, createdAt: now, updatedAt: now }));
     return ref.id;
   }
   async update(col, id, patch) {
-    await this.F.updateDoc(this.F.doc(this.db, col, id), { ...patch, updatedAt: this.F.serverTimestamp() });
+    await settle(this.F.updateDoc(this.F.doc(this.db, col, id), { ...patch, updatedAt: this.F.serverTimestamp() })); // Q19
   }
-  async remove(col, id) { await this.F.deleteDoc(this.F.doc(this.db, col, id)); }
+  async remove(col, id) { await settle(this.F.deleteDoc(this.F.doc(this.db, col, id))); } // Q19
   // P01: see LocalStore. Both documents are written (and deleted) together in one batch.
   async listPhotos(match) {
     const { collection, query, where, getDocs } = this.F;
@@ -327,14 +361,14 @@ class FirebaseStore {
     const b = writeBatch(this.db);
     b.set(ref, { ...meta, createdAt: serverTimestamp() });
     b.set(doc(this.db, "photoData", ref.id), { uid: meta.uid, data });
-    await b.commit();
+    await settle(b.commit()); // Q19
     return ref.id;
   }
   async removePhoto(id) {
     const b = this.F.writeBatch(this.db);
     b.delete(this.F.doc(this.db, "photos", id));
     b.delete(this.F.doc(this.db, "photoData", id));
-    await b.commit();
+    await settle(b.commit()); // Q19
   }
   // B12: needs a composite index (uid ascending, at descending). The first run logs a
   // Firestore error whose link creates it in one click.
@@ -353,7 +387,7 @@ class FirebaseStore {
     const me = this.currentUser()?.uid;
     if (!me) throw new Error("Log in first.");
     const ref = this.F.doc(this.db, "private", me, "places", placeId);
-    if (data) await this.F.setDoc(ref, data); else await this.F.deleteDoc(ref);
+    await settle(data ? this.F.setDoc(ref, data) : this.F.deleteDoc(ref)); // Q19
   }
   // Q15: reactions live in activity/{post}/reactions/{uid}; the doc id is the reacting
   // user, so each player can only have one 🔥 per post and only write their own (rules).
@@ -368,8 +402,7 @@ class FirebaseStore {
     const me = this.currentUser()?.uid;
     if (!me) throw new Error("Log in first.");
     const ref = this.F.doc(this.db, "activity", postId, "reactions", me);
-    if (on) await this.F.setDoc(ref, { uid: me, at: this.F.serverTimestamp() });
-    else await this.F.deleteDoc(ref);
+    await settle(on ? this.F.setDoc(ref, { uid: me, at: this.F.serverTimestamp() }) : this.F.deleteDoc(ref)); // Q19
   }
   // Q16: the newest `max` posts, live. onChange(list) runs now and on every change;
   // onError(err) if the listener stops (it doesn't restart itself). Returns unsubscribe.
@@ -388,8 +421,8 @@ class FirebaseStore {
   async addActivity(entry) {
     // B03: `at` is set by the server, so a post can't be dated in the future and pin itself
     // to the top of the feed. The S01 rules require at == request.time.
-    await this.F.addDoc(this.F.collection(this.db, "activity"),
-      { ...entry, text: clipFeedText(entry.text), at: this.F.serverTimestamp() });
+    await settle(this.F.setDoc(this.F.doc(this.F.collection(this.db, "activity")), // Q19
+      { ...entry, text: clipFeedText(entry.text), at: this.F.serverTimestamp() }));
   }
 }
 

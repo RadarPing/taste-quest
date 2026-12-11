@@ -151,6 +151,18 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 
 function drawMe() { $("#me-btn").innerHTML = avatar(ctx.profile); }
 
+// Q19: saves made with no signal are kept on this phone and sync later (store.js settle)
+let queuedNote = 0;
+window.addEventListener("tq-sync", e => {
+  const { state } = e.detail || {};
+  if (state === "queued" && Date.now() - queuedNote > 30000) {
+    queuedNote = Date.now();
+    toast("📶 Saved on this device. It'll sync when you're back online.", 5000);
+  } else if (state === "failed") {
+    toast("⚠️ A change you made offline couldn't be saved. Please check it and try again.", 8000);
+  }
+});
+
 /* ---------------- Router ---------------- */
 let cleanup = null;
 // B01: each navigation gets a number; a render that finishes after a newer one started is stale.

@@ -2812,6 +2812,61 @@ def _(h: Harness):
     p.wait_for_function("() => !document.querySelector('#view .skeleton')", timeout=4000)
 
 
+@test("Q19 a save waits a few seconds for the server, then carries on offline and says so")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Vi")
+    r = p.evaluate("""async () => {
+        const { settle, SYNC_WAIT } = await import('./js/store.js');
+        const ev = []; window.addEventListener('tq-sync', e => ev.push(e.detail.state));
+        const later = (ms, v, fail) => new Promise((ok, no) => setTimeout(() => fail ? no(new Error(v)) : ok(v), ms));
+        const out = { wait: SYNC_WAIT };
+        out.quick = await settle(later(20, 'done'), 300);
+        try { await settle(later(20, 'denied', true), 300); out.quickFail = 'no error'; } catch (e) { out.quickFail = e.message; }
+        out.evQuick = ev.splice(0);
+        let t = Date.now(); out.slow = await settle(later(600, 'x'), 150); out.slowMs = Date.now() - t;
+        out.evSlow = ev.splice(0);
+        await later(600); out.evSynced = ev.splice(0);
+        t = Date.now(); out.slowFail = await settle(later(400, 'denied later', true), 100); out.slowFailMs = Date.now() - t;
+        await later(500); out.evFailed = ev.splice(0);
+        return out; }""")
+    check(r["wait"] == 4000, f"wait: {r['wait']}")
+    check(r["quick"] == "done" and r["quickFail"] == "denied" and r["evQuick"] == [], f"quick saves changed: {r}")
+    check(r["slow"] is None and r["slowMs"] < 500 and r["evSlow"] == ["queued"], f"slow save didn't carry on: {r}")
+    check(r["evSynced"] == ["synced"], f"no synced event: {r['evSynced']}")
+    check(r["slowFail"] is None and r["slowFailMs"] < 400 and r["evFailed"] == ["queued", "failed"], f"late failure: {r}")
+    # The page tells the user, once per 30 s for "saved on this device", every time for a failure.
+    p.evaluate("""() => { for (const s of ['queued', 'queued', 'failed']) window.dispatchEvent(new CustomEvent('tq-sync', { detail: { state: s } })); }""")
+    p.wait_for_selector(".toast:has-text('couldn')")
+    texts = p.eval_on_selector_all(".toast", "els => els.map(e => e.textContent)")
+    check(sum("Saved on this device" in t for t in texts) <= 1, f"queued note repeated: {texts}")
+
+
+@test("Q19 Firestore opens with the offline cache, or without it if the browser refuses")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Wes")
+    r = p.evaluate("""async () => {
+        const { openFirestore } = await import('./js/store.js');
+        const calls = [];
+        const F = { persistentMultipleTabManager: () => 'tabs', persistentLocalCache: o => ({ cache: o }),
+            initializeFirestore: (app, opts) => { calls.push(['init', opts]); return 'db-cached'; },
+            getFirestore: () => { calls.push(['get']); return 'db-plain'; } };
+        const a = openFirestore(F, 'app');
+        const G = { ...F, initializeFirestore: () => { throw new Error('IndexedDB unavailable'); } };
+        const b = openFirestore(G, 'app');
+        return { a, b, calls }; }""")
+    check(r["a"] == "db-cached" and r["calls"][0] == ["init", {"localCache": {"cache": {"tabManager": "tabs"}}}], f"cache: {r}")
+    check(r["b"] == "db-plain", f"no fallback: {r}")
+    # Every online save goes through settle(), and new ids are made on the device (no addDoc).
+    src = (ROOT / "js" / "store.js").read_text(encoding="utf-8")
+    fb = src[src.index("class FirebaseStore"):]
+    check("addDoc(" not in fb, "addDoc still used (its id needs the server)")
+    bare = [l.strip() for l in fb.splitlines() if re.search(r"await (this\.F\.)?(setDoc|updateDoc|deleteDoc)\(|await b\.commit\(", l)]
+    check(not bare, f"saves that would hang with no signal: {bare}")
+    check("openFirestore(this.F, this.app)" in fb, "FirebaseStore doesn't use openFirestore")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #
