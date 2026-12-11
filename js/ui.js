@@ -61,15 +61,15 @@ document.addEventListener("keydown", (e) => {
   (top.request || top)(); // Q09: a popup with unsaved changes asks first
 });
 /** Close every open modal (used when navigating to another section). */
-// B13: plain-English login/sign-up errors. Lives here (not app.js) so tests can call it.
+// B13: plain-English login/sign-up errors. UX1: each one names the next step. Lives here (not app.js) so tests can call it.
 const AUTH_ERRORS = [
-  [["email-already"], "That email already has an account. Try logging in."],
-  [["invalid-credential", "wrong-password", "user-not-found"], "Email or password is wrong."],
-  [["weak-password"], "Password needs at least 6 characters."],
-  [["invalid-email"], "That email doesn't look right."],
+  [["email-already"], "That email already has an account. Log in instead."],
+  [["invalid-credential", "wrong-password", "user-not-found"], "Email or password is wrong. Check both, or use Forgot password."],
+  [["weak-password"], "Use a password with at least 6 characters."],
+  [["invalid-email"], "Enter an email like name@example.com."],
   [["operation-not-allowed"], "Sign-ups are turned off right now. Try again later."],
   [["too-many-requests"], "Too many tries. Wait a few minutes, then try again."],
-  [["network-request-failed"], "Can't reach the server. Check your connection and try again."],
+  [["network-request-failed"], "Can't reach the server. Check your connection, then try again."],
   [["user-disabled"], "This account has been turned off. Ask the site owner for help."],
 ];
 export function friendlyAuthError(err) {
@@ -80,7 +80,7 @@ export function friendlyAuthError(err) {
   // the raw "Firebase: Error (...)" text.
   if (!code && err?.message && !/firebase/i.test(err.message)) return err.message;
   const short = code.replace(/^auth\//, "");
-  return `Something went wrong${short ? ` (${short})` : ""}. Please try again.`;
+  return `That didn't work${short ? ` (${short})` : ""}. Try again in a minute.`;
 }
 
 // B14: keep the first `n` whole emoji/letters ("graphemes"), so 🧑‍🍳 or 🏳️‍🌈 is never cut

@@ -909,21 +909,21 @@ def _(h: Harness):
     check(p.locator(".feed li:has-text('spam')").count() == 0, "another player's posts show on this page")
 
 
-@test("B13 every Firebase auth error code gets a plain message")
+@test("B13 UX1 every Firebase auth error code gets a plain message with a next step")
 def _(h: Harness):
     p = h.page()
     h.open(p)
     cases = {
         "auth/operation-not-allowed": "Sign-ups are turned off",
         "auth/too-many-requests": "Too many tries",
-        "auth/network-request-failed": "Can't reach the server",
+        "auth/network-request-failed": "Check your connection, then try again",
         "auth/user-disabled": "account has been turned off",
-        "auth/email-already-in-use": "already has an account",
-        "auth/invalid-credential": "Email or password is wrong",
-        "auth/wrong-password": "Email or password is wrong",
-        "auth/user-not-found": "Email or password is wrong",
-        "auth/weak-password": "at least 6 characters",
-        "auth/invalid-email": "doesn't look right",
+        "auth/email-already-in-use": "already has an account. Log in instead.",
+        "auth/invalid-credential": "Check both, or use Forgot password",
+        "auth/wrong-password": "Check both, or use Forgot password",
+        "auth/user-not-found": "Check both, or use Forgot password",
+        "auth/weak-password": "Use a password with at least 6 characters",
+        "auth/invalid-email": "Enter an email like name@example.com",
     }
     got = p.evaluate("""async (codes) => {
         const { friendlyAuthError } = await import('./js/ui.js');
@@ -931,7 +931,7 @@ def _(h: Harness):
         for (const c of codes) out[c] = friendlyAuthError({ code: c, message: `Firebase: Error (${c}).` });
         out.unknown = friendlyAuthError({ code: 'auth/some-new-thing', message: 'Firebase: Error (auth/some-new-thing).' });
         out.nocode = friendlyAuthError({ message: 'Firebase: Error (auth/internal-error).' });
-        out.demo = friendlyAuthError(new Error('Wrong password.'));
+        out.demo = friendlyAuthError(new Error('Wrong password. Check it and try again.'));
         out.empty = friendlyAuthError({});
         return out;
     }""", list(cases))
@@ -939,8 +939,9 @@ def _(h: Harness):
         check(want in got[code], f"{code} → {got[code]!r}")
     for k in ("unknown", "nocode", "empty", *cases):
         check("Firebase" not in got[k], f"{k} shows raw Firebase text: {got[k]!r}")
-    check(got["unknown"] == "Something went wrong (some-new-thing). Please try again.", f"unknown → {got['unknown']!r}")
-    check(got["demo"] == "Wrong password.", f"demo-mode message changed: {got['demo']!r}")
+        check("Please" not in got[k] and "Something went wrong" not in got[k], f"{k} uses old vague wording: {got[k]!r}")
+    check(got["unknown"] == "That didn't work (some-new-thing). Try again in a minute.", f"unknown → {got['unknown']!r}")
+    check(got["demo"] == "Wrong password. Check it and try again.", f"demo-mode message changed: {got['demo']!r}")
 
 
 @test("B14 pin emoji keeps 🧑‍🍳")

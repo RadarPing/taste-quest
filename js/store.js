@@ -91,7 +91,7 @@ class LocalStore {
   }
   async signUp({ email, password, name }) {
     email = email.trim().toLowerCase();
-    if (Object.values(this.db.users).some(u => u.email === email)) throw new Error("That email already has an account. Try logging in.");
+    if (Object.values(this.db.users).some(u => u.email === email)) throw new Error("That email already has an account. Log in instead.");
     const id = uid();
     const salt = uid();
     const pw = await this.#hash(password, salt);
@@ -105,9 +105,9 @@ class LocalStore {
   async signIn({ email, password }) {
     email = email.trim().toLowerCase();
     const entry = Object.entries(this.db.users).find(([, u]) => u.email === email);
-    if (!entry) throw new Error("No account with that email on this browser.");
+    if (!entry) throw new Error("No account with that email here. Check it, or sign up.");
     const [id, u] = entry;
-    if ((await this.#hash(password, u.salt)) !== u.pw) throw new Error("Wrong password.");
+    if ((await this.#hash(password, u.salt)) !== u.pw) throw new Error("Wrong password. Check it and try again.");
     localStorage.setItem(this.#sessKey, id);
     this.#emit();
   }
