@@ -79,6 +79,9 @@ a { color: var(--blue); }
 .status-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: .4rem 0 .6rem; }
 .status-pick .btn { justify-content: center; }
 .status-pick [aria-pressed="true"]::after { content: " ✓"; }
+/* F06: a name-search match: its name, then its address */
+.geo-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; white-space: normal; text-align: left; margin: 0 0 6px; }
+.geo-pick .muted { font-weight: 600; }
 .btn-block { width: 100%; }
 .icon-btn {
   width: 44px; height: 44px; border-radius: 14px; border: 0; background: var(--card);

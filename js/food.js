@@ -189,6 +189,8 @@ export async function renderFood(view, ctx) {
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
       layer = L.featureGroup().addTo(map);
       map.on("contextmenu", (e) => editPlace(null, { lat: e.latlng.lat, lng: e.latlng.lng }));
+      // F06: remember where the map is looking, so a new place's form (and its name search) starts there
+      map.on("moveend", () => { const c = map.getCenter(); setPref("view", JSON.stringify([c.lat, c.lng, map.getZoom()])); });
       // B19: iPhone Safari has no long-press contextmenu, so a button adds a place at the map's center
       $("#drop-pin", body).onclick = () => { if (!map) return; const c = map.getCenter(); editPlace(null, { lat: c.lat, lng: c.lng }); };
       // Q04: center the map on where Dan is (then Drop pin here adds a place there)
@@ -542,6 +544,19 @@ export async function renderFood(view, ctx) {
   }
 
   /* ---------- add / edit ---------- */
+  // F06: where a new place's small map starts: where the Food map is (or was last) looking, else around
+  // your pinned places, else the default. Not Austin for friends elsewhere.
+  function startView() {
+    if (map) { const c = map.getCenter(); return [[c.lat, c.lng], map.getZoom()]; }
+    try {
+      const v = JSON.parse(pref("view", "null"));
+      if (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)) return [[v[0], v[1]], v[2]];
+    } catch { /* ignore */ }
+    const pinned = places.filter(x => x.lat != null && x.lng != null);
+    if (pinned.length) return [[pinned.reduce((t, x) => t + x.lat, 0) / pinned.length, pinned.reduce((t, x) => t + x.lng, 0) / pinned.length], 12];
+    return [DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM];
+  }
+
   function editPlace(existing, at) {
     const p = existing ? structuredClone(existing) : {
       name: "", category: "Restaurant", emoji: "", color: PIN_COLORS[Math.floor(Math.random() * PIN_COLORS.length)],
@@ -557,7 +572,11 @@ export async function renderFood(view, ctx) {
       render(body, close) {
         body.innerHTML = `
           <form id="place-form">
-            <label class="field">Name<input name="name" required maxlength="80" pattern=".*\\S.*" title="Can't be blank" value="${esc(p.name)}" placeholder="Joe's Tacos" /></label>
+            <div class="field"><label for="pe-name">Name</label>
+              <div style="display:flex;gap:6px"><input id="pe-name" name="name" required maxlength="80" pattern=".*\\S.*" title="Can't be blank" value="${esc(p.name)}" placeholder="Joe's Tacos" />
+              <button type="button" class="btn btn-sm" id="name-find">🔎 Find address</button></div>
+            </div>
+            <div id="name-results" aria-live="polite"></div>
             <div class="row">
               <label class="field">Category<input name="category" list="cat-list" value="${esc(p.category)}" />
                 <datalist id="cat-list">${Object.keys(CATEGORIES).map(c => `<option value="${esc(c)}">`).join("")}</datalist></label>
@@ -608,7 +627,8 @@ export async function renderFood(view, ctx) {
           if (pan) pickMap.setView([lat, lng], 16);
         };
         if (window.L) {
-          pickMap = L.map($("#pick-map", body)).setView(p.lat != null ? [p.lat, p.lng] : DEFAULT_MAP_CENTER, p.lat != null ? 15 : DEFAULT_MAP_ZOOM);
+          const [c0, z0] = p.lat != null ? [[p.lat, p.lng], 15] : startView(); // F06
+          pickMap = L.map($("#pick-map", body)).setView(c0, Math.min(z0, 15));
           L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(pickMap);
           if (p.lat != null) setPin(p.lat, p.lng);
           pickMap.on("click", async (e) => {
@@ -641,12 +661,71 @@ export async function renderFood(view, ctx) {
           if (!addr.value.trim()) addr.value = await reverseGeocode(at.lat, at.lng) || "";
         });
 
-        $("#geo", body).onclick = async () => {
+        // F06: the area to search: what the small map shows (zoom it out to widen), as Nominatim's viewbox
+        const searchBox = () => {
+          if (pickMap) { const b = pickMap.getBounds(); return [b.getWest(), b.getNorth(), b.getEast(), b.getSouth()]; }
+          const [[lat, lng]] = p.lat != null ? [[p.lat, p.lng]] : startView();
+          return [lng - 0.1, lat + 0.1, lng + 0.1, lat - 0.1];
+        };
+        // F06: one search per tap, at most one a second (Nominatim's limit); the same search again reuses its results
+        let lastKey = "", lastResults = [], lastAt = 0;
+        const search = async (btn, q, bounded) => {
+          const box = searchBox();
+          const key = JSON.stringify([q.toLowerCase(), bounded, box.map(n => n.toFixed(3))]);
+          if (key === lastKey) return lastResults;
+          const label = btn.textContent;
+          btn.disabled = true; btn.textContent = "Searching…";
+          try {
+            const wait = lastAt + 1000 - Date.now();
+            if (wait > 0) await new Promise(r => setTimeout(r, wait));
+            lastAt = Date.now();
+            const results = await geocode(q, box, bounded);
+            if (results) { lastKey = key; lastResults = results; } // a failed search can be tried again
+            return results;
+          } finally {
+            btn.textContent = label;
+            setTimeout(() => { btn.disabled = false; }, Math.max(0, lastAt + 1000 - Date.now()));
+          }
+        };
+
+        // F06: find a place by its name inside the small map's area; picking one fills name, address and pin
+        $("#name-find", body).onclick = async (e) => {
+          const btn = e.currentTarget;
+          if (btn.disabled) return;
+          const q = $("[name=name]", body).value.trim();
+          if (!q) return toast("Type the destination's name first");
+          const out = $("#name-results", body);
+          const results = await search(btn, q, true);
+          if (!body.isConnected) return;
+          if (!results) {
+            out.innerHTML = `<p class="muted">${NO_SEARCH}</p>`;
+            return;
+          }
+          if (!results.length) {
+            out.innerHTML = `<p class="muted">Nothing called “${esc(q)}” in this map area. Zoom the small map out, or tap it to drop the pin.</p>`;
+            return;
+          }
+          out.innerHTML = results.map((r, i) => `<button type="button" class="btn btn-sm btn-ghost geo-pick" data-n="${i}"><b>📍 ${esc(placeName(r))}</b><span class="muted">${esc(shortAddress(r))}</span></button>`).join("");
+          $$("[data-n]", out).forEach(b => b.onclick = () => {
+            const r = results[+b.dataset.n];
+            $("[name=name]", body).value = placeName(r);
+            $("[name=address]", body).value = shortAddress(r);
+            setPin(+r.lat, +r.lon, true);
+            out.innerHTML = "";
+            $("[name=name]", body).focus(); // the picked button is gone; keep keyboard focus in the form (WCAG 2.4.3)
+          });
+          $("[data-n]", out).focus(); // the search button was disabled, which dropped focus: go to the first match
+        };
+
+        $("#geo", body).onclick = async (e) => {
+          const btn = e.currentTarget;
+          if (btn.disabled) return;
           const q = $("[name=address]", body).value.trim() || $("[name=name]", body).value.trim();
           if (!q) return toast("Type an address or name first");
           const out = $("#geo-results", body);
-          out.innerHTML = `<p class="muted">Searching…</p>`;
-          const results = await geocode(q);
+          const results = await search(btn, q, false); // F06: prefers the map's area, not limited to it
+          if (!body.isConnected) return;
+          if (!results) { out.innerHTML = `<p class="muted">${NO_SEARCH}</p>`; return; }
           if (!results.length) { out.innerHTML = `<p class="muted">No matches. Tap the map instead.</p>`; return; }
           out.innerHTML = results.map((r, i) => `<button type="button" class="btn btn-sm btn-ghost" style="white-space:normal;text-align:left;margin:0 0 6px" data-i="${i}">📍 ${esc(r.display_name)}</button>`).join("");
           $$("[data-i]", out).forEach(b => b.onclick = () => {
@@ -718,11 +797,28 @@ function myLocation() {
 }
 
 /* ---------- OpenStreetMap Nominatim geocoding (free, be gentle) ---------- */
-async function geocode(q) {
+const NO_SEARCH = "Couldn't reach the address search. Check your connection, or tap the small map to drop the pin.";
+// box: [west, north, east, south]. F06: bounded limits results to the box; otherwise the box is only preferred.
+// Returns up to 5 matches, or null when the search couldn't run.
+async function geocode(q, box, bounded = false) {
+  const vb = box ? `&viewbox=${box.map(n => n.toFixed(5)).join(",")}${bounded ? "&bounded=1" : ""}` : "";
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(q)}`, { headers: { "Accept-Language": "en" } });
-    return r.ok ? await r.json() : [];
-  } catch { return []; }
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&q=${encodeURIComponent(q)}${vb}`, { headers: { "Accept-Language": "en" } });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return Array.isArray(j) ? j.slice(0, 5) : null;
+  } catch { return null; } // F06: null = the search couldn't run (offline, server error), not "no matches"
+}
+// F06: a match's own name, and a short address ("900 E 11th St, Austin, Texas") instead of the long display name
+function placeName(r) { return (r.name || String(r.display_name || "").split(",")[0]).trim().slice(0, 80); }
+function shortAddress(r) {
+  const a = r.address || {};
+  const street = [a.house_number, a.road].filter(Boolean).join(" ");
+  const town = a.city || a.town || a.village || a.hamlet || a.suburb;
+  const short = [street, town, a.state].filter(Boolean).join(", ");
+  if (short) return short;
+  const parts = String(r.display_name || "").split(",").map(x => x.trim());
+  return (r.name && parts[0] === r.name ? parts.slice(1) : parts).slice(0, 4).join(", ");
 }
 async function reverseGeocode(lat, lng) {
   try {

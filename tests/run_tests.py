@@ -3071,6 +3071,123 @@ def _(h: Harness):
     check(p.input_value("#place-form [name=name]") == "Fixable Diner", "editor isn't filled in (details)")
 
 
+FRANKLIN = [
+    {"name": "Franklin Barbecue", "display_name": "Franklin Barbecue, 900, East 11th Street, Austin, Texas, 78702, United States",
+     "lat": "30.2701", "lon": "-97.7313", "address": {"house_number": "900", "road": "East 11th Street", "city": "Austin", "state": "Texas"}},
+    {"name": "Franklin Park", "display_name": "Franklin Park, Austin, Texas, United States",
+     "lat": "30.2900", "lon": "-97.7000", "address": {"city": "Austin", "state": "Texas"}},
+]
+
+
+def stub_nominatim(p: Page, results: list, delay_ms: int = 0) -> list[str]:
+    """F06: answer Nominatim searches with these results; returns the list of search URLs asked for."""
+    asked: list[str] = []
+    def handle(route):
+        asked.append(route.request.url)
+        if delay_ms:
+            time.sleep(delay_ms / 1000)
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(results))
+    p.route("**/nominatim.openstreetmap.org/search**", handle)
+    return asked
+
+
+def viewbox(url: str) -> list[float]:
+    from urllib.parse import urlparse, parse_qs
+    return [float(x) for x in parse_qs(urlparse(url).query)["viewbox"][0].split(",")]
+
+
+@test("F06 a name search lists matches in the small map's area; picking one fills name, address and pin")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    asked = stub_nominatim(p, FRANKLIN)
+    go(p, "#/food"); open_add_place(p)
+    name = p.evaluate("(() => { const i = document.querySelector('#place-form [name=name]'); return [...i.labels].map(l => l.textContent.trim()); })()")
+    check(name == ["Name"], f"the name field's label reads {name}")
+    p.fill("#place-form [name=name]", "franklin")
+    p.click("#name-find")
+    p.wait_for_selector("#name-results .geo-pick >> nth=1")
+    check(len(asked) == 1, f"{len(asked)} searches")
+    check("q=franklin" in asked[0] and "bounded=1" in asked[0] and "viewbox=" in asked[0], f"search isn't limited to the area: {asked[0]}")
+    t = p.inner_text("#name-results")
+    check("Franklin Barbecue" in t and "900 East 11th Street, Austin, Texas" in t, f"matches don't show name and address: {t}")
+    check(p.evaluate("document.activeElement?.matches('#name-results .geo-pick')"), "focus isn't on the first match")
+    p.keyboard.press("Enter")  # picks the focused (first) match
+    check(p.evaluate("document.activeElement?.matches('#place-form [name=name]')"), "focus isn't back in the Name field")
+    check(p.input_value("#place-form [name=name]") == "Franklin Barbecue", "name not filled")
+    check(p.input_value("#place-form [name=address]") == "900 East 11th Street, Austin, Texas", "address not filled")
+    p.click("#place-form button[type=submit]"); p.wait_for_selector("#place-form", state="detached")
+    got = [x for x in my_places(p) if x["name"] == "Franklin Barbecue"]
+    check(len(got) == 1 and got[0]["lat"] == 30.2701 and got[0]["lng"] == -97.7313, f"pin not saved: {got}")
+    check(len(h.errors) == 0, f"console errors: {h.errors}")
+
+
+@test("F06 one search per tap: double taps and repeats don't send more searches")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    asked = stub_nominatim(p, FRANKLIN, delay_ms=300)
+    go(p, "#/food"); open_add_place(p)
+    p.fill("#place-form [name=name]", "franklin")
+    p.dblclick("#name-find")
+    check(p.locator("#name-find").is_disabled(), "button not disabled while searching")
+    p.wait_for_selector("#name-results .geo-pick")
+    p.wait_for_function("() => !document.querySelector('#name-find').disabled")
+    check(len(asked) == 1, f"double tap sent {len(asked)} searches")
+    p.click("#name-find"); p.wait_for_timeout(300)
+    check(len(asked) == 1, "the same search again sent a new request")
+    # A different name is a new search, at least a second after the last one
+    p.fill("#place-form [name=name]", "franklin park"); p.click("#name-find")
+    p.wait_for_function("() => !document.querySelector('#name-find').disabled")
+    check(len(asked) == 2, f"{len(asked)} searches after a new name")
+
+
+@test("F06 a new place's form searches where the Food map was looking, not Austin")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    asked = stub_nominatim(p, [])
+    list_mode(p)
+    p.evaluate("localStorage.setItem('tq-food-view', JSON.stringify([-35.2809, 149.1300, 13]))")  # Canberra
+    reload(p); go(p, "#/food"); open_add_place(p)
+    p.fill("#place-form [name=name]", "Brodburger")
+    p.click("#name-find")
+    p.wait_for_selector("#name-results:has-text('Nothing called')")
+    w, n, e, s_ = viewbox(asked[0])
+    check(w < 149.13 < e and s_ < -35.28 < n, f"searched {asked[0]}, not around Canberra")
+    t = p.inner_text("#name-results")
+    check("Brodburger" in t and "Zoom the small map out" in t, f"no-match message: {t}")
+    check(p.input_value("#place-form [name=address]") == "", "something was filled in")
+
+
+@test("F06 when the search can't run, it says so (not \"nothing called\") and can be tried again")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    asked: list[str] = []
+    p.route("**/nominatim.openstreetmap.org/search**", lambda r: (asked.append(r.request.url), r.fulfill(status=503, body="busy")))
+    go(p, "#/food"); open_add_place(p)
+    p.fill("#place-form [name=name]", "franklin")
+    p.click("#name-find")
+    p.wait_for_selector("#name-results:has-text(\"Couldn't reach the address search\")")
+    check("Nothing called" not in p.inner_text("#name-results"), "blamed the name, not the connection")
+    p.wait_for_function("() => !document.querySelector('#name-find').disabled")
+    p.click("#name-find"); p.wait_for_function("() => !document.querySelector('#name-find').disabled")
+    check(len(asked) == 2, f"a failed search wasn't tried again: {len(asked)} requests")
+
+
+@test("F06 the address Find prefers the map's area without being limited to it")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    asked = stub_nominatim(p, FRANKLIN)
+    go(p, "#/food"); open_add_place(p)
+    p.fill("#place-form [name=address]", "900 E 11th St")
+    p.click("#geo")
+    p.wait_for_selector("#geo-results [data-i]")
+    check(len(asked) == 1 and "viewbox=" in asked[0] and "bounded=1" not in asked[0], f"address search: {asked}")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

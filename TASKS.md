@@ -81,7 +81,7 @@ A task is **Done** only when every **Done when** item passes:
 | F03 | Brief and word list (`docs/BRIEF.md`) | B0 Define | — | Done | 2026-12-11 | bd0c14c |
 | F04 | Tapping a place in the list shows it on the map | B1 Quick wins | F03 | Done | 2026-12-11 | 210ed67 |
 | F05 | Change a place's status, or fix its details, in one tap | B1 Quick wins | F03 | Done | 2026-12-11 | fe4d4f2 |
-| F06 | Find the address from a place's name | B1 Quick wins | F03 | Not started | | |
+| F06 | Find the address from a place's name | B1 Quick wins | F03 | In progress | | |
 | F07 | Wishlist tab | B1 Quick wins | F03 | Not started | | |
 | F08 | Remove the leaderboard | B1 Quick wins | F03 | Not started | | |
 | F09 | Travel words everywhere; no levels, points or RPG words | B1 Quick wins | F03, F08 | Not started | | |
