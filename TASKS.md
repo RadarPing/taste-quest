@@ -7,6 +7,7 @@ Claude Code reads it at the start of every session, works on one task at a time,
 
 - **Source:** the code review of commit `bdd73de` (2026-12-10). Bug numbers B01–B20 match that review's table.
 - **In scope:** the 20 bugs, the quality-of-life list, and the new restaurant data on the map.
+- **Beta scope (Dan, 2026-12-11):** section 2b. Stamps, the travel theme and the airplane loading screens are now **in** scope; the rest of the Brainstorm list below still isn't.
 - **Out of scope until Dan says otherwise:** everything from the review's *Brainstorm* section. That covers the fog-of-war map, taste duels, passport stamps, wishlist overlap, squad quests, the wheel, rarity tiers, the yearly recap, dish rankings, and all restyling: themes, fonts, map tile style, icon sets and the sound system. Don't start these, even partly. If a task seems to need one, stop and ask.
 
 ---
@@ -18,7 +19,7 @@ Claude Code reads it at the start of every session, works on one task at a time,
 1. Read this whole file, then `git status` and `git log --oneline -10`.
 2. Check the **Work log** (section 4) for the last entry, so you know what was done and how it was verified.
 3. If a task is marked **In progress**, finish or resume that one first. Check its steps against the code to see how far it got.
-4. Otherwise pick the **first task in the Progress table whose status is `Not started` and whose `Depends on` tasks are all `Done`.** Work through the table in order. Don't jump ahead because something looks easier.
+4. Otherwise pick the **first task in the Beta table (section 2b) whose status is `Not started` and whose `Depends on` tasks are all `Done`.** (Section 2 is the alpha record.) Work through the table in order. Don't jump ahead because something looks easier.
 5. Tell Dan in one line which task you're starting and why it's next.
 
 ### 1.2 Doing a task
@@ -58,6 +59,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 | In progress | Being worked on now (only one task at a time) |
 | Needs Dan | Code is done; a console, phone or decision step is waiting on Dan. The log says exactly what. |
 | Blocked | Can't continue; the reason is in the log |
+| Deferred | Dan moved it after the beta; not picked up until he says so |
 | Done | Every Done-when check passed and is recorded in the Work log |
 
 ---
@@ -106,19 +108,147 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 | P02 | Viewing people's accounts (Dan's request) | 5 QOL accounts | P01 | Done | 2026-12-10 | a364b93 |
 | F01 | My Profile opens my public page (Dan's fix) | 5 QOL accounts | P02 | Done | 2026-12-10 | 9d47a0c |
 | F02 | Rename to "My Town" + quick passport/airport restyle (Dan's request) | 5 QOL everywhere | — | Done | 2026-12-10 | f43169a |
-| P03 | "Michelin Stars": top 3 and a custom star (outline; Dan decides first) | 5 QOL accounts | P02 | Not started | | |
+| P03 | "Michelin Stars": top 3 and a custom star (outline; Dan decides first) | 5 QOL accounts | P02 | Replaced by F12–F14 | 2026-12-11 | |
 | Q15 | Reactions on feed posts | 5 QOL accounts | S01 | Done | 2026-12-11 | 2676819 |
 | Q16 | Live feed with `onSnapshot` | 5 QOL accounts | B01, B08 | Done | 2026-12-10 | 49326fb |
 | Q17 | Private notes and amounts | 5 QOL accounts | S01 | Done | 2026-12-10 | a6ce3e7 |
 | Q18 | Loading states | 5 QOL everywhere | B01 | Done | 2026-12-10 | 6f948cd |
 | Q19 | Firestore offline cache | 5 QOL everywhere | T00 | Needs Dan | 2026-12-10 | 02e83fa |
-| Q20 | Installable app (PWA) | 5 QOL everywhere | T00 | Not started | | |
-| Q21 | Export / import my data | 5 QOL everywhere | T00 | Not started | | |
-| R01 | Restaurant snapshot script | 6 Restaurant data | T00 | Not started | | |
-| R02 | "Discover" layer on the food map | 6 Restaurant data | R01, B01 | Not started | | |
-| R03 | Add a place from a discovered pin | 6 Restaurant data | R02, B04 | Not started | | |
-| R04 | Name search uses the snapshot first | 6 Restaurant data | R01 | Not started | | |
-| R05 | Document the data refresh | 6 Restaurant data | R01 | Not started | | |
+| Q20 | Installable app (PWA) | 5 QOL everywhere | T00 | Deferred | | |
+| Q21 | Export / import my data | 5 QOL everywhere | T00 | Deferred | | |
+
+---
+
+## 2b. Beta plan (Dan, 2026-12-11)
+
+**What My Town is (draft for F03; Dan approves the wording):** a travel passport for your own town. You collect **stamps** for the places you've been, keep a **wishlist** of where to go next, and see your friends' stamps on **one shared map**. No levels, no points, no leaderboard.
+
+**The beta is done when** every task below is Done, the map shows real restaurant data, and Dan has pushed and tagged `v0.2.0-beta`.
+
+**How we build fast**
+1. **Words first (F03).** One short brief and a word list (`docs/BRIEF.md`) before any UI work, so every later screen uses the travel words once instead of being renamed twice.
+2. **Quick wins next, no rules changes (B1).** Small, visible fixes that only touch the app's own files: Dan can check each one on his phone after a push.
+3. **Batch the database rules.** Every change that needs a `firestore.rules` publish (feed clean-up, rarest stays, stamps, shared places) is designed up front in F11, so Dan publishes **once per phase**, not once per task. Pushes wait for the publish, as before.
+4. **Mock up only where the look is the question.** The stamp designer (F13) and the airplane loading screen (F10) get one page of 2–3 options for Dan to pick from before building. Everything else is built straight from the steps.
+5. **Map data before the shared map.** R01's restaurant snapshot gives every real place a stable ID (`osmId`), which makes matching duplicates (F15) far simpler and more reliable than matching names alone.
+6. **Same rules as the alpha:** one task at a time, a test for each, the full suite before Done, commit `"<ID>: …"`, never push unless Dan asks. Push and check on the phone at the end of each phase.
+
+**Open questions for Dan** (answer before the task that needs it; defaults in brackets)
+- **(a) Achievements and points, before F09.** With no leaderboard and no RPG words, what happens to Achievements? [Keep the to-do list as **"Trips"** (goals with steps and due dates), drop points and "unlocked"; finishing one says "Trip complete".]
+- **(b) Basic stamps, before F14.** Is a basic stamp something you give by hand, or does every place marked Been there get one automatically? [By hand, one tap, unlimited.]
+- **(c) Shared map, before F15.** Does the shared map show every player's places (one pin per real place, with who has been there), or only merge your own duplicate copies? [Both: your copies merge, and the map shows one pin per real place with friends' stamps on it.]
+- **(d) Wishlist, before F07.** A separate Wishlist tab (places marked Want to try, plus ones copied from friends) is the plan. [Yes.]
+
+### Beta table (work in this order)
+
+| ID | Task | Phase | Depends on | Status | Date | Commit |
+| --- | --- | --- | --- | --- | --- | --- |
+| F03 | Brief and word list (`docs/BRIEF.md`) | B0 Define | — | Not started | | |
+| F04 | Tapping a place in the list shows it on the map | B1 Quick wins | F03 | Not started | | |
+| F05 | Change a place's status, or fix its details, in one tap | B1 Quick wins | F03 | Not started | | |
+| F06 | Find the address from a place's name | B1 Quick wins | F03 | Not started | | |
+| F07 | Wishlist tab | B1 Quick wins | F03 | Not started | | |
+| F08 | Remove the leaderboard | B1 Quick wins | F03 | Not started | | |
+| F09 | Travel words everywhere; no levels, points or RPG words | B1 Quick wins | F03, F08 | Not started | | |
+| F10 | Airplane loading screens | B1 Quick wins | F03 | Not started | | |
+| F11 | Undone things leave the feed (+ the beta's rules design) | B2 Feed and rules | F09 | Not started | | |
+| F12 | Rarest stays: your top 3, edited slot by slot | B3 Stamps | F11 | Not started | | |
+| F13 | Stamp designer (placeholders first) | B3 Stamps | F11 | Not started | | |
+| F14 | Give stamps: 5 special, unlimited basic | B3 Stamps | F12, F13 | Not started | | |
+| R01 | Restaurant snapshot script | B4 Map data | F03 | Not started | | |
+| R02 | "Discover" layer on the food map | B4 Map data | R01 | Not started | | |
+| R03 | Add a place from a discovered pin | B4 Map data | R02 | Not started | | |
+| R04 | Name search uses the snapshot first (extends F06) | B4 Map data | R01, F06 | Not started | | |
+| F15 | One shared map: merge duplicate places | B4 Map data | R01, F11 | Not started | | |
+| R05 | Document the data refresh | B4 Map data | R01 | Not started | | |
+| F16 | Beta close-out: Q14, Q19, push, tag `v0.2.0-beta` | B5 Close-out | all above | Not started | | |
+
+R01–R05 keep their steps from Phase 6 below.
+
+### Beta tasks
+
+#### F03 · Brief and word list
+**Steps:** write `docs/BRIEF.md`: the one-paragraph "what My Town is" (above), who it's for, the four things you do (stamp, wish, plan trips, see friends), and a word list mapping today's words to the travel words (for example place → **spot**, visit → **stay** or **stop**, Achievements → **Trips** if (a) holds, unlocked → **complete**, activity feed → **Departures board**, player → **traveller**). Dan approves or changes the words.
+**Done when**
+- [ ] `docs/BRIEF.md` exists and Dan has approved the brief and the word list
+
+#### F04 · Tapping a place in the list shows it on the map
+**Steps:** in List view, tapping a place with a pin switches to Map view, flies to its pin (zoom 16) and opens its popup; the popup's "Open" still shows the details. A place with no pin opens its details as now. On wide screens, consider list and map side by side (decide in the task; ask Dan if it grows).
+**Done when**
+- [ ] Test: tap a card in List view → the map is showing, centred on that pin, with its popup open
+- [ ] A place with no pin still opens its details
+
+#### F05 · Change a place's status, or fix its details, in one tap
+**Steps:** the place popup and details get status buttons (Been there / Want to try / Regular spot / Never again) that save at once, and a clear "✏️ Fix details" that opens the place editor (name, address, pin, category). Uses `savePlace` (Q17) and `busy` (B04).
+**Done when**
+- [ ] Test: change the status from the popup; it saves and the pin and filters update
+- [ ] "Fix details" opens the editor with the place filled in
+
+#### F06 · Find the address from a place's name
+**Steps:** in the place form, typing a name and tapping **🔎 Find address** searches for that name near the map's current area (Nominatim with a `viewbox` around the map, `bounded=1`), shows up to 5 matches with their addresses, and picking one fills the address and the pin. R04 later makes it check the restaurant snapshot first.
+**Done when**
+- [ ] Test (network stubbed): a name search lists matches; picking one fills address and pin
+- [ ] Only one search per tap (Nominatim's limit is one request per second)
+
+#### F07 · Wishlist tab
+**Steps:** a ✈️ Wishlist tab (menu entry) listing your Want to try places, newest first, with where each came from (yours, or copied from a friend via P02's Want to try). Each row: show on map (F04), mark Been there (F05), remove.
+**Done when**
+- [ ] Test: a Want to try place shows on the Wishlist; marking it Been there moves it off
+- [ ] A place copied from a friend shows there with the friend's name
+
+#### F08 · Remove the leaderboard
+**Steps:** the Players page keeps the feed and **Find a player**; the leaderboard box and its loading go. The player search keeps working without it (it may need its own list of players).
+**Done when**
+- [ ] Test: Players shows the feed and the player search, no leaderboard; finding a player still opens their page
+
+#### F09 · Travel words everywhere
+**Steps:** apply F03's word list to every screen, toast and feed post. Remove levels, points, "unlocked" and other RPG words (about 80 places in `js/` today: `points` ×38, `unlocked` ×30, `level` ×7, `quest` ×7). Points stop showing; whether stored points are dropped follows question (a). Old feed posts keep their saved text. Tests that read on-screen words are updated in the same task.
+**Done when**
+- [ ] A search of `js/` and `index.html` finds none of the retired words on screen (test)
+- [ ] Full suite passes with the new words
+
+#### F10 · Airplane loading screens
+**Steps:** mock up 2–3 options first (for example a plane crossing a dotted route, or a departures board flipping). Then replace Q18's grey placeholder cards with the chosen design, keeping Q18's rules: it shows only while loading, and an error still replaces it. Respect "reduce motion".
+**Done when**
+- [ ] Dan picked an option
+- [ ] Test: a slow page shows the airplane loader, then the content; an error still shows the error card
+
+#### F11 · Undone things leave the feed (+ the beta's rules design)
+**Steps:**
+1. Feed posts get a reference to what they're about (`ref`: place, visit or trip ID). Deleting a visit or place, un-marking a trip, or Undo removes or brings back its post.
+2. Rules: the owner may delete their own posts, and `ref` is allowed. **In the same rules change, add everything B3 and F15 need** (rarest stays on the profile, stamps, stamp designs, shared place IDs), so Dan publishes once.
+3. Update `rule_violations(db)` to match.
+**Done when**
+- [ ] Test: delete a visit → its post is gone; Undo → it's back
+- [ ] `rule_violations` mirrors the new rules; Dan has published them (**Needs Dan**)
+
+#### F12 · Rarest stays: your top 3
+**Steps:** three slots on your passport page (My Profile → your public page). Each slot is edited directly: tap it, pick one of your places (search box), or clear it. Shown at the top of your page as three big cards; friends see them too. A deleted place leaves its slot empty.
+**Done when**
+- [ ] Test: set slot 2, reload, it's still there; a friend's view shows it; deleting the place empties the slot
+
+#### F13 · Stamp designer (placeholders first)
+**Steps:** a stamp designer built from the achievements' badge designer: shape (round, oval, rectangle, postage edge), ink color, an emoji or initials in the middle, text around the edge, a date line. Start with placeholder art; detailed stamps come later. Each player has **a few** stamp designs: a **basic** stamp and up to a few **special** stamps. Mock up first.
+**Done when**
+- [ ] Dan picked a direction from the mockup
+- [ ] Test: design a stamp, save, reload; it draws the same
+
+#### F14 · Give stamps
+**Steps:** on your own places only: give a **basic** stamp (unlimited) or one of your **special** stamps (5 places in total can hold a special stamp), with an optional short note and the date. Stamps show on the card, popup, pin and your passport page; giving one posts to the feed. Rarest stays (F12) sit above them.
+**Done when**
+- [ ] Test: the 6th special stamp is refused with a clear message; basic stamps have no limit
+- [ ] A friend sees your stamps on your page and the shared map
+
+#### F15 · One shared map: merge duplicate places
+**Steps:** decide with Dan per question (c). A place's **shared ID** is its `osmId` when it came from the snapshot; otherwise it's matched by the same address, or by being within about 40 m with a similar name (ignore case, punctuation, "the", "&"/"and"; a small edit-distance check). Your own duplicates offer **Merge** (keeps all visits and photos). The shared map draws one pin per real place, with who's been there.
+**Done when**
+- [ ] Tests: two copies with the same `osmId` merge; "Franklin BBQ" and "Franklin Barbecue" 20 m apart are matched; two different places 20 m apart aren't
+- [ ] Merging keeps every visit and photo
+
+#### F16 · Beta close-out
+**Steps:** Dan's open phone checks (Q14 reset email, Q19 offline), a full suite run, a push with Dan's OK, his phone check of the whole beta, and the tag `v0.2.0-beta`.
+**Done when**
+- [ ] Q14 and Q19 Done; the beta is live and tagged
 
 ---
 
@@ -527,6 +657,7 @@ Newest at the top. One row per finished (or blocked) task.
 
 | Date | Task | Commit | What changed | How it was verified |
 | --- | --- | --- | --- | --- |
+| 2026-12-11 | **Beta plan** | — | Dan's beta list (stamps with rarest stays / 5 special / unlimited basic, own places only, a few designs; no leaderboard; wishlist; list → map; quick status and fixes; feed clean-up on undo; one shared map with duplicate matching; travel words; airplane loaders; address from name; map data) written as section 2b: F03–F16 plus R01–R05, in order. P03 replaced by F12–F14; Q20 and Q21 deferred; Brainstorm scope opened for stamps and the travel theme. | Plan only; no code change. Four open questions for Dan in 2b. |
 | 2026-12-11 | Q15 → Done | 2676819 | Dan published the fixed `firestore.rules`. No code change. | Dan: "Published, 🔥 works" on the live site. |
 | 2026-12-11 | Q15 fix (**Needs Dan**) | 2676819 | `firestore.rules`: the reactions `exists()` path used `$(database)`; the top match is `{db}`, so it's now `$(db)`. `tests/run_tests.py`: new test "Q15 firestore.rules uses only path names that its match lines define". | Found with Dan's OK in his Chrome: tapping 🔥 on his own post on the live site logged `FirebaseError: Missing or insufficient permissions` (nothing saved); the published rules in the console matched the repo file, line 110 included. New test: fails before the fix (`line 110: $(database)`), passes after. Full suite 102 passed, 0 failed. Waits on Dan publishing the rules and tapping 🔥. |
 | 2026-12-11 | Q16, Q17 → Done; Q15 reopened | — | Dan's phone checks on the live site: the live feed works, and Only me hides notes and amounts from friends. 🔥 fails online with "Couldn't save your 🔥. Try again.", so Q15 is back to In progress. Status changes only. | Dan's own checks on the live site. Q15: cause not found yet (see the note under Q15). Still Needs Dan: Q14, Q19. |
