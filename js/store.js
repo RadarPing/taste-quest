@@ -182,6 +182,8 @@ class LocalStore {
   async listActivityFor(uid, limit = 15) {
     return Object.values(this.db.activity).filter(a => a.uid === uid).sort((a, b) => b.at - a.at).slice(0, limit);
   }
+  // Q16: demo mode has no live updates; returning null tells the page to poll instead.
+  watchActivity() { return null; }
   // Q15: 🔥 reactions. { postId: [uid, ...] } for the posts asked about.
   async listReactions(ids) {
     const all = this.#col("reactions");
@@ -341,6 +343,15 @@ class FirebaseStore {
     const ref = this.F.doc(this.db, "activity", postId, "reactions", me);
     if (on) await this.F.setDoc(ref, { uid: me, at: this.F.serverTimestamp() });
     else await this.F.deleteDoc(ref);
+  }
+  // Q16: the newest `max` posts, live. onChange(list) runs now and on every change;
+  // onError(err) if the listener stops (it doesn't restart itself). Returns unsubscribe.
+  watchActivity(max, onChange, onError) {
+    const { collection, query, orderBy, limit, onSnapshot } = this.F;
+    return onSnapshot(query(collection(this.db, "activity"), orderBy("at", "desc"), limit(max)),
+      // A post of mine that's still saving has no server time yet: use the estimate, not null
+      snap => onChange(snap.docs.map(d => fromDoc(d.data({ serverTimestamps: "estimate" }), d.id))),
+      err => onError?.(err));
   }
   async listActivity(max = 50) {
     const { collection, query, orderBy, limit, getDocs } = this.F;

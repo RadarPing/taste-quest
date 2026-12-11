@@ -2580,6 +2580,80 @@ def _(h: Harness):
     check(p.locator("#board [data-player]").count() >= 1, "leaderboard missing")
 
 
+# Q16: stands in for Firestore's onSnapshot listener. window.__live.push(list) delivers an
+# update, __live.fail(err) stops it; it counts subscriptions, unsubscribes and store reads.
+FAKE_LIVE = """() => {
+    const s = tq.store, L = window.__live = { subs: 0, unsubs: 0, reads: { activity: 0, stats: 0 }, rxAsked: [] };
+    s.watchActivity = (max, onChange, onError) => { L.subs++; L.max = max; L.push = onChange; L.fail = onError;
+        s.listActivity(max).then(onChange); return () => { L.unsubs++; L.push = () => {}; }; };
+    const la = s.listActivity.bind(s); s.listActivity = (...a) => { L.reads.activity++; return la(...a); };
+    const all = s.listAll.bind(s); s.listAll = (c) => { if (c === 'places') L.reads.stats++; return all(c); };
+    const lr = s.listReactions.bind(s); s.listReactions = (ids) => { L.rxAsked.push(ids.length); return lr(ids); };
+}"""
+
+
+def post(p: Page, text: str, who: str = "demo-maya") -> dict:
+    """A new feed post, as the listener would deliver it (newest first)."""
+    return p.evaluate("""async ([text, who]) => {
+        await tq.store.addActivity({ uid: who, type: 'place', icon: '📍', text });
+        return Object.values(tq.store.db.activity).find(a => a.text === text); }""", [text, who])
+
+
+@test("Q16 online, new posts appear by themselves; no polling, and the leaderboard isn't reloaded")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Liv")
+    p.evaluate(FAKE_LIVE)
+    before = len(h.errors)
+    go(p, "#/players"); p.wait_for_selector("#feed .react-btn"); p.wait_for_selector("#board .player-row")
+    L = lambda: p.evaluate("({ ...window.__live, push: undefined, fail: undefined })")
+    check(L()["subs"] == 1 and L()["max"] == 60, f"listener: {L()}")
+    check(p.evaluate("window.__activeIntervals()") == 0, "still polling while live")
+    reads = L()["reads"]
+    check(reads["activity"] == 1, f"the feed was fetched besides the listener: {reads}")
+    # A friend posts: it shows without a reload, its 🔥 is fetched for that post only.
+    post(p, "added Live Noodles")
+    asked = len(L()["rxAsked"])
+    p.evaluate("tq.store.listActivity(60).then(window.__live.push)")
+    p.wait_for_selector("#feed li:first-child:has-text('added Live Noodles')")
+    check(L()["rxAsked"][asked:] == [1], f"🔥 fetched for {L()['rxAsked'][asked:]} posts, not just the new one")
+    check(L()["reads"]["stats"] == reads["stats"], "the leaderboard reloaded on a feed update")
+    # The filter and my 🔥 survive an update.
+    p.click("[data-f=place]")
+    fire(p, "added Live Noodles").click(); p.wait_for_selector("#feed .react-btn.on")
+    post(p, "added Second Spot")
+    p.evaluate("tq.store.listActivity(60).then(window.__live.push)")
+    p.wait_for_selector("#feed li:has-text('added Second Spot')")
+    check(p.locator("[data-f=place].active").count() == 1, "filter reset by an update")
+    check(fire_state(p, "added Live Noodles") == ("true", "1"), f"my 🔥 lost: {fire_state(p, 'added Live Noodles')}")
+    # Refresh reloads the leaderboard and every post's 🔥.
+    stats = L()["reads"]["stats"]
+    p.click("#refresh"); p.wait_for_function("() => !document.querySelector('#refresh').disabled")
+    p.wait_for_function(f"() => window.__live.reads.stats > {stats}")
+    # Leaving stops the listener, and a late update doesn't touch the next page.
+    p.evaluate("window.__late = window.__live.push")
+    go(p, "#/food"); p.wait_for_selector("#food-body")
+    check(L()["unsubs"] == 1, f"listener not stopped: {L()}")
+    p.evaluate("tq.store.listActivity(60).then(window.__late)"); p.wait_for_timeout(200)
+    check(p.locator("#feed").count() == 0, "a late update drew the feed on another page")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("Q16 if the live feed stops, the page falls back to checking every 30 s; logout stops both")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Max")
+    p.evaluate(FAKE_LIVE)
+    go(p, "#/players"); p.wait_for_selector("#feed .react-btn")
+    check(p.evaluate("window.__activeIntervals()") == 0, "polling while live")
+    p.evaluate("window.__live.fail(Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' }))")
+    p.wait_for_function("() => window.__activeIntervals() === 1")
+    check(p.locator("#feed li").count() >= 2, "feed emptied")
+    p.evaluate("tq.store.signOut()"); p.wait_for_selector("#auth-screen:not([hidden])"); p.wait_for_timeout(200)
+    check(p.evaluate("window.__activeIntervals()") == 0, "polling after logout")
+    check(p.evaluate("window.__live.unsubs") == 1, "listener not stopped at logout")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

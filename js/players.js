@@ -1,5 +1,5 @@
 // Multiplayer: shared activity feed, leaderboard, and read-only player pages.
-import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, safeColor, own, clickable, openModal, toast } from "./ui.js";
+import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, safeColor, own, clickable, openModal, toast, busy } from "./ui.js";
 import { iconHTML } from "./fx.js";
 import { thumbsHTML, wireThumbs } from "./photos.js";
 import { CATEGORIES, STATUSES } from "./food.js";
@@ -84,18 +84,36 @@ export async function renderPlayers(view, ctx) {
   }
   $$("[data-f]", view).forEach(b => b.onclick = () => { filter = b.dataset.f; drawFeed(); });
 
-  async function load() {
-    await ctx.refreshProfiles();
-    if (!view.isConnected) return; // B01: page was left; don't write into the next one
-    const [a, stats] = await Promise.all([store.listActivity(60), statsFor(store)]);
-    if (!view.isConnected) return;
-    acts = a;
-    // Q15: a reaction problem (e.g. rules not published yet) mustn't hide the feed
-    const r = await store.listReactions(a.map(x => x.id)).catch(e => { console.warn("Reactions failed to load", e); return null; });
-    if (!view.isConnected) return;
-    rx = r;
+  // Q16: the feed and the leaderboard load separately. Online, the feed is live (a Firestore
+  // listener); in demo mode it's polled every 30 s. The leaderboard loads with the page and
+  // with 🔄 Refresh only.
+  let feedRun = 0;
+  async function showFeed(list, all) {
+    const run = ++feedRun;
+    // Q15: a reaction problem (e.g. rules not published yet) mustn't hide the feed. A live
+    // update only fetches 🔥 for posts it hasn't seen; Refresh (all) fetches every post's.
+    const need = all || !rx ? list.map(x => x.id) : list.map(x => x.id).filter(id => !(id in rx));
+    const r = need.length ? await store.listReactions(need).catch(e => { console.warn("Reactions failed to load", e); return null; }) : {};
+    if (!view.isConnected || run !== feedRun) return; // B01; a newer update already drew
+    acts = list;
+    rx = r === null ? null : { ...(all ? {} : rx || {}), ...r };
     for (const id of pending) if (rx && !(id in rx)) rx[id] = [];
     drawFeed();
+  }
+  async function loadFeed(all) {
+    const a = await store.listActivity(60);
+    if (!view.isConnected) return;
+    await showFeed(a, all);
+  }
+  async function load() { // first load and 🔄 Refresh
+    await ctx.refreshProfiles();
+    if (!view.isConnected) return; // B01: page was left; don't write into the next one
+    await Promise.all([live ? null : loadFeed(true), loadBoard()]);
+    if (live && view.isConnected) await loadFeed(true); // Refresh online: fresh 🔥 counts too
+  }
+  async function loadBoard() {
+    const stats = await statsFor(store);
+    if (!view.isConnected) return;
     const players = Object.values(ctx.profiles).map(p => ({ p, s: stats[p.id] || { places: 0, visits: 0, unlocked: 0, points: 0 } }))
       .sort((x, y) => y.s.points - x.s.points || y.s.places - x.s.places);
     const medal = ["🥇", "🥈", "🥉"];
@@ -120,10 +138,19 @@ export async function renderPlayers(view, ctx) {
     $("#player-none", view).hidden = !q || shown > 0;
   }
   $("#player-q", view).oninput = findPlayers;
-  $("#refresh").onclick = load;
-  await load();
-  const timer = setInterval(() => load().catch(e => console.warn("Feed refresh failed", e)), 30000);
-  return () => clearInterval(timer);
+  let timer = null, live = false;
+  const poll = () => { timer ||= setInterval(() => loadFeed(true).catch(e => console.warn("Feed refresh failed", e)), 30000); };
+  // Q16: online, the feed updates by itself; if the listener fails, fall back to polling
+  const unwatch = store.watchActivity(60,
+    list => { if (view.isConnected) showFeed(list).catch(e => console.warn("Feed update failed", e)); },
+    err => { console.warn("Live feed stopped; checking every 30 s instead", err); live = false; if (view.isConnected) { loadFeed(true).catch(() => {}); poll(); } });
+  live = !!unwatch;
+  $("#refresh").onclick = () => busy($("#refresh"), load).catch(e => { console.warn("Refresh failed", e); toast("Couldn't refresh. Try again."); });
+  const done = () => { unwatch?.(); clearInterval(timer); timer = null; };
+  try { await ctx.refreshProfiles(); await (live ? loadBoard() : load()); }
+  catch (e) { done(); throw e; }
+  if (!live) poll();
+  return done;
 }
 
 export async function renderPlayer(view, ctx, id) {
