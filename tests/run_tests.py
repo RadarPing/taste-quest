@@ -376,7 +376,7 @@ def _(h: Harness):
     h.signup(p)
     go(p, "#/players")
     p.wait_for_selector("#feed li:has-text('Maya')")
-    p.wait_for_selector("#board .player-row:has-text('Leo')")
+    p.wait_for_selector("#travellers .player-row:has-text('Leo')")
     times = p.evaluate("Object.values(tq.store.db.activity).sort((a,b)=>b.at-a.at).map(a=>a.text)")
     shown = p.locator("#feed .txt").all_inner_texts()
     check(len(shown) == len(times), f"feed shows {len(shown)} posts, store has {len(times)}")
@@ -388,7 +388,7 @@ def _(h: Harness):
     p = h.page()
     h.signup(p)
     before = len(h.errors)
-    for hash_, sel in [("#/achievements", "#a-list"), ("#/players", "#board .player-row"),
+    for hash_, sel in [("#/achievements", "#a-list"), ("#/players", "#travellers .player-row"),
                        ("#/player/demo-maya", ".trophy-case"), ("#/me", "#me-form"), ("#/food", "#food-map")]:
         go(p, hash_)
         p.wait_for_selector(sel)
@@ -418,7 +418,7 @@ def _(h: Harness):
     }""", ATTACK)
     reload(p)
     go(p, "#/players")
-    p.wait_for_selector("#board .player-row:has-text('Mallory')")
+    p.wait_for_selector("#travellers .player-row:has-text('Mallory')")
     go(p, "#/player/evil")
     p.wait_for_selector(".trophy-case .ach-icon")
     p.wait_for_selector("#player-map .place-pin")
@@ -716,7 +716,7 @@ def _(h: Harness):
     p = h.page()
     h.signup(p)
     go(p, "#/players")
-    p.wait_for_selector("#board .player-row")
+    p.wait_for_selector("#travellers .player-row")
     check(p.evaluate("window.__activeIntervals()") >= 1, "precondition: Players page should be polling")
     p.evaluate("tq.store.signOut()")
     p.wait_for_selector("#auth-screen:not([hidden])")
@@ -1168,15 +1168,15 @@ def tab_to(p: Page, selector: str, tries: int = 80) -> bool:
     return False
 
 
-@test("B18 Tab reaches leaderboard rows and feed names; Enter and Space open the player page")
+@test("B18 Tab reaches traveller rows and feed names; Enter and Space open the player page")
 def _(h: Harness):
     p = h.page()
     h.signup(p)
     go(p, "#/players")
-    p.wait_for_selector("#board .player-row")
+    p.wait_for_selector("#travellers .player-row")
     before = len(h.errors)
-    check(tab_to(p, "#board .player-row[data-player='demo-maya']"), "Tab never reached Maya's leaderboard row")
-    check(p.evaluate("document.activeElement.getAttribute('role')") == "button", "leaderboard row has no button role")
+    check(tab_to(p, "#travellers .player-row[data-player='demo-maya']"), "Tab never reached Maya's traveller row")
+    check(p.evaluate("document.activeElement.getAttribute('role')") == "button", "traveller row has no button role")
     p.keyboard.press("Enter")
     p.wait_for_function("() => location.hash === '#/player/demo-maya'")
     go(p, "#/players")
@@ -2458,18 +2458,18 @@ def _(h: Harness):
     p = h.page()
     alex = friend_setup(h, p)
     go(p, "#/players")
-    p.wait_for_selector("#board [data-player]")
-    total = p.locator("#board [data-player]:visible").count()
+    p.wait_for_selector("#travellers [data-player]")
+    total = p.locator("#travellers [data-player]:visible").count()
     p.fill("#player-q", "ale")
-    rows = p.eval_on_selector_all("#board [data-player]:not([hidden])", "els => els.map(e => e.dataset.player)")
+    rows = p.eval_on_selector_all("#travellers [data-player]:not([hidden])", "els => els.map(e => e.dataset.player)")
     check(rows == [alex], f"search 'ale' shows {rows}")
     check(p.locator("#player-none").is_hidden(), "no-match note shown with a match")
     p.fill("#player-q", "nobody-by-this-name")
-    check(p.locator("#board [data-player]:visible").count() == 0 and p.is_visible("#player-none"), "nonsense search")
+    check(p.locator("#travellers [data-player]:visible").count() == 0 and p.is_visible("#player-none"), "nonsense search")
     p.fill("#player-q", "")
-    check(p.locator("#board [data-player]:visible").count() == total, "clearing the search didn't bring rows back")
+    check(p.locator("#travellers [data-player]:visible").count() == total, "clearing the search didn't bring rows back")
     p.fill("#player-q", "ALEX")
-    p.click("#board [data-player]:visible")
+    p.click("#travellers [data-player]:visible")
     p.wait_for_url(f"**#/player/{alex}")
     p.click("[data-ach]:has-text('Taco Tuesday')")
     p.wait_for_selector(".trophy-detail")
@@ -2590,7 +2590,7 @@ def _(h: Harness):
     go(p, "#/food"); go(p, "#/players")
     p.wait_for_selector("#feed li:has-text('added Rule Cafe')")
     check(p.locator("#feed .react-btn").count() == 0, "buttons shown without reactions")
-    check(p.locator("#board [data-player]").count() >= 1, "leaderboard missing")
+    check(p.locator("#travellers [data-player]").count() >= 1, "traveller list missing")
 
 
 # Q16: stands in for Firestore's onSnapshot listener. window.__live.push(list) delivers an
@@ -2612,25 +2612,26 @@ def post(p: Page, text: str, who: str = "demo-maya") -> dict:
         return Object.values(tq.store.db.activity).find(a => a.text === text); }""", [text, who])
 
 
-@test("Q16 online, new posts appear by themselves; no polling, and the leaderboard isn't reloaded")
+@test("Q16 online, new posts appear by themselves; no polling, and no one's places are read")
 def _(h: Harness):
     p = h.page()
     h.signup(p, name="Liv")
     p.evaluate(FAKE_LIVE)
     before = len(h.errors)
-    go(p, "#/players"); p.wait_for_selector("#feed .react-btn"); p.wait_for_selector("#board .player-row")
+    go(p, "#/players"); p.wait_for_selector("#feed .react-btn"); p.wait_for_selector("#travellers .player-row")
     L = lambda: p.evaluate("({ ...window.__live, push: undefined, fail: undefined })")
     check(L()["subs"] == 1 and L()["max"] == 60, f"listener: {L()}")
     check(p.evaluate("window.__activeIntervals()") == 0, "still polling while live")
     reads = L()["reads"]
     check(reads["activity"] == 1, f"the feed was fetched besides the listener: {reads}")
+    check(reads["stats"] == 0, f"F08: the page read everyone's places on load: {reads}")
     # A friend posts: it shows without a reload, its 🔥 is fetched for that post only.
     post(p, "added Live Noodles")
     asked = len(L()["rxAsked"])
     p.evaluate("tq.store.listActivity(60).then(window.__live.push)")
     p.wait_for_selector("#feed li:first-child:has-text('added Live Noodles')")
     check(L()["rxAsked"][asked:] == [1], f"🔥 fetched for {L()['rxAsked'][asked:]} posts, not just the new one")
-    check(L()["reads"]["stats"] == reads["stats"], "the leaderboard reloaded on a feed update")
+    check(L()["reads"]["stats"] == 0, "F08: a feed update read everyone's places")
     # The filter and my 🔥 survive an update.
     p.click("[data-f=place]")
     fire(p, "added Live Noodles").click(); p.wait_for_selector("#feed .react-btn.on")
@@ -2639,10 +2640,13 @@ def _(h: Harness):
     p.wait_for_selector("#feed li:has-text('added Second Spot')")
     check(p.locator("[data-f=place].active").count() == 1, "filter reset by an update")
     check(fire_state(p, "added Live Noodles") == ("true", "1"), f"my 🔥 lost: {fire_state(p, 'added Live Noodles')}")
-    # Refresh reloads the leaderboard and every post's 🔥.
-    stats = L()["reads"]["stats"]
+    # Refresh reloads every post's 🔥 (and still reads no one's places, F08).
+    asked = len(L()["rxAsked"])
     p.click("#refresh"); p.wait_for_function("() => !document.querySelector('#refresh').disabled")
-    p.wait_for_function(f"() => window.__live.reads.stats > {stats}")
+    p.wait_for_function(f"() => window.__live.rxAsked.length > {asked}")
+    n_posts = p.evaluate("Math.min(60, Object.keys(tq.store.db.activity).length)")
+    check(L()["rxAsked"][asked:] == [n_posts], f"Refresh fetched 🔥 for {L()['rxAsked'][asked:]} posts, not all {n_posts}")
+    check(L()["reads"]["stats"] == 0, "F08: Refresh read everyone's places")
     # Leaving stops the listener, and a late update doesn't touch the next page.
     p.evaluate("window.__late = window.__live.push")
     go(p, "#/food"); p.wait_for_selector("#food-body")
@@ -2789,7 +2793,7 @@ def _(h: Harness):
     h.signup(p, name="Tao")
     add_place(p, "Slow Noodles"); list_mode(p); reload(p)
     before = len(h.errors)
-    for route, ready in [("#/food", ".place-card"), ("#/achievements", "#a-list"), ("#/players", "#board .player-row"), ("#/me", "#me-form")]:
+    for route, ready in [("#/food", ".place-card"), ("#/achievements", "#a-list"), ("#/players", "#travellers .player-row"), ("#/me", "#me-form")]:
         go(p, route); p.wait_for_selector(ready)
         check(p.locator("#view .skeleton").count() == 0, f"placeholder left on {route}")
     p.evaluate(SLOW_LIST, 900)
@@ -3367,6 +3371,75 @@ def _(h: Harness):
     p.wait_for_selector(".wish-row")
     w = p.evaluate("[document.documentElement.scrollWidth, innerWidth]")
     check(w[0] <= w[1], f"page is {w[0]} px wide in a {w[1]} px window")
+
+# ---- F08 --------------------------------------------------------------------- #
+
+@test("F08 Players shows the feed and a traveller search, no leaderboard; you first, then A-Z")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Zed")
+    p.evaluate("""async () => {
+        await tq.store.saveProfile('f08-al', { id: 'f08-al', name: 'alma', avatar: '🦉', color: '#123456', bio: '', joinedAt: Date.now() });
+        await tq.store.saveProfile('f08-bo', { id: 'f08-bo', name: 'Bodhi', avatar: '🐝', color: '#654321', bio: '', joinedAt: Date.now() });
+    }""")
+    reload(p)
+    before = len(h.errors)
+    go(p, "#/players")
+    p.wait_for_selector("#feed li:has-text('Maya')")
+    p.wait_for_selector("#travellers .player-row")
+    text = p.text_content("#view")  # not inner_text: the theme uppercases headings
+    check("Leaderboard" not in text, "the page still says Leaderboard")
+    check("pts" not in text and "🥇" not in text, "points or medals still shown")
+    check("unlocked" not in p.inner_text("#travellers"), "counts still shown on traveller rows")
+    check(p.locator("#view .rank").count() == 0, "a .rank element is still on the page")
+    check(p.is_visible("h2:has-text('Find a traveller')"), "no 'Find a traveller' heading")
+    check(p.get_attribute("#player-q", "placeholder") == "Find a traveller by name…", "search placeholder")
+    check(p.get_attribute("#player-q", "aria-label") == "Find a traveller by name", "search label")
+    names = p.eval_on_selector_all("#travellers .player-row .nm", "els => els.map(e => e.textContent.trim())")
+    check(names[0].startswith("Zed (you)"), f"you aren't first: {names}")
+    rest = [n.replace(" demo", "").strip() for n in names[1:]]
+    check(rest == sorted(rest, key=str.lower), f"others aren't A-Z: {rest}")
+    check(rest[:2] == ["alma", "Bodhi"], f"A-Z should ignore case: {rest}")
+    # Find by name, any case; Enter opens their page
+    p.fill("#player-q", "BODHI")
+    rows = p.eval_on_selector_all("#travellers [data-player]:not([hidden])", "els => els.map(e => e.dataset.player)")
+    check(rows == ["f08-bo"], f"search 'BODHI' shows {rows}")
+    p.focus("#travellers [data-player='f08-bo']"); p.keyboard.press("Enter")
+    p.wait_for_function("() => location.hash === '#/player/f08-bo'")
+    p.wait_for_selector(".profile-head")  # let her page draw, or the router still counts Players as shown and skips the redraw
+    go(p, "#/players"); p.wait_for_selector("#travellers .player-row")
+    p.fill("#player-q", "zzz-nobody")
+    check(p.is_visible("#player-none") and p.inner_text("#player-none") == "No traveller by that name.", "no-match line")
+    p.fill("#player-q", "alm")
+    p.click("#travellers [data-player]:visible")
+    p.wait_for_function("() => location.hash === '#/player/f08-al'")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("F08 loading Players and pressing Refresh reads no one's places or achievements")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    p.evaluate("""() => { const s = tq.store, all = s.listAll.bind(s); window.__allReads = [];
+        s.listAll = (c) => { if (c !== 'profiles') window.__allReads.push(c); return all(c); }; }""")
+    go(p, "#/players")
+    p.wait_for_selector("#feed li:has-text('Maya')"); p.wait_for_selector("#travellers .player-row")
+    p.click("#refresh"); p.wait_for_function("() => !document.querySelector('#refresh').disabled")
+    p.wait_for_timeout(300)
+    reads = p.evaluate("window.__allReads")
+    check(reads == [], f"the Players page read everyone's data: {reads}")
+
+
+@test("F08 Players doesn't scroll sideways on a 320 px phone")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Supercalifragilisticexpialidoc")  # 30 chars, the name limit, no spaces
+    p.set_viewport_size({"width": 320, "height": 640})
+    reload(p); go(p, "#/players")
+    p.wait_for_selector("#travellers .player-row")
+    w = p.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+    check(w[0] <= w[1], f"page is {w[0]} px wide in a {w[1]} px window")
+
 
 
 # --------------------------------------------------------------------------- #

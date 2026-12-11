@@ -1,19 +1,10 @@
-// Multiplayer: shared activity feed, leaderboard, and read-only player pages.
+// Multiplayer: shared activity feed, a list of travellers (F08: no leaderboard), and read-only player pages.
 import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, safeColor, own, clickable, openModal, toast, busy } from "./ui.js";
 import { iconHTML } from "./fx.js";
 import { thumbsHTML, wireThumbs } from "./photos.js";
 import { CATEGORIES, STATUSES } from "./food.js";
 import { showPlaceReadOnly } from "./placeview.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
-
-async function statsFor(store) {
-  const [places, achs] = await Promise.all([store.listAll("places"), store.listAll("achievements")]);
-  const s = {};
-  const get = (id) => (s[id] ||= { places: 0, visits: 0, unlocked: 0, points: 0 });
-  for (const p of places) { const x = get(p.uid); x.places++; x.visits += p.visits?.length || 0; }
-  for (const a of achs) if (a.done) { const x = get(a.uid); x.unlocked++; x.points += +a.points || 0; }
-  return s;
-}
 
 export async function renderPlayers(view, ctx) {
   const { store } = ctx;
@@ -32,11 +23,10 @@ export async function renderPlayers(view, ctx) {
         <ul class="feed" id="feed"><li class="muted">Loading…</li></ul>
       </section>
       <section class="card">
-        <h2>🏅 Leaderboard</h2>
-        <p class="muted" style="margin-top:-.3rem;font-size:.85rem">Ranked by achievement points, then places logged.</p>
-        <input type="search" id="player-q" placeholder="Find a player by name…" aria-label="Find a player by name" style="width:100%;margin-bottom:8px" />
-        <div id="board">Loading…</div>
-        <p class="muted" id="player-none" hidden>No player by that name.</p>
+        <h2>🧳 Find a traveller</h2>
+        <input type="search" id="player-q" placeholder="Find a traveller by name…" aria-label="Find a traveller by name" style="width:100%;margin-bottom:8px" />
+        <div id="travellers">Loading…</div>
+        <p class="muted" id="player-none" hidden>No traveller by that name.</p>
       </section>
     </div>`;
 
@@ -84,9 +74,9 @@ export async function renderPlayers(view, ctx) {
   }
   $$("[data-f]", view).forEach(b => b.onclick = () => { filter = b.dataset.f; drawFeed(); });
 
-  // Q16: the feed and the leaderboard load separately. Online, the feed is live (a Firestore
-  // listener); in demo mode it's polled every 30 s. The leaderboard loads with the page and
-  // with 🔄 Refresh only.
+  // Q16: online, the feed is live (a Firestore listener); in demo mode it's polled every 30 s.
+  // F08: the traveller list comes from the profiles only (no one's places are read); it is
+  // redrawn with the page and with 🔄 Refresh only.
   let feedRun = 0;
   async function showFeed(list, all) {
     const run = ++feedRun;
@@ -108,30 +98,27 @@ export async function renderPlayers(view, ctx) {
   async function load() { // first load and 🔄 Refresh
     await ctx.refreshProfiles();
     if (!view.isConnected) return; // B01: page was left; don't write into the next one
-    await Promise.all([live ? null : loadFeed(true), loadBoard()]);
-    if (live && view.isConnected) await loadFeed(true); // Refresh online: fresh 🔥 counts too
+    drawTravellers();
+    await loadFeed(true); // Refresh online: fresh 🔥 counts too
   }
-  async function loadBoard() {
-    const stats = await statsFor(store);
-    if (!view.isConnected) return;
-    const players = Object.values(ctx.profiles).map(p => ({ p, s: stats[p.id] || { places: 0, visits: 0, unlocked: 0, points: 0 } }))
-      .sort((x, y) => y.s.points - x.s.points || y.s.places - x.s.places);
-    const medal = ["🥇", "🥈", "🥉"];
-    $("#board").innerHTML = players.map(({ p, s }, i) => `
+  // F08: you first, then everyone else A–Z. No ranks, points or counts.
+  function drawTravellers() {
+    const me = ctx.user.uid;
+    const people = Object.values(ctx.profiles).sort((x, y) => (y.id === me) - (x.id === me)
+      || String(x.name || "").localeCompare(String(y.name || ""), undefined, { sensitivity: "base" }));
+    $("#travellers", view).innerHTML = people.map(p => `
       <div class="player-row" data-player="${esc(p.id)}" data-name="${esc(String(p.name || "").toLowerCase())}">
-        <span class="rank">${medal[i] || i + 1}</span>${avatar(p)}
-        <span class="nm">${esc(p.name)}${p.id === ctx.user.uid ? " (you)" : ""}${p.demo ? ` <span class="badge">demo</span>` : ""}
-          <small>${s.places} places · ${s.visits} visits · ${s.unlocked} unlocked</small></span>
-        <b>${s.points} pts</b>
+        ${avatar(p)}
+        <span class="nm">${esc(p.name)}${p.id === me ? " (you)" : ""}${p.demo ? ` <span class="badge">demo</span>` : ""}</span>
       </div>`).join("");
-    $$("#board [data-player]", view).forEach(el => clickable(el, () => ctx.go(`#/player/${el.dataset.player}`))); // B18
+    $$("#travellers [data-player]", view).forEach(el => clickable(el, () => ctx.go(`#/player/${el.dataset.player}`))); // B18
     findPlayers();
   }
-  // P02: the search box hides rows whose name doesn't match; ranks stay as on the full board
+  // P02: the search box hides rows whose name doesn't match
   function findPlayers() {
     const q = $("#player-q", view).value.trim().toLowerCase();
     let shown = 0;
-    $$("#board [data-player]", view).forEach(el => {
+    $$("#travellers [data-player]", view).forEach(el => {
       const hit = !q || (el.dataset.name || "").includes(q);
       el.hidden = !hit; if (hit) shown++;
     });
@@ -147,7 +134,7 @@ export async function renderPlayers(view, ctx) {
   live = !!unwatch;
   $("#refresh").onclick = () => busy($("#refresh"), load).catch(e => { console.warn("Refresh failed", e); toast("Couldn't refresh. Try again."); });
   const done = () => { unwatch?.(); clearInterval(timer); timer = null; };
-  try { await ctx.refreshProfiles(); await (live ? loadBoard() : load()); }
+  try { if (live) { await ctx.refreshProfiles(); if (view.isConnected) drawTravellers(); } else await load(); }
   catch (e) { done(); throw e; }
   if (!live) poll();
   return done;

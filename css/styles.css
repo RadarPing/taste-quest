@@ -370,7 +370,7 @@ input[type="checkbox"] { width: auto; accent-color: var(--pink); }
 /* ============ Players ============ */
 .feed { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .feed li { display: flex; gap: 12px; align-items: center; background: var(--card); padding: 10px 12px; border-radius: var(--radius-sm); box-shadow: var(--shadow); }
-.feed .txt { flex: 1; min-width: 0; }
+.feed .txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .feed .txt b { cursor: pointer; }
 .feed .time { color: var(--ink-2); font-size: .78rem; font-weight: 700; white-space: nowrap; }
 .feed .ico { font-size: 1.4rem; }
@@ -379,12 +379,11 @@ input[type="checkbox"] { width: auto; accent-color: var(--pink); }
 .react-btn.on { filter: none; opacity: 1; border-color: var(--orange); background: #fff1e6; color: #b3410c; }
 .react-btn:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 .players-layout { display: grid; gap: 18px; }
+.players-layout > * { min-width: 0; } /* F08: a long name can't widen the page on a phone */
 @media (min-width: 900px) { .players-layout { grid-template-columns: 1.4fr 1fr; align-items: start; } }
 .player-row { display: flex; gap: 12px; align-items: center; cursor: pointer; padding: 10px; border-radius: var(--radius-sm); }
 .player-row:hover { background: var(--bg-2); }
-.player-row .rank { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; width: 28px; text-align: center; }
-.player-row .nm { flex: 1; min-width: 0; font-weight: 800; }
-.player-row .nm small { display: block; color: var(--ink-2); font-weight: 700; }
+.player-row .nm { flex: 1; min-width: 0; font-weight: 800; overflow-wrap: anywhere; }
 .profile-head { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
 .profile-head h2 { font-size: 1.8rem; margin: 0; }
 .trophy-case { display: flex; flex-wrap: wrap; gap: 14px; }
