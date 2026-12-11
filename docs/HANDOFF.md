@@ -31,8 +31,8 @@ Written 2026-12-10 at the end of the long **alpha** session. Dan called this the
 
 **Git**
 
-- You're working on branch `update-2026-12`. **Live `main` = `4924002`** (F02). The branch is ahead only by docs commits: the F02 push record and this handoff.
-- The alpha build is tagged **`v0.1.0-alpha`** on `4924002`. The tag is local only; push it only if Dan asks.
+- You're working on branch `update-2026-12`, which equals `origin/main` at the end of the alpha. The last code change live is F02 (`4924002`); later commits are docs only.
+- The alpha build is tagged **`v0.1.0-alpha`** on `4924002`, pushed to GitHub with Dan's OK. This handoff is on `main` too (`00b2cd6`).
 - **How pushes were done this session**, each time only after Dan said "push":
   1. `git push origin update-2026-12:main`.
   2. Confirm with `curl -s "https://radarping.github.io/taste-quest/<changed file>?x=$RANDOM" | grep -c "<new code>"`. The Pages builds API lags behind, so curl is more reliable.
