@@ -1,6 +1,6 @@
 # My Town (formerly Taste Quest): update plan and work record
 
-> **Alpha complete (2026-12-10).** Dan closed the alpha build at live `main` `4924002` (tag `v0.1.0-alpha`, pushed). The beta continues from this file: see `docs/HANDOFF.md` §3. 37 tasks Done, 8 Needs Dan, 8 Not started; full suite 101 passed.
+> **Alpha complete (2026-12-10).** Dan closed the alpha build at live `main` `4924002` (tag `v0.1.0-alpha`, pushed). The beta continues from this file: see `docs/HANDOFF.md` §3. 37 tasks Done, 8 Needs Dan, 8 Not started; full suite 101 passed. **Beta (from 2026-12-10):** B12, P01 and P02 confirmed by Dan, so 40 Done, 5 Needs Dan.
 
 This file is the task list **and** the record of finished work for the next Taste Quest update.
 Claude Code reads it at the start of every session, works on one task at a time, and writes back here when a task is verified.
@@ -79,7 +79,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 | B05 | Local date, not UTC | 4 Other bugs | T00 | Done | 2026-12-10 | 97ecd9f |
 | B09 | Escape closes only the top popup | 4 Other bugs | T00 | Done | 2026-12-10 | 93e1dca |
 | B10 | Two tabs in demo mode | 4 Other bugs | T00 | Done | 2026-12-10 | c1f5d02 |
-| B12 | Player page activity query | 4 Other bugs | B03 | Needs Dan | 2026-12-10 | 5778f0a |
+| B12 | Player page activity query | 4 Other bugs | B03 | Done | 2026-12-10 | 5778f0a |
 | B13 | Friendly auth error messages | 4 Other bugs | T00 | Done | 2026-12-10 | 1845e9c |
 | B14 | Emoji fields keep whole emoji | 4 Other bugs | T00 | Done | 2026-12-10 | a89f019 |
 | B15 | No blank names | 4 Other bugs | T00 | Done | 2026-12-10 | 4773f2e |
@@ -102,8 +102,8 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 | Q12 | Remember achievement tab and sort | 5 QOL achievements | B20 | Done | 2026-12-10 | c94b845 |
 | Q13 | "Due soon" view and menu badge | 5 QOL achievements | B05 | Done | 2026-12-10 | 09237d3 |
 | Q14 | Forgot password | 5 QOL accounts | B13 | Needs Dan | 2026-12-10 | ac0d979 |
-| P01 | Photos on visits (Dan's request) | 5 QOL food | Q08 | Needs Dan | 2026-12-10 | a8f15b6 |
-| P02 | Viewing people's accounts (Dan's request) | 5 QOL accounts | P01 | Needs Dan | 2026-12-10 | a364b93 |
+| P01 | Photos on visits (Dan's request) | 5 QOL food | Q08 | Done | 2026-12-10 | a8f15b6 |
+| P02 | Viewing people's accounts (Dan's request) | 5 QOL accounts | P01 | Done | 2026-12-10 | a364b93 |
 | F01 | My Profile opens my public page (Dan's fix) | 5 QOL accounts | P02 | Done | 2026-12-10 | 9d47a0c |
 | F02 | Rename to "My Town" + quick passport/airport restyle (Dan's request) | 5 QOL everywhere | — | Done | 2026-12-10 | f43169a |
 | P03 | "Michelin Stars": top 3 and a custom star (outline; Dan decides first) | 5 QOL accounts | P02 | Not started | | |
@@ -302,7 +302,7 @@ If a check fails, the task stays `In progress`. Fix it, or set it to `Blocked` w
 **Steps:** add `listActivityFor(uid, n)` to both stores. Firebase uses `where("uid","==",uid)`, `orderBy("at","desc")` and `limit(n)`. Use it in `renderPlayer`. Firestore will ask for an index: the console error contains a link to create it. That's a `Needs Dan` step.
 **Done when**
 - [x] Demo mode: a player's page shows their activity even when 100+ newer posts by others exist (add a test)
-- [ ] Dan created the index and the player page loads online. **Reopened 2026-12-10:** on the live site every player page showed "Something broke… The query requires an index", so the index doesn't exist in the live database. Since P02's follow-up fix, the page still opens, with "Recent activity couldn't load right now" until the index is made.
+- [x] Dan created the index and the player page loads online. **Reopened 2026-12-10:** on the live site every player page showed "Something broke… The query requires an index", so the index doesn't exist in the live database. Since P02's follow-up fix, the page still opens, with "Recent activity couldn't load right now" until the index is made.
   - **Dan's step:** while signed in to Firebase as the project owner, open this link and tap **Create index** (collection `activity`: `uid` Ascending, `at` Descending): https://console.firebase.google.com/v1/r/project/taste-quest-744cb/firestore/indexes?create_composite=ClJwcm9qZWN0cy90YXN0ZS1xdWVzdC03NDRjYi9kYXRhYmFzZXMvKGRlZmF1bHQpL2NvbGxlY3Rpb25Hcm91cHMvYWN0aXZpdHkvaW5kZXhlcy9fEAEaBwoDdWlkEAEaBgoCYXQQAhoMCghfX25hbWVfXxAC . Wait until it shows **Enabled** (usually 1–5 minutes, under Firestore Database → Indexes), then open a player's page: their recent posts show. Tell Claude → B12 `Done`.
 
 **Steps for Dan (written 2026-12-10).** Do these together with the S01 local test (same server, same session):
@@ -386,7 +386,7 @@ Each item below needs a test or a written manual check in its log entry.
   - [x] Deleting a visit or place removes its photos; Undo restores them (test)
   - [x] A 10 MB+ test photo is stored under the size limits (test)
   - [x] No console errors; full suite passes
-  - [ ] **Dan's steps, in this order.** 1) Firebase console → Firestore Database → **Rules**: paste the whole of `firestore.rules` from this repo and tap **Publish**. Do this **before** step 2, or photo saves are refused (the visit still saves, with a "Couldn't save a photo" message). 2) Ask Claude to push. 3) On your iPhone, on the live site, open a place, tap **📷 Add photo**, take a photo with the camera, and log the visit. The thumbnail shows under the visit; tap it for the full photo. 4) Log in as another account (or ask a friend) and open your page under Players: the photo shows on that visit. 5) Delete a test visit with a photo and tap Undo: the photo comes back. Tell Claude what happened → P01 `Done`.
+  - [x] **Dan's steps, in this order.** 1) Firebase console → Firestore Database → **Rules**: paste the whole of `firestore.rules` from this repo and tap **Publish**. Do this **before** step 2, or photo saves are refused (the visit still saves, with a "Couldn't save a photo" message). 2) Ask Claude to push. 3) On your iPhone, on the live site, open a place, tap **📷 Add photo**, take a photo with the camera, and log the visit. The thumbnail shows under the visit; tap it for the full photo. 4) Log in as another account (or ask a friend) and open your page under Players: the photo shows on that visit. 5) Delete a test visit with a photo and tap Undo: the photo comes back. Tell Claude what happened → P01 `Done`.
 
 - **P02 · Viewing people's accounts.** Dan asked for this after photos (2026-12-10). Today a player's page (`#/player/{id}`, from the leaderboard or a feed name) shows their profile, level and stats, trophy case, "Working on", a map of their places, place cards with the last 2 visits (and P01 photos), and their recent posts. But nothing on it can be opened: their place cards are not clickable, and only 2 visits show per place. The plan:
   - **Open a friend's place:** tapping one of their place cards or map pins opens a **read-only** place popup: category, price, stars, status, address with Directions, website, tags, notes, and the **full visit history with all photos** (tap for full size). No Edit, Delete or Log visit buttons; their data can't be changed (the S01 rules already stop that).
@@ -402,7 +402,7 @@ Each item below needs a test or a written manual check in its log entry.
   - [x] Players can be found by name; trophies show their details (test)
   - [x] Want to try copies once, without the friend's own data (test)
   - [x] No console errors; full suite passes
-  - [ ] **Dan's check (after a push):** on your iPhone, open a friend's page from Players (or the feed): tap one of their places and check you see every visit and photo, with no Edit or Delete. Tap **📌 Want to try** and check the place appears in your Food Map as Want to try. Try the search box on their places and the "Find a player" box on Players. Tell Claude → P02 `Done`.
+  - [x] **Dan's check (after a push):** on your iPhone, open a friend's page from Players (or the feed): tap one of their places and check you see every visit and photo, with no Edit or Delete. Tap **📌 Want to try** and check the place appears in your Food Map as Want to try. Try the search box on their places and the "Find a player" box on Players. Tell Claude → P02 `Done`.
 
 - **P03 · "Michelin Stars" (outline only; Dan decides the open questions, then it becomes tasks).** Dan's idea (2026-12-10): each person shows off their best spots and gives out their own award.
   - **Part 1, My top 3:** each player picks up to 3 of their own places as their "stars", in order (⭐ 1, ⭐ 2, ⭐ 3). They show at the top of their player page as three big cards (name, category, photo if P01 has one, their rating), and tapping one opens it (P02's read-only popup for friends). Picking: a "⭐ Set as one of my top 3" option on a place, or a picker on My Profile listing places marked Been there or Regular spot. Changing the top 3 can post to the feed ("put Franklin Barbecue in their top 3").
@@ -526,6 +526,7 @@ Newest at the top. One row per finished (or blocked) task.
 
 | Date | Task | Commit | What changed | How it was verified |
 | --- | --- | --- | --- | --- |
+| 2026-12-10 | **Beta start:** B12, P01, P02 → Done | — | Dan chose to close the alpha checks before Q20. He ticked B12 (Firestore index created), P01 (photos on the iPhone) and P02 (friends' places, Want to try) in `docs/TEST_CHECKLIST.md`, plus Q04 (Near me) from the optional list. Status changes and ticks only; no code change. | Dan's own checks on the live site and in the Firebase console, recorded as ticks in `docs/TEST_CHECKLIST.md`. Still Needs Dan: Q14, Q15, Q16, Q17, Q19. |
 | 2026-12-10 | **End of alpha** | — | Dan: "this will have been the alpha build, now we are moving into beta in the next chat." Q20 was approved, then stopped before any work began; it's still Not started. Rewrote `docs/HANDOFF.md` for the beta chat (state, Needs Dan list, patterns, next steps for Q20, beta questions for Dan); updated `docs/TEST_CHECKLIST.md` (all open phone and console checks) and `CLAUDE.md` (name, read the handoff first); tagged `v0.1.0-alpha` on `4924002`. Dan then asked to push both: `main` 4924002 → 00b2cd6 (docs only) and the tag are on GitHub. | Docs only. The task counts were taken from the Progress table (37 Done, 8 Needs Dan, 8 Not started). Last full suite: 101 passed, 0 failed (F02). |
 | 2026-12-10 | Push (Dan asked) | 4924002 | Pushed F02 (`main` fb30941 → 4924002). No rules or config changes. | The live `index.html` has the title "My Town" and the live `css/styles.css` has the F02 theme block. |
 | 2026-12-10 | F02 | f43169a | Dan asked to "change the name to my town" (he chose the literal name **My Town**) and for a quick passport/airport-themed redesign, which lifts the Brainstorm "restyling" hold for this. **Rename:** page title, login heading, menu brand (🛂), page-title fallback, favicon ✈️, description, and new join posts ("joined My Town"; old posts keep their text). Internal names (`tq-` keys, repo, Firebase project) unchanged. **Restyle:** one override block at the end of `css/styles.css` (easy to tweak or remove): passport navy and gold with paper background, departure-board yellow top bar border, page titles and primary buttons, passport-cover menu and login card, Oswald headings and Space Mono for tags, counts and times (Google Fonts), boarding-pass place cards (colour stub plus dashed perforation), trophies tilted like stamps, dark-mode colours. No layout or behaviour changes. | Screenshots at 390 px (login, food list, player page) and 1280 px (Players with menu): readable, nothing overlapping. Fixed during the check: the menu's Log out button was navy on navy. 4 existing checks read on-screen text that's now in capitals ("1 OF 5", "🙂 MY PROFILE", a chip, a heading), so they now read the page's text (`text_content`); same assertions otherwise. **Full suite: 101 passed, 0 failed.** Not pushed. |

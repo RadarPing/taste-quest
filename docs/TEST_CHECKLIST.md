@@ -7,9 +7,9 @@ Tick each box as you go. If anything is wrong, tell Claude the item's ID and wha
 ## Must check (these tasks wait on you)
 
 - [x] **B19: Drop pin here (iPhone).** Confirmed by Dan on 2026-12-10.
-- [ ] **B12: the Firestore index (Firebase console).** Firestore Database → Indexes → Composite → Create index: collection `activity`, fields `uid` Ascending and `at` Descending, query scope Collection. When it shows **Enabled**, a player's page shows their recent posts instead of "Recent activity couldn't load right now". (The one-click link is under B12 in TASKS.md.)
-- [ ] **P01: Photos.** On your iPhone, log a visit with **📷 Add photo** (take one or pick one). It shows on the visit; tap it to see it big. Ask a friend to open your page and that place: they see the photo too. Delete the visit, tap **Undo**: the photo comes back.
-- [ ] **P02: Friends' accounts.** From Players, open a friend's page and tap one of their places: every visit and photo shows, with no Edit or Delete. Tap **📌 Want to try**: it's on your Food Map as a place you want to try. Try the search box on their places and **Find a player by name**.
+- [x] **B12: the Firestore index (Firebase console).** Firestore Database → Indexes → Composite → Create index: collection `activity`, fields `uid` Ascending and `at` Descending, query scope Collection. When it shows **Enabled**, a player's page shows their recent posts instead of "Recent activity couldn't load right now". (The one-click link is under B12 in TASKS.md.)
+- [x] **P01: Photos.** On your iPhone, log a visit with **📷 Add photo** (take one or pick one). It shows on the visit; tap it to see it big. Ask a friend to open your page and that place: they see the photo too. Delete the visit, tap **Undo**: the photo comes back.
+- [x] **P02: Friends' accounts.** From Players, open a friend's page and tap one of their places: every visit and photo shows, with no Edit or Delete. Tap **📌 Want to try**: it's on your Food Map as a place you want to try. Try the search box on their places and **Find a player by name**.
 - [ ] **Q15: 🔥 reactions.** On Players, tap a grey 🔥: it turns orange with a 1 and stays after a reload. A friend's 🔥 on the same post makes it 2 for both. Tapping yours again takes it back.
 - [ ] **Q16: Live feed.** Keep Players open on the phone while someone (or you, on a computer) adds a place or logs a visit. The post appears within a few seconds, without a reload.
 - [ ] **Q17: Only me.** Edit one of your places, tick **🔒 Only me**, save. You still see your notes and $ amounts. A friend opening that place sees no notes and no $ amounts.
@@ -19,7 +19,7 @@ Tick each box as you go. If anything is wrong, tell Claude the item's ID and wha
 ## Worth a quick look (all have automatic tests; this is the real phone and real data)
 
 **Food map and diary**
-- [ ] **Q04: Near me.** On the map, tap **🧭 Near me**. Safari asks for your location the first time; allow it. The map jumps to where you are. In the Add place form, **🧭 Near me** sets the pin to your spot.
+- [x] **Q04: Near me.** On the map, tap **🧭 Near me**. Safari asks for your location the first time; allow it. The map jumps to where you are. In the Add place form, **🧭 Near me** sets the pin to your spot.
 - [ ] **Q02: Log visit from a pin.** Tap a pin on the map, then **＋ Log visit** in its popup. The place opens with "What did you have?" ready for typing.
 - [ ] **Q01: Undo a deleted visit.** Delete a visit, then tap **Undo** on the message at the bottom within 5 seconds. The visit comes back.
 - [ ] **Q08: Edit a visit.** In a place, tap ✏️ on a visit, change the dish, and tap **💾 Save visit**. It's updated, with no new post in the feed.
