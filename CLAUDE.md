@@ -6,15 +6,15 @@ This folder is **My Town** (called Taste Quest until F02, 2026-12-10; the repo, 
 
 All current work is planned and recorded in `TASKS.md`. Every session:
 
-1. Read `docs/HANDOFF.md` (the latest snapshot: the alpha ended 2026-12-10, beta is next), then `TASKS.md` in full before doing anything else, including section 1 ("How to work from this file").
-2. Continue the task marked **In progress**; otherwise start the first **Not started** task, in table order, whose dependencies are **Done**.
+1. Read `docs/HANDOFF.md` (the latest snapshot: the beta plan is written, F03 is next), then `TASKS.md` in full before doing anything else, including section 1 ("How to work from this file"). The alpha record is archived in `docs/archive/TASKS_ALPHA.md`; read it only for history.
+2. Continue the task marked **In progress**; otherwise start the first **Not started** task in the **Beta table** (`TASKS.md` §2.1), in table order, whose dependencies are **Done**. Ask Dan before starting it.
 3. Work on **one task at a time**, follow its steps, and stay inside its scope.
 4. A task is **Done** only after every "Done when" check passes and the full test suite (`python tests/run_tests.py`) passes.
 5. Record it: Progress table (status, date, commit), the task's ticked checks, and a Work log row that says how it was verified.
 6. Commit per task with the task ID first in the message. **Do not push** unless Dan asks: pushing `main` updates the live site.
 7. Anything that needs the Firebase console or Dan's phone → status **Needs Dan**, with exact steps in the log.
 
-Out of scope until Dan says so: anything from the review's Brainstorm section (fog-of-war map, rarity tiers, themes, restyling, etc.).
+Beta scope is `TASKS.md` §2: stamps, the travel theme, airplane loading screens, the wishlist, the shared map and restaurant data are in. Still out of scope until Dan says so: the rest of the old review's Brainstorm list (fog-of-war map, rarity tiers, taste duels, etc.).
 
 ## Running
 
