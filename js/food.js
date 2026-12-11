@@ -4,6 +4,7 @@ import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, tod
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
 import { checkTracked } from "./achievements.js";
 import { MAX_PHOTOS, shrinkPhoto, thumbsHTML, wireThumbs } from "./photos.js";
+import { listMyPlaces, savePlace } from "./private.js";
 
 export const CATEGORIES = {
   "Restaurant": "🍽️", "Food truck": "🚚", "Café": "☕", "Bakery": "🥐", "BBQ": "🍖",
@@ -54,7 +55,10 @@ function savedFilters(places) {
 
 export async function renderFood(view, ctx) {
   const { store, user } = ctx;
-  let places = await store.list("places", user.uid);
+  // Q17: my places with my private notes and amounts put back in
+  let privWarned = false;
+  const privFail = () => { if (!privWarned) { privWarned = true; toast("Your private notes couldn't load right now", 5000); } };
+  let places = await listMyPlaces(store, user.uid, privFail);
   if (!view.isConnected) return; // B01: left this page while it loaded
   let mode = pref("mode", "map");
   const saved = savedFilters(places); // Q03
@@ -253,7 +257,7 @@ export async function renderFood(view, ctx) {
   }
 
   async function reload() {
-    places = await store.list("places", user.uid);
+    places = await listMyPlaces(store, user.uid, privFail);
     if (!view.isConnected) return; // B01
     fillSelects();
     draw();
@@ -270,7 +274,7 @@ export async function renderFood(view, ctx) {
       const cur = places.find(x => x.id === placeId);
       if (!cur) { toast("That place was deleted, so the visit can't come back"); return; }
       if ((cur.visits || []).some(v => v.id === visit.id)) return;
-      await store.update("places", placeId, { visits: [...(cur.visits || []), visit] });
+      await savePlace(store, cur, { visits: [...(cur.visits || []), visit] }); // Q17
       for (const ph of photos) await store.addPhoto(ph); // P01: same ids, so nothing is doubled
       toast("Visit restored ↩️");
       await reload();
@@ -300,6 +304,7 @@ export async function renderFood(view, ctx) {
           ${p.phone ? `<p>📞 ${esc(p.phone)}</p>` : ""}
           ${(p.tags || []).length ? `<p>${p.tags.map(t => `<span class="chip">#${esc(t)}</span>`).join(" ")}</p>` : ""}
           ${p.notes ? `<h3 class="section-title">📝 Notes</h3><p style="white-space:pre-wrap">${esc(p.notes)}</p>` : ""}
+          ${p.private ? `<p class="muted private-note">🔒 Only me: your notes and amounts spent here are private.</p>` : ""}
           <h3 class="section-title">📖 History <span class="badge">${visits.length} visit(s) · $${Math.round(spent)}</span></h3>
           <form id="visit-form" class="card" style="background:var(--bg-2);box-shadow:none">
             <div class="row">
@@ -415,7 +420,7 @@ export async function renderFood(view, ctx) {
             const list = p.visits || [];
             if (!list.some(v => v.id === editingId)) { toast("That visit was deleted"); fillVisitForm(null); return; }
             const changes = { date: fd.date, spent: fd.spent ? +fd.spent : 0, dish: fd.dish.trim(), note: fd.note.trim(), rating: vr };
-            await store.update("places", p.id, { visits: list.map(v => v.id === editingId ? { ...v, ...changes } : v) });
+            await savePlace(store, p, { visits: list.map(v => v.id === editingId ? { ...v, ...changes } : v) }); // Q17
             await savePhotos(editingId); // P01
             toast("Visit updated ✏️");
             close(); await reload();
@@ -426,7 +431,7 @@ export async function renderFood(view, ctx) {
           const patch = { visits: [...(p.visits || []), visit] };
           if (p.status === "wishlist" || !p.status) patch.status = "visited";
           if (!p.rating && vr) patch.rating = vr;
-          await store.update("places", p.id, patch);
+          await savePlace(store, p, patch); // Q17
           await ctx.log("visit", p.emoji || "🍴", `visited ${p.name}${visit.dish ? ` and had ${visit.dish}` : ""}`);
           await savePhotos(visit.id); // P01
           toast("Visit logged 🍴");
@@ -442,7 +447,7 @@ export async function renderFood(view, ctx) {
             const { id, uid, placeId, visitId, thumb, w, h } = ph;
             photos.push({ id, uid, placeId, visitId, thumb, w, h, data: await store.getPhotoData(id) });
           }
-          await store.update("places", p.id, { visits: (p.visits || []).filter(v => v.id !== b.dataset.delVisit) });
+          await savePlace(store, p, { visits: (p.visits || []).filter(v => v.id !== b.dataset.delVisit) }); // Q17
           for (const ph of photos) await store.removePhoto(ph.id);
           const back = photos.filter(ph => ph.data);
           close(); await reload(); showPlace(places.find(x => x.id === p.id));
@@ -452,6 +457,7 @@ export async function renderFood(view, ctx) {
         $("#del-place", body).onclick = (e) => busy(e.currentTarget, async () => {
           if (!(await confirmBox(`Delete “${p.name}” and its ${visits.length} visit(s)?`))) return;
           await store.remove("places", p.id);
+          if (p.private) await store.setPrivate(p.id, null).catch(e => console.warn("Private notes not removed", e)); // Q17
           // P01: and every photo of it (looked up again, in case the list above is still loading)
           for (const ph of await store.listPhotos({ uid: user.uid, placeId: p.id })) await store.removePhoto(ph.id);
           close(); toast("Deleted"); reload();
@@ -509,6 +515,7 @@ export async function renderFood(view, ctx) {
             </div>
             <label class="field">Notes<textarea name="notes" maxlength="2000" placeholder="Must-order dishes, parking tips, secret menu…">${esc(p.notes)}</textarea></label>
             <label class="field" style="display:flex;flex-direction:row;gap:.5rem;align-items:center"><input type="checkbox" name="favorite" ${p.favorite ? "checked" : ""} /> 💖 Favorite</label>
+            <label class="field" style="display:flex;flex-direction:row;gap:.5rem;align-items:center"><input type="checkbox" name="private" ${p.private ? "checked" : ""} /> 🔒 Only me: keep my notes and amounts spent private</label>
             <div class="modal-foot"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn btn-primary" type="submit">${existing ? "Save" : "Add place"}</button></div>
           </form>`;
         priceInput($("#pe-price", body), p.price, v => p.price = v);
@@ -594,14 +601,15 @@ export async function renderFood(view, ctx) {
             tags: fd.get("tags").split(",").map(t => t.trim().toLowerCase()).filter(Boolean),
             website: safeUrl(fd.get("website")), phone: fd.get("phone").trim(), // B17
             notes: fd.get("notes").trim(), favorite: fd.get("favorite") === "on",
+            private: fd.get("private") === "on", // Q17
           };
           if (fd.get("website").trim() && !data.website) toast("Website left out: use a normal web address like example.com"); // B17
           if (existing) {
-            await store.update("places", existing.id, data);
+            await savePlace(store, existing, data); // Q17
             toast("Saved ✨");
           } else {
             data.visits = [];
-            await store.add("places", data);
+            await savePlace(store, null, data); // Q17
             const verb = data.status === "wishlist" ? "added to their wishlist:" : "logged a new spot:";
             await ctx.log("place", data.emoji || CATEGORIES[data.category] || "📍", `${verb} ${data.name}`);
             toast("Place added 🎉");

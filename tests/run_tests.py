@@ -505,6 +505,12 @@ def rule_violations(db: dict) -> list[str]:
     for pid, d in db.get("photoData", {}).items():
         if not (set(d) <= {"uid", "data"} and jpeg(d.get("data"), 900000)):
             bad.append(f"photoData {pid}: keys={sorted(d)} data={len(d.get('data') or '')} chars")
+    # Q17: private/{uid}/places/{placeId}: {notes, visits: map}
+    for owner, docs in db.get("private", {}).items():
+        for pid, d in docs.items():
+            if not (set(d) <= {"notes", "visits"} and strlen(d.get("notes", ""), 0, 2000)
+                    and isinstance(d.get("visits", {}), dict) and len(d.get("visits", {})) <= 500):
+                bad.append(f"private {owner}/{pid}: keys={sorted(d)}")
     # Q15: activity/{post}/reactions/{uid}: {uid, at}, doc id = the reacting player, post exists
     for post, who in db.get("reactions", {}).items():
         for rid, d in who.items():
@@ -2652,6 +2658,117 @@ def _(h: Harness):
     p.evaluate("tq.store.signOut()"); p.wait_for_selector("#auth-screen:not([hidden])"); p.wait_for_timeout(200)
     check(p.evaluate("window.__activeIntervals()") == 0, "polling after logout")
     check(p.evaluate("window.__live.unsubs") == 1, "listener not stopped at logout")
+
+
+def shared_place(p: Page, pid: str) -> dict:
+    """The place as stored for everyone (what other players receive)."""
+    return p.evaluate("id => JSON.parse(localStorage.getItem('tq-db-v1')).places[id]", pid)
+
+
+def private_docs(p: Page) -> dict:
+    return p.evaluate("(JSON.parse(localStorage.getItem('tq-db-v1')).private || {})")
+
+
+def log_visit(p: Page, dish: str, spent: str, note: str) -> None:
+    p.fill("#visit-form [name=dish]", dish)
+    p.fill("#visit-form [name=spent]", spent)
+    p.fill("#visit-form [name=note]", note)
+    p.click("#visit-form button[type=submit]")
+    p.wait_for_selector(f"#visit-form ~ * :text('{dish}'), .visit:has-text('{dish}')")
+
+
+@test("Q17 Only me keeps a place's notes and amounts from other players, through visits and edits")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Pia")
+    me = p.evaluate("tq.user.uid")
+    pid = add_place(p, "Secret Sushi", status="visited", notes="Ask for the off-menu toro",
+                    visits=[{"id": "v1", "date": "2026-11-01", "dish": "Toro", "note": "Pricey but worth it", "spent": 80, "rating": 5}])
+    list_mode(p); reload(p)
+    before = len(h.errors)
+    open_place(p, "Secret Sushi")
+    p.click("#edit-place"); p.wait_for_selector("#place-form")
+    check(not p.is_checked("#place-form [name=private]"), "private by default")
+    p.check("#place-form [name=private]")
+    p.click("#place-form button[type=submit]"); p.wait_for_selector("#place-form", state="detached")
+    pub = shared_place(p, pid)
+    check(pub["notes"] == "" and pub["visits"][0]["spent"] == 0 and pub["visits"][0]["note"] == "", f"shared copy leaks: {pub}")
+    check(pub["visits"][0]["dish"] == "Toro" and "private" not in pub, f"shared copy lost other fields: {pub}")
+    priv = private_docs(p)[me][pid]
+    check(priv == {"notes": "Ask for the off-menu toro", "visits": {"v1": {"spent": 80, "note": "Pricey but worth it"}}}, f"private: {priv}")
+    # I still see everything, with a note that it's private; the spent total counts it.
+    open_place(p, "Secret Sushi")
+    t = p.inner_text(".modal")
+    check("Ask for the off-menu toro" in t and "Pricey but worth it" in t and "$80" in t and "Only me" in t, f"owner view: {t[:400]}")
+    # A new visit and an edit stay private too.
+    log_visit(p, "Uni", "45", "Hidden note")
+    pub = shared_place(p, pid)
+    check(all(v["spent"] == 0 and v["note"] == "" for v in pub["visits"]) and len(pub["visits"]) == 2, f"new visit leaks: {pub['visits']}")
+    check(sorted(x["spent"] for x in private_docs(p)[me][pid]["visits"].values()) == [45, 80], "new visit's amount not kept")
+    p.click(".visit:has-text('Uni') [data-edit-visit]")
+    p.fill("#visit-form [name=spent]", "50"); p.click("#visit-form button[type=submit]")
+    p.wait_for_selector(".visit:has-text('$50')")
+    check(all(v["spent"] == 0 for v in shared_place(p, pid)["visits"]), "edited visit leaks")
+    # Search and the spent stat still use my private data.
+    p.keyboard.press("Escape"); p.wait_for_timeout(200)
+    p.fill("#f-q", "off-menu"); p.wait_for_timeout(300)
+    check(p.locator(".place-card:has-text('Secret Sushi')").count() == 1, "search can't find my private notes")
+    p.fill("#f-q", "")
+    # Another player sees nothing private, on the player page and in the read-only popup.
+    p.evaluate("tq.store.signOut()"); p.wait_for_selector("#auth-screen:not([hidden])")
+    h.signup(p, name="Quin")
+    check(p.evaluate("id => tq.store.listPrivate(id)", me) == {}, "another player got my private notes")
+    go(p, f"#/player/{me}"); p.wait_for_selector("#pp-places .place-card")
+    p.click("#pp-places .place-card:has-text('Secret Sushi') h3"); p.wait_for_selector("#ro-visits .visit")
+    t = p.inner_text(".modal")
+    check(not any(x in t for x in ("off-menu", "Pricey", "Hidden note", "$80", "$50")), f"friend sees private data: {t[:400]}")
+    check("Toro" in t and "Uni" in t, "friend lost the dishes")
+    db = p.evaluate("JSON.parse(localStorage.getItem('tq-db-v1'))")
+    db_mine = {"profiles": {}, "places": {pid: db["places"][pid]}, "achievements": {}, "activity": {}, "private": db.get("private", {})}
+    check(rule_violations(db_mine) == [], f"rules: {rule_violations(db_mine)}")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("Q17 turning Only me off shares them again; deleting the place removes the private copy")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Rae")
+    me = p.evaluate("tq.user.uid")
+    list_mode(p); reload(p)
+    # A new place added as private never puts its notes in the shared copy.
+    open_add_place(p)
+    p.fill("#place-form [name=name]", "Quiet Cafe"); p.fill("#place-form [name=notes]", "Corner table")
+    p.check("#place-form [name=private]")
+    p.click("#place-form button[type=submit]"); p.wait_for_selector("#place-form", state="detached")
+    pl = [x for x in my_places(p) if x["name"] == "Quiet Cafe"][0]
+    check(pl["notes"] == "" and private_docs(p)[me][pl["id"]]["notes"] == "Corner table", f"new private place: {pl['notes']!r}")
+    open_place(p, "Quiet Cafe"); log_visit(p, "Flat white", "6", "Barista Sam")
+    p.click("#edit-place"); p.wait_for_selector("#place-form")
+    check(p.is_checked("#place-form [name=private]"), "form forgot it's private")
+    p.uncheck("#place-form [name=private]")
+    p.click("#place-form button[type=submit]"); p.wait_for_selector("#place-form", state="detached")
+    pub = shared_place(p, pl["id"])
+    check(pub["notes"] == "Corner table" and pub["visits"][0]["spent"] == 6 and pub["visits"][0]["note"] == "Barista Sam", f"not shared again: {pub}")
+    check(pl["id"] not in private_docs(p).get(me, {}), "private copy left behind")
+    # Private again, then delete the place: the private copy goes too.
+    open_place(p, "Quiet Cafe"); p.click("#edit-place"); p.wait_for_selector("#place-form")
+    p.check("#place-form [name=private]"); p.click("#place-form button[type=submit]"); p.wait_for_selector("#place-form", state="detached")
+    check(pl["id"] in private_docs(p)[me], "precondition: private again")
+    open_place(p, "Quiet Cafe"); p.click("#del-place"); p.click("[data-yes]")
+    p.wait_for_selector(".place-card:has-text('Quiet Cafe')", state="detached")
+    check(pl["id"] not in private_docs(p).get(me, {}), "private copy kept after delete")
+
+
+@test("Q17 if private notes can't load, the Food page still opens and says so")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Sol")
+    add_place(p, "Open Diner")
+    list_mode(p)
+    p.evaluate("""() => { tq.store.listPrivate = async () => { throw Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' }); }; }""")
+    go(p, "#/achievements"); go(p, "#/food")
+    p.wait_for_selector(".place-card:has-text('Open Diner')")
+    p.wait_for_selector(".toast:has-text('private notes')")
 
 
 # --------------------------------------------------------------------------- #

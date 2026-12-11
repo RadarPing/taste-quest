@@ -1,7 +1,8 @@
 // Data layer with one interface and two backends:
 //   LocalStore    – localStorage, works offline / with zero setup (demo)
 //   FirebaseStore – Firebase Auth + Firestore, real multiplayer
-// Collections: profiles, places, achievements, activity (+ reactions, Q15), photos + photoData (P01)
+// Collections: profiles, places, achievements, activity (+ reactions, Q15), photos + photoData (P01),
+// private/{uid}/places (Q17)
 
 import { FIREBASE_CONFIG } from "./config.js";
 import { localDate } from "./ui.js";
@@ -182,6 +183,20 @@ class LocalStore {
   async listActivityFor(uid, limit = 15) {
     return Object.values(this.db.activity).filter(a => a.uid === uid).sort((a, b) => b.at - a.at).slice(0, limit);
   }
+  // Q17: my private notes and amounts, { placeId: { notes, visits } }. Like the online rules,
+  // only the owner gets them.
+  async listPrivate(ownerId) {
+    if (ownerId !== this.currentUser()?.uid) return {};
+    return { ...(this.#col("private")[ownerId] || {}) };
+  }
+  async setPrivate(placeId, data) { // null removes it
+    const me = this.currentUser()?.uid;
+    if (!me) throw new Error("Log in first.");
+    this.#refresh(); // B10
+    const mine = (this.#col("private")[me] ||= {});
+    if (data) mine[placeId] = data; else delete mine[placeId];
+    this.#save();
+  }
   // Q16: demo mode has no live updates; returning null tells the page to poll instead.
   watchActivity() { return null; }
   // Q15: 🔥 reactions. { postId: [uid, ...] } for the posts asked about.
@@ -327,6 +342,18 @@ class FirebaseStore {
     const { collection, query, where, orderBy, limit, getDocs } = this.F;
     const snap = await getDocs(query(collection(this.db, "activity"), where("uid", "==", uid), orderBy("at", "desc"), limit(max)));
     return snap.docs.map(d => fromDoc(d.data(), d.id));
+  }
+  // Q17: private/{uid}/places/{placeId}; the rules let only that uid read or write them.
+  async listPrivate(ownerId) {
+    if (ownerId !== this.currentUser()?.uid) return {};
+    const snap = await this.F.getDocs(this.F.collection(this.db, "private", ownerId, "places"));
+    return Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
+  }
+  async setPrivate(placeId, data) {
+    const me = this.currentUser()?.uid;
+    if (!me) throw new Error("Log in first.");
+    const ref = this.F.doc(this.db, "private", me, "places", placeId);
+    if (data) await this.F.setDoc(ref, data); else await this.F.deleteDoc(ref);
   }
   // Q15: reactions live in activity/{post}/reactions/{uid}; the doc id is the reacting
   // user, so each player can only have one 🔥 per post and only write their own (rules).

@@ -82,6 +82,17 @@ service cloud.firestore {
       allow delete: if owns();
     }
 
+    // Q17: "Only me" notes and amounts for a place. Only the owner can read or write them;
+    // other players never receive them.
+    match /private/{uid}/places/{placeId} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['notes', 'visits'])
+        && strLen(request.resource.data.get('notes', ''), 0, 2000)
+        && request.resource.data.get('visits', {}) is map
+        && request.resource.data.get('visits', {}).size() <= 500;
+    }
+
     // Activity feed: append-only, posts only as yourself, stamped with the server time.
     match /activity/{id} {
       allow read: if signedIn();
