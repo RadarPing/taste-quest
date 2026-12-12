@@ -360,6 +360,7 @@ Problems noticed while working on something else. Don't fix them inside another 
 
 | Date | Found while | File and line | What was seen |
 | --- | --- | --- | --- |
+| 2026-12-11 | W1 (worker's sweep) | `js/achievements.js` (trip 🗑️ button), colour swatches in the editors | The trip delete button has no accessible name, and the colour swatches' `aria-label`s are hex codes ("#ff4f8b"). Fits D4/D5 when those screens are restyled. |
 | 2026-12-11 | UX1 (worker's search) | `js/food.js:357`, `js/food.js:463`, `js/placeview.js:87` | Three non-login toasts still say "Please try again", which BRIEF.md's tone rule rules out. Left alone because UX1 covers login errors only. |
 | 2026-12-11 | F09 (worker's test run) | `js/food.js:639` (`setTimeout(() => pickMap?.invalidateSize(), 120)`) | Closing the add-destination form within about 120 ms of opening it throws a Leaflet error, because the small map is resized after it was removed. Same shape as the old player-page bug fixed in B01. The F09 test waits 200 ms there. |
 | 2026-12-11 | F05 (interface review) | `js/ui.js:12` (`toast(msg, ms, action)`); callers in `js/food.js` (visit Undo 5 s, status Undo 6 s) | Toasts with an **Undo** button disappear on a timer. A keyboard or screen-reader user may not reach Undo in time (WCAG 2.2.1 Timing Adjustable): a toast that carries an action should stay until it's used or dismissed, or pause while focused or hovered. Systemic (one helper); F05 used it as the alpha's Undo toasts do. |
