@@ -91,9 +91,9 @@ A task is **Done** only when every **Done when** item passes:
 | UX2 | Screen readers hear login errors; the Food search has a label | B1 Quick wins | — | Done | 2026-12-11 | 9d6c209 |
 | W1 | Wording sweep: every visible string matches the word list | B1b Redesign | F03 | Done | 2026-12-11 | 9fcfd02 |
 | D1 | Stamped passport design system: tokens, fonts, icons; the candy layer goes | B1b Redesign | W1 | Done | 2026-12-11 | 11476d1 |
-| D2 | App shell: top bar, phone tab bar, page headers, sign-in (takes in UX3, UX5) | B1b Redesign | D1 | Not started | | |
-| UX3 | Stop the endless logo bob on the sign-in screen (done inside D2) | B1b Redesign | D2 | Not started | | |
-| UX5 | A page title per screen; hover effects only with a mouse (done inside D2) | B1b Redesign | D2 | Not started | | |
+| D2 | App shell: top bar, phone tab bar, page headers, sign-in (takes in UX3, UX5) | B1b Redesign | D1 | Done | 2026-12-11 | 9096bf1 |
+| UX3 | Stop the endless logo bob on the sign-in screen (done inside D2) | B1b Redesign | D2 | Done | 2026-12-11 | 9096bf1 |
+| UX5 | A page title per screen; hover effects only with a mouse (done inside D2) | B1b Redesign | D2 | Done | 2026-12-11 | 9096bf1 |
 | D3 | Food Map and Logbook: visa-page cards, status stamps, compact controls, map style | B1b Redesign | D2 | Not started | | |
 | D4 | Wishlist, Trips and Souvenirs in the passport style | B1b Redesign | D2 | Not started | | |
 | D5 | Travellers, Departures board, Passports, Edit passport (takes in UX4) | B1b Redesign | D2 | Not started | | |
@@ -212,14 +212,14 @@ Found by `viewport-audit` and a `better-interface` review of sign-in → Food. R
 - [x] Test: a failed login puts the message in a `role="alert"` element; `#f-q` has an accessible name
 
 **UX3 · Stop the endless logo bob.** `.auth-logo` (`css/styles.css:121`) animates forever with no pause (WCAG 2.2.2). Remove the animation, or run it once.
-- [ ] Test: `.auth-logo` has no infinite animation
+- [x] Test: `.auth-logo` has no infinite animation
 
 **UX4 · Phone-width fixes.** At 320px: the Achievements tab row (`.seg`, `css/styles.css:107`) is 2px too wide and scrolls the page sideways; Players feed rows squeeze the sentence to a word per line (move the time under the text on phones). Title truncation ("FOOD MAP &…", `.page-title`, `:141`) is fixed by F09's shorter titles; check it after.
 - [ ] Test: no screen scrolls sideways at 320px (an overflow check per route)
 - [ ] Feed rows read on one or two lines at 390px (screenshot check)
 
 **UX5 · A page title per screen; hover only with a mouse.** `route()` (`js/app.js:173`) sets `document.title` to "<screen> · My Town". Wrap the `:hover` rules (`css/styles.css` 71, 171, 232, 250, 293, 371, 406, 485) in `@media (hover: hover)` so a tapped button doesn't stay lifted on phones.
-- [ ] Test: each route sets its own `document.title`
+- [x] Test: each route sets its own `document.title`
 
 #### W1, D1–D6 · Stamped passport redesign (Dan, 2026-12-11)
 Source: `docs/DESIGN_REVIEW.md` (why it feels generic, the wording table, the plan) and the chosen mockup, direction A in `docs/design/style_directions.html`. Features don't change; only words and looks. Every task keeps the full suite green, ends with phone (390 px), 320 px and desktop (1280 px) screenshots reviewed by Claude, and moves tests that check old classes or words rather than deleting them.
@@ -235,9 +235,9 @@ Source: `docs/DESIGN_REVIEW.md` (why it feels generic, the wording table, the pl
 - [x] `docs/design/system.html` shows every token, stamp and icon
 
 **D2 · App shell (takes in UX3, UX5).** Navy cover top bar with a gold-foil seal and a small-caps page title; a bottom tab bar on phones under 768 px (Map, Wishlist, Trips, Board, Passport; the Trips due badge moves onto it) while desktop keeps the sidebar with no ✕ showing; page headers use the drawn icons, not emoji; the Passport tab opens your own passport (Edit button on it), and `#/me` stays for editing; the sign-in screen becomes a passport cover (seal, small-caps title, gold rule) with the form as its first page. UX3's logo bob goes, and UX5's page titles and hover-only-with-a-mouse land here (tick their checks too).
-- [ ] Test: below 768 px a tab bar with 5 links is visible and the ☰ menu is gone; at 1280 px the sidebar shows and the tab bar is hidden
-- [ ] Test: the Passport tab opens your own passport, which has an Edit button
-- [ ] UX3 and UX5 checks pass and both rows are marked Done with D2's commit
+- [x] Test: below 768 px a tab bar with 5 links is visible and the ☰ menu is gone; at 1280 px the sidebar shows and the tab bar is hidden
+- [x] Test: the Passport tab opens your own passport, which has an Edit button
+- [x] UX3 and UX5 checks pass and both rows are marked Done with D2's commit
 
 **D3 · Food Map and Logbook.** Logbook cards become visa pages (name in Fraunces, mono meta, notes in italic serif, a rubber-ink stamp for the status, the last visit as a dashed entry line); the controls shrink to one row on phones (Map/Logbook, search, Filters) with Add as a round stamp-red button and the stats as one ruled strip; map tiles get a warm paper tint and pins become small stamp-coloured markers that keep the place's emoji; the place popup and details use the same visa-page style.
 - [ ] The map starts above 220 px from the top on a 390 px phone (it's about 310 px now)
@@ -330,6 +330,7 @@ Newest at the top. One row per finished (or blocked) task, push or decision. Alp
 
 | Date | Task | Commit | What changed | How it was verified |
 | --- | --- | --- | --- | --- |
+| 2026-12-11 | D2 (+UX3, UX5) | 9096bf1 | Passport-style app shell: phone tab bar under 768 px (5 drawn-icon tabs, due badge on Trips; no ☰, no top-bar avatar; Log out + badge at the foot of your own passport), desktop sidebar always shown with an in-sidebar collapse-to-rail button, navy top bar with gold seal and small-caps plain titles, sign-in as a passport cover ("Passport · Food & Drink", Dan's D2 pick, WORDS.md updated); UX3 logo bob removed; UX5 `document.title` per screen and every `:hover` inside `@media (hover: hover)`. Review fixes: rail labels hidden visually only (were `display:none`, so links had no accessible name) plus `title` tooltips; kicker wording. | 8 new tests (D2 ×5, UX3, UX5 ×2) failed on the old code and pass; rail-name check added in review; 5 title assertions moved to plain titles. Full suite 150 passed, 0 failed. Claude reviewed screenshots of 8 screens at 320/390/1280 px, light and dark: no sideways scroll, nothing behind the tab bar. Not checked on Dan's phone (not pushed). |
 | 2026-12-11 | D1 → Done | 11476d1 | Dan picked: real-ink stamps, Lucide icons copied into the site, Google Fonts, navy main buttons (red for Add and delete), an ink palette for pin and avatar colours. `css/styles.css`: one token set (paper, page, ink, stamp red/green, gold; navy-cover dark mode), the F02 override layer merged away, smaller radii, gold focus ring; separate darker ink reds/greens for text so everything clears 4.5:1. Fonts: Fraunces, IBM Plex Sans, IBM Plex Mono only. `.stamp` per status via `stampHTML()` replaces the status chips (unknown status shows nothing). `js/icons.js`: 18 Lucide 0.468.0 icons (ISC notice), not on screens yet. Pickers use 8 named ink colours; new accounts get one too. `docs/design/system.html` shows it all, light and dark. `.seg` wraps at 320 px (part of UX4). | Built by a savvy-flow Careful worker; I reviewed screenshots of every screen at 390 and 1280 px, light and dark, plus the system page, and darkened the red fill to #b83c29 (cream text 5.2:1, was 4.53) and moved new-account colours to the ink palette. 5 new D1 tests (stamps per status, only three fonts, contrast in light and dark, no sideways scroll at 320 px in both, named swatches): all failed on the old code. Full suite 142 passed, 0 failed (my run). |
 | 2026-12-11 | W1 → Done | 9fcfd02 | `docs/design/WORDS.md`: 331 visible strings, 38 changed. Dan approved the starter trips (Taco Trail, Hot Route, Early Departure, Neighbourhood Hop, Home Port) and categories (Food, Drinks & coffee, Explore, With friends, Cook at home, Other); old categories stay on saved trips and in the filter and editor. Demo note without Firebase/README/multiplayer; "spot" → destination (old "logged a new spot" posts reworded); a mouse-only right-click hint; real visit plurals ("No visits yet"); month-name dates everywhere (`fmtStamp`); no "unrated", "Please" or "Something broke"; no raw email on Edit passport; demo trips Taco Trail and Hot Route; default name Traveller. | Built by a savvy-flow Careful worker; I reviewed the diff and fixed two things (mouse hint says Click; Leo's demo trip renamed). 6 new W1 tests (no retired word on any screen, plurals, old category kept, old-post rewrite, and more): all failed on the old code. Full suite 137 passed, 0 failed (my run). Screenshots of every screen at 390 and 1280 px: no sideways scroll, no console errors. |
 | 2026-12-11 | Redesign planned (Dan's decisions) | — | Full design and wording review (`docs/DESIGN_REVIEW.md`, screenshots of every screen at 390 and 1280 px) and three style mockups (`docs/design/style_directions.html`). **Dan picked A · Stamped passport** and said yes to the tab bar, own-passport tab, drawn icons, navy dark mode and words first. New tasks W1, D1–D6 go before F11; UX3, UX5 fold into D2 and UX4 into D5. | Decisions recorded in §2 (e). No code changed. |
@@ -361,6 +362,7 @@ Problems noticed while working on something else. Don't fix them inside another 
 
 | Date | Found while | File and line | What was seen |
 | --- | --- | --- | --- |
+| 2026-12-11 | D2 (worker's screenshots) | `css/styles.css` (food map height) | Under 768 px the Food map's height doesn't allow for the new tab bar, so its bottom edge is reached only by scrolling. Fits D3 (map placement). |
 | 2026-12-11 | W1 (worker's sweep) | `js/achievements.js` (trip 🗑️ button), colour swatches in the editors | The trip delete button has no accessible name, and the colour swatches' `aria-label`s are hex codes ("#ff4f8b"). Fits D4/D5 when those screens are restyled. |
 | 2026-12-11 | UX1 (worker's search) | `js/food.js:357`, `js/food.js:463`, `js/placeview.js:87` | Three non-login toasts still say "Please try again", which BRIEF.md's tone rule rules out. Left alone because UX1 covers login errors only. |
 | 2026-12-11 | F09 (worker's test run) | `js/food.js:639` (`setTimeout(() => pickMap?.invalidateSize(), 120)`) | Closing the add-destination form within about 120 ms of opening it throws a Leaflet error, because the small map is resized after it was removed. Same shape as the old player-page bug fixed in B01. The F09 test waits 200 ms there. |
