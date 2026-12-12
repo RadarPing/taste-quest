@@ -70,6 +70,7 @@ A task is **Done** only when every **Done when** item passes:
 
 **Open questions for Dan** (answer before the task that needs it; defaults in brackets)
 - ~~**(a) Achievements and points, before F09.**~~ **Answered by Dan in F03 (2026-12-11):** Achievements become **Trips** (legs, a Landing time, "Trip complete"); points and "unlocked" leave the screen; stored points stay in the data, unused (no rules change); the badge is now the trip's **patch**, kept in **Souvenirs**. See `docs/BRIEF.md`.
+- ~~**(e) Look and feel.**~~ **Answered by Dan (2026-12-11):** after UX1–UX2, a full redesign in direction **A · Stamped passport** (`docs/DESIGN_REVIEW.md`, mockup `docs/design/style_directions.html`), done as W1 then D1–D6 before F11. Also yes to: a bottom tab bar on phones (Map, Wishlist, Trips, Board, Passport); the Passport tab opens your own passport with an Edit button; emoji stay for pins, avatars, food categories and feed posts, and drawn line icons replace them in the menu, page titles and buttons; dark mode stays as a navy passport-cover version; the wording sweep (W1) goes first.
 - **(b) Basic stamps, before F14.** Is a basic stamp something you give by hand, or does every place marked Been there get one automatically? [By hand, one tap, unlimited.]
 - **(c) Shared map, before F15.** Does the shared map show every player's places (one pin per real place, with who has been there), or only merge your own duplicate copies? [Both: your copies merge, and the map shows one pin per real place with friends' stamps on it.]
 - ~~**(d) Wishlist, before F07.**~~ **Answered by Dan (2026-12-11): yes**, a separate ✈️ Wishlist tab under the Food Map; copies from friends now save who they came from (old copies show "Added by you"); rows have Show on map, Been there (with Undo) and Remove (asks first); newest first; an empty state that points to the Food Map.
@@ -88,10 +89,17 @@ A task is **Done** only when every **Done when** item passes:
 | F10 | Airplane loading screens | B1 Quick wins | F03 | Done | 2026-12-11 | 4d74166 |
 | UX1 | Login errors say how to recover | B1 Quick wins | F03 | Done | 2026-12-11 | 68e1061 |
 | UX2 | Screen readers hear login errors; the Food search has a label | B1 Quick wins | — | Done | 2026-12-11 | 9d6c209 |
-| UX3 | Stop the endless logo bob on the sign-in screen | B1 Quick wins | — | Not started | | |
-| UX4 | Phone-width fixes: Achievements tabs, feed rows | B1 Quick wins | F09 | Not started | | |
-| UX5 | A page title per screen; hover effects only with a mouse | B1 Quick wins | F09 | Not started | | |
-| F11 | Undone things leave the feed (+ the beta's rules design) | B2 Feed and rules | F09 | Not started | | |
+| W1 | Wording sweep: every visible string matches the word list | B1b Redesign | F03 | Not started | | |
+| D1 | Stamped passport design system: tokens, fonts, icons; the candy layer goes | B1b Redesign | W1 | Not started | | |
+| D2 | App shell: top bar, phone tab bar, page headers, sign-in (takes in UX3, UX5) | B1b Redesign | D1 | Not started | | |
+| UX3 | Stop the endless logo bob on the sign-in screen (done inside D2) | B1b Redesign | D2 | Not started | | |
+| UX5 | A page title per screen; hover effects only with a mouse (done inside D2) | B1b Redesign | D2 | Not started | | |
+| D3 | Food Map and Logbook: visa-page cards, status stamps, compact controls, map style | B1b Redesign | D2 | Not started | | |
+| D4 | Wishlist, Trips and Souvenirs in the passport style | B1b Redesign | D2 | Not started | | |
+| D5 | Travellers, Departures board, Passports, Edit passport (takes in UX4) | B1b Redesign | D2 | Not started | | |
+| UX4 | Phone-width fixes: Trips tabs, feed rows (done inside D5) | B1b Redesign | D5 | Not started | | |
+| D6 | Polish: motion, dark mode, 320 px and desktop on every screen | B1b Redesign | D3, D4, D5 | Not started | | |
+| F11 | Undone things leave the feed (+ the beta's rules design) | B2 Feed and rules | F09, D6 | Not started | | |
 | F12 | Best stamps: your top 3, edited slot by slot | B3 Stamps | F11 | Not started | | |
 | F13 | Stamp designer (placeholders first) | B3 Stamps | F11 | Not started | | |
 | F14 | Give stamps: 5 special, unlimited basic | B3 Stamps | F12, F13 | Not started | | |
@@ -213,6 +221,38 @@ Found by `viewport-audit` and a `better-interface` review of sign-in → Food. R
 **UX5 · A page title per screen; hover only with a mouse.** `route()` (`js/app.js:173`) sets `document.title` to "<screen> · My Town". Wrap the `:hover` rules (`css/styles.css` 71, 171, 232, 250, 293, 371, 406, 485) in `@media (hover: hover)` so a tapped button doesn't stay lifted on phones.
 - [ ] Test: each route sets its own `document.title`
 
+#### W1, D1–D6 · Stamped passport redesign (Dan, 2026-12-11)
+Source: `docs/DESIGN_REVIEW.md` (why it feels generic, the wording table, the plan) and the chosen mockup, direction A in `docs/design/style_directions.html`. Features don't change; only words and looks. Every task keeps the full suite green, ends with phone (390 px), 320 px and desktop (1280 px) screenshots reviewed by Claude, and moves tests that check old classes or words rather than deleting them.
+
+**W1 · Wording sweep.** Inventory every visible string in `index.html` and `js/*.js` (buttons, labels, placeholders, toasts, confirms, empty states, feed posts, seed data, `aria-label`s) into a table, check each against `docs/BRIEF.md`, and fix what doesn't fit, starting with the `DESIGN_REVIEW.md` table: no "multiplayer"/README text on the sign-in screen, "spot" → destination (and an old-post rewrite for "logged a new spot" in `postText`), no "Right-click" on phones, real plurals instead of "visit(s)", food-and-travel starter trips and trip categories (ask Dan to approve the new list), dates written "Dec 11, 2026" everywhere, "Something broke…" and "Please try again" replaced with next steps, no raw email on Edit passport. New words go into the word list first, with Dan's OK.
+- [ ] The inventory is saved in `docs/design/WORDS.md`, each row marked kept or changed
+- [ ] Test: no visible text on any screen contains a retired word (multiplayer, spot, quest, XP, level, points, unlocked, "visit(s)", Please, Something went wrong/broke)
+- [ ] Dan approved the new starter trips and trip categories
+
+**D1 · Design system.** Replace the two stacked themes in `css/styles.css` with one set of tokens for direction A: paper `#f2ead8` with fine security lines, page `#fbf6ea`, ink `#1d2b4f`, ink-2 `#4a5677`, stamp red `#c8432f`, stamp green `#2f6d4f`, gold foil `#e8c872`; fonts Fraunces (display, names, notes), IBM Plex Sans (body, inputs) and IBM Plex Mono (labels, dates, numbers), and nothing else (Baloo 2, Nunito, Oswald, Space Mono go). Dark mode: navy passport cover `#14203d`, pages `#1b2a4c`, ink `#efe6cf`, gold foil. One stamp component (`.stamp` with a variant per status: Been there green round, Want to try red dashed box, Common destination navy double oval, No return ticket red "VOID") and one line-icon set (inline SVG, `currentColor`, 1.75 px stroke) for map, wishlist, trips, board, passport, search, filter, add, edit, close, back, menu. Keep a demo page `docs/design/system.html` that shows every token, type style, stamp and icon.
+- [ ] Old candy tokens and the four old font families are gone from `css/styles.css` and `index.html`
+- [ ] Test: every status renders its stamp variant; body text contrast is at least 4.5:1 in light and dark
+- [ ] `docs/design/system.html` shows every token, stamp and icon
+
+**D2 · App shell (takes in UX3, UX5).** Navy cover top bar with a gold-foil seal and a small-caps page title; a bottom tab bar on phones under 768 px (Map, Wishlist, Trips, Board, Passport; the Trips due badge moves onto it) while desktop keeps the sidebar with no ✕ showing; page headers use the drawn icons, not emoji; the Passport tab opens your own passport (Edit button on it), and `#/me` stays for editing; the sign-in screen becomes a passport cover (seal, small-caps title, gold rule) with the form as its first page. UX3's logo bob goes, and UX5's page titles and hover-only-with-a-mouse land here (tick their checks too).
+- [ ] Test: below 768 px a tab bar with 5 links is visible and the ☰ menu is gone; at 1280 px the sidebar shows and the tab bar is hidden
+- [ ] Test: the Passport tab opens your own passport, which has an Edit button
+- [ ] UX3 and UX5 checks pass and both rows are marked Done with D2's commit
+
+**D3 · Food Map and Logbook.** Logbook cards become visa pages (name in Fraunces, mono meta, notes in italic serif, a rubber-ink stamp for the status, the last visit as a dashed entry line); the controls shrink to one row on phones (Map/Logbook, search, Filters) with Add as a round stamp-red button and the stats as one ruled strip; map tiles get a warm paper tint and pins become small stamp-coloured markers that keep the place's emoji; the place popup and details use the same visa-page style.
+- [ ] The map starts above 220 px from the top on a 390 px phone (it's about 310 px now)
+- [ ] Test: each Logbook card shows its status as a `.stamp`; existing F04–F06 tests still pass
+
+**D4 · Wishlist, Trips and Souvenirs.** Wishlist rows as visa pages with a Want to try stamp and "From Maya"; trips as itinerary pages (legs as a dotted route, Landing time as a mono date, Trip complete as a stamp); Souvenir patches keep their shapes with ink-and-paper colours.
+- [ ] Screenshots of all three screens at 390 and 1280 px reviewed; no sideways scroll at 320 px
+
+**D5 · Travellers, Departures board, Passports, Edit passport (takes in UX4).** The Departures board as a printed departures list (mono times, traveller, what they did); Find a traveller as a passenger list; a traveller's Passport as the photo page (avatar, name in Fraunces, joined date in mono) followed by their stamp pages; Edit passport as a form page. UX4's 320 px fixes (Trips tabs, feed rows) land here (tick its checks too).
+- [ ] UX4 checks pass and its row is marked Done with D5's commit
+
+**D6 · Polish.** One pass over every screen: motion (stamps press in once, with reduce motion respected), dark mode on every screen, 320 / 390 / 1280 px screenshots, focus rings visible on the new styles, no console errors.
+- [ ] Test: no screen scrolls sideways at 320 px, light and dark
+- [ ] Screenshot set of every screen sent to Dan; Dan checked it on his phone after the push
+
 ### 3.2 Restaurant data (R01–R05, from the alpha plan)
 
 **Goal:** show real restaurants, cafés, food trucks and bars on the food map, so any traveller can add a destination in two taps instead of typing it in. **Cities (Dan, F03):** Austin; Atlanta and surrounding towns; Virginia Beach; Canberra and surrounding towns (Queanbeyan and the like). Adding a city must be repeatable.
@@ -290,6 +330,7 @@ Newest at the top. One row per finished (or blocked) task, push or decision. Alp
 
 | Date | Task | Commit | What changed | How it was verified |
 | --- | --- | --- | --- | --- |
+| 2026-12-11 | Redesign planned (Dan's decisions) | — | Full design and wording review (`docs/DESIGN_REVIEW.md`, screenshots of every screen at 390 and 1280 px) and three style mockups (`docs/design/style_directions.html`). **Dan picked A · Stamped passport** and said yes to the tab bar, own-passport tab, drawn icons, navy dark mode and words first. New tasks W1, D1–D6 go before F11; UX3, UX5 fold into D2 and UX4 into D5. | Decisions recorded in §2 (e). No code changed. |
 | 2026-12-11 | Push (Dan asked) | fc9c764 | `git push origin update-2026-12:main` (7b87da9..fc9c764): UX1 and UX2 go live. No rules change. | curl on the live site after ~30 s: `js/app.js` has `clearAuthMsgs`, `js/ui.js` has the new wrong-password message, `index.html` has `#auth-error` with `role="alert"`. Not checked on Dan's phone. |
 | 2026-12-11 | UX2 → Done | 9d6c209 | Dan picked: the blue reset note gets the same fix; the search label says "Search destinations" (word list). `index.html`: `#auth-error` (`role=alert`) and `#auth-info` (`role=status`) lose `hidden` and stay in the page. `js/app.js`: a `clearAuthMsgs()` helper; messages show and clear by text only, cleared before each attempt so a repeat is announced again. `css/styles.css`: empty boxes get zero margin and padding (not `display:none`, which would drop them from the accessibility tree), so the sign-in screen looks the same. `js/food.js`: `#f-q` gets `aria-label`. | Built by a savvy-flow Light worker; I reviewed the diff and swapped its `display:none` for zero-size boxes. New UX2 test (boxes in the page with their roles, empty ones take 0 px, a failed login fills the alert, the search box is named): failed on the old code. Q14 test selectors moved from `:not([hidden])` to `:not(:empty)`. Full suite 131 passed, 0 failed (my run). Not tested with a real screen reader. |
 | 2026-12-11 | UX1 → Done | 68e1061 | Dan picked: keep the short code in the unknown-error line, no links in messages, online wrong email/password stay one message. `js/ui.js` `AUTH_ERRORS` and fallback rewritten so each names a next step ("Email or password is wrong. Check both, or use Forgot password.", "Enter an email like name@example.com.", fallback "That didn't work (code). Try again in a minute."). `js/store.js` demo messages: "No account with that email here. Check it, or sign up.", "Wrong password. Check it and try again.", "…Log in instead." | Built by a savvy-flow Light worker, diff reviewed by me. B13 test (now "B13 UX1…") expects the new messages and checks none says "Please" or "Something went wrong": failed on the old code, passes now. Full suite 130 passed, 0 failed (my run). Not on Dan's phone (not pushed). |

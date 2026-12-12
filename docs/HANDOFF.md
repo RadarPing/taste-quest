@@ -50,6 +50,8 @@ He also wants a **detailed stamp customization system**, starting with placehold
 
 ## 3. The next steps
 
+> **Update 2026-12-11:** F03–F10, UX1 and UX2 are Done and live. Dan picked a full redesign, **A · Stamped passport** (`docs/DESIGN_REVIEW.md`). Next is **W1** (wording sweep), then D1–D6, then F11. See `TASKS.md` §2 (e) and §3.1.
+
 1. **F03: brief and word list** (`docs/BRIEF.md`). It's first because every later task uses its words. Offer the travel words and let Dan pick. Question (a) about Achievements fits here too.
 2. Then **B1, the quick wins** (F04–F10). None of them needs a rules change, so Dan can check each on his phone after a push.
 3. **F11** designs **all** the beta's rules changes at once, so Dan publishes once.

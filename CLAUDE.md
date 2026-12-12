@@ -6,7 +6,7 @@ This folder is **My Town** (called Taste Quest until F02, 2026-12-10; the repo, 
 
 All current work is planned and recorded in `TASKS.md`. Every session:
 
-1. Read `docs/HANDOFF.md` (the latest snapshot: the beta plan is written, F03 is next), then `TASKS.md` in full before doing anything else, including section 1 ("How to work from this file"). The alpha record is archived in `docs/archive/TASKS_ALPHA.md`; read it only for history.
+1. Read `docs/HANDOFF.md` (the latest snapshot; its 2026-12-11 update says the Stamped passport redesign, W1 then D1–D6, is next), then `TASKS.md` in full before doing anything else, including section 1 ("How to work from this file"). The alpha record is archived in `docs/archive/TASKS_ALPHA.md`; read it only for history.
 2. Continue the task marked **In progress**; otherwise start the first **Not started** task in the **Beta table** (`TASKS.md` §2.1), in table order, whose dependencies are **Done**. Ask Dan before starting it.
 3. Work on **one task at a time**, follow its steps, and stay inside its scope.
 4. A task is **Done** only after every "Done when" check passes and the full test suite (`python tests/run_tests.py`) passes.

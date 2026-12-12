@@ -43,7 +43,11 @@ Each one keeps every feature and only changes the look. See the mockup for the s
 
 All three can add a **bottom tab bar** on phones in place of ☰. That's a separate choice from the look.
 
-## Plan (after Dan picks a direction)
+## Decision (Dan, 2026-12-11)
+
+**A · Stamped passport**, plus: a bottom tab bar on phones, the Passport tab opens your own passport, drawn icons instead of emoji in the menu, titles and buttons, a navy dark mode, and the wording sweep first. The full task steps are in `TASKS.md` §3.1.
+
+## Plan
 
 | ID | Task | Depends on |
 | --- | --- | --- |
