@@ -1,8 +1,8 @@
 // P02: someone's place, read-only: everything about it and its full visit history with
 // photos, but no edit, delete or log-visit controls. On a friend's place, "📌 Want to try"
 // copies it into your own diary.
-import { esc, openModal, toast, stars, priceTag, fmtDate, safeUrl, safeColor, busy, own, stampHTML } from "./ui.js";
-import { CATEGORIES, STATUSES, matchCategory } from "./food.js";
+import { esc, openModal, toast, stars, fmtDate, safeUrl, safeColor, busy, own, stampHTML } from "./ui.js";
+import { CATEGORIES, STATUSES, matchCategory, metaLine, placeFields, tagChips } from "./food.js";
 import { thumbsHTML, wireThumbs } from "./photos.js";
 
 const key = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -38,19 +38,19 @@ export function showPlaceReadOnly(ctx, p) {
     render(body) {
       const visits = [...(p.visits || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)));
       const spent = visits.reduce((s, v) => s + (+v.spent || 0), 0);
-      const q = p.lat != null ? `${p.lat},${p.lng}` : encodeURIComponent(p.address || p.name);
+      const stamp = stampHTML(p.status, own(STATUSES, p.status));
+      // D3: the same visa page as your own destination's details: mono meta line, the status stamp at the
+      // top right, drawn-icon rows, notes in italic serif, and the History as dashed entry lines
       body.innerHTML = `
-        <p class="muted" style="margin-top:0">${mineToo ? "Your destination, as friends see it." : `From ${esc(owner?.name || "a traveller")}'s Logbook.`}</p>
-        <div class="meta" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
-          ${priceTag(p.price)} ${stars(p.rating)} <span class="chip">${esc(p.category || "")}</span>
-          ${stampHTML(p.status, own(STATUSES, p.status))} ${p.favorite ? `<span class="chip">💖 Favorite</span>` : ""}
+        <div class="visa-head">
+          <div><p class="muted visa-from">${mineToo ? "Your destination, as friends see it." : `From ${esc(owner?.name || "a traveller")}'s Logbook.`}</p>
+            <div class="visa-meta visa-meta-lg">${metaLine(p)}${p.favorite ? `<span class="sep" aria-hidden="true"> · </span><span>💖 Favorite</span>` : ""}</div></div>
+          ${stamp ? `<div class="visa-stamp">${stamp}</div>` : ""}
         </div>
-        ${p.address ? `<p>📍 ${esc(p.address)} · <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${q}">Directions ↗</a></p>` : ""}
-        ${safeUrl(p.website) ? `<p>🔗 <a target="_blank" rel="noopener" href="${esc(safeUrl(p.website))}">${esc(p.website)}</a></p>` : ""}
-        ${p.phone ? `<p>📞 ${esc(p.phone)}</p>` : ""}
-        ${(p.tags || []).length ? `<p>${p.tags.map(t => `<span class="chip">#${esc(t)}</span>`).join(" ")}</p>` : ""}
-        ${p.notes ? `<h3 class="section-title">📝 Notes</h3><p style="white-space:pre-wrap">${esc(p.notes)}</p>` : ""}
-        <h3 class="section-title">📖 History <span class="badge">${visits.length} ${visits.length === 1 ? "visit" : "visits"} · $${Math.round(spent)}</span></h3>
+        ${placeFields(p)}
+        ${tagChips(p.tags)}
+        ${p.notes ? `<h3 class="section-title">Notes</h3><p class="visa-note" style="white-space:pre-wrap">${esc(p.notes)}</p>` : ""}
+        <h3 class="section-title">History <span class="badge">${visits.length} ${visits.length === 1 ? "visit" : "visits"} · $${Math.round(spent)}</span></h3>
         <div id="ro-visits">${visits.map(v => `
           <div class="visit">
             <div class="when">${fmtDate(v.date)} ${v.rating ? stars(v.rating) : ""} ${v.spent ? `· $${esc(v.spent)}` : ""}</div>

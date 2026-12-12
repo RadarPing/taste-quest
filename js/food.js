@@ -5,6 +5,7 @@ import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
 import { checkTracked } from "./achievements.js";
 import { MAX_PHOTOS, shrinkPhoto, thumbsHTML, wireThumbs } from "./photos.js";
 import { listMyPlaces, savePlace, deletePlace } from "./private.js";
+import { icon } from "./icons.js";
 
 export const CATEGORIES = {
   "Restaurant": "🍽️", "Food truck": "🚚", "Café": "☕", "Bakery": "🥐", "BBQ": "🍖",
@@ -17,6 +18,28 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // W1: real plurals ("1 visit", "3 visits"), never "visit(s)"
 const visitWord = (n) => count(n, "visit", "visits");
 const PIN_COLORS = INK_COLOURS.map(([c]) => c); // D1: muted inks (names in ui.js)
+
+/** D3: a destination's map pin: a small round stamp filled with its own colour (cream ring, darker
+ *  edge), its emoji inside, and a short point at the bottom that marks the exact spot (the anchor).
+ *  Used by the Food map, the add form's small map and a passport's map. Needs Leaflet (window.L). */
+export function pinIcon(p) {
+  return L.divIcon({ className: "pin-icon", iconSize: [28, 35], iconAnchor: [14, 35], popupAnchor: [0, -33],
+    html: `<span class="place-pin" style="--pin:${safeColor(p.color)}"><span>${esc(p.emoji || own(CATEGORIES, p.category) || "📍")}</span></span>` });
+}
+/** D3: price, rating and category on one mono line (the visa page's meta line). */
+export const metaLine = (p) => [priceTag(p.price), stars(p.rating), p.category ? `<span>${esc(p.category)}</span>` : ""]
+  .filter(Boolean).join(`<span class="sep" aria-hidden="true"> · </span>`);
+/** D3: address, website and phone as rows with drawn icons (details window and a friend's place). */
+export function placeFields(p) {
+  const q = p.lat != null ? `${p.lat},${p.lng}` : encodeURIComponent(p.address || p.name);
+  const rows = [
+    p.address ? `<li>${icon("map-pin")}<span>${esc(p.address)} · <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${q}">Directions ↗</a></span></li>` : "",
+    safeUrl(p.website) ? `<li>${icon("link")}<a target="_blank" rel="noopener" href="${esc(safeUrl(p.website))}">${esc(p.website)}</a></li>` : "",
+    p.phone ? `<li>${icon("phone")}<span>${esc(p.phone)}</span></li>` : "",
+  ].join("");
+  return rows ? `<ul class="visa-fields">${rows}</ul>` : "";
+}
+export const tagChips = (tags) => (tags || []).length ? `<div class="visa-tags">${tags.map(t => `<span class="chip">#${esc(t)}</span>`).join("")}</div>` : "";
 
 const pref = (k, d) => { try { return localStorage.getItem("tq-food-" + k) ?? d; } catch { return d; } };
 const setPref = (k, v) => { try { localStorage.setItem("tq-food-" + k, v); } catch { /* ignore */ } };
@@ -73,15 +96,16 @@ export async function renderFood(view, ctx) {
   // F04: the place a list tap should show on the map, and the card to scroll back to in List view
   let focusId = null, backToId = null;
 
+  view.classList.add("food-page"); // D3
   view.innerHTML = `
-    <div class="toolbar">
-      <div class="seg" role="tablist">
-        <button data-mode="map">🗺️ Map</button>
-        <button data-mode="list">📒 Logbook</button>
+    <div class="toolbar food-tools">
+      <div class="seg-icons" role="group" aria-label="View">
+        <button type="button" data-mode="map" aria-pressed="false">${icon("map")}<span class="tool-label">Map</span></button>
+        <button type="button" data-mode="list" aria-pressed="false">${icon("book-open")}<span class="tool-label">Logbook</span></button>
       </div>
       <input class="grow" type="search" id="f-q" aria-label="Search destinations" placeholder="Search name, address, notes, dishes…" />
-      <button class="btn" id="f-toggle">⚙️ Filters <span id="f-count" class="badge" hidden></span></button>
-      <button class="btn btn-add" id="add-place">＋ Add a destination</button>
+      <button type="button" class="btn tool-btn" id="f-toggle" aria-expanded="false" aria-controls="filters">${icon("sliders-horizontal")}<span class="tool-label">Filters</span> <span id="f-count" class="badge" hidden></span></button>
+      <button type="button" class="btn btn-add add-fab" id="add-place" aria-label="Add a destination">${icon("plus")}<span class="tool-label">Add a destination</span></button>
     </div>
     <div class="filters" id="filters" hidden>
       <label class="field">Category<select id="f-category"></select></label>
@@ -96,10 +120,10 @@ export async function renderFood(view, ctx) {
       <label class="field">Group list by<select id="f-group">
         <option value="none">No grouping</option><option value="category">Category</option><option value="status">Status</option>
         <option value="price">Price</option><option value="tag">Tag</option><option value="rating">Rating</option></select></label>
-      <label class="field" style="align-self:end;flex-direction:row;display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="f-fav" /> 💖 Favorites only</label>
-      <button class="btn btn-sm btn-ghost" id="f-clear" style="align-self:end">Clear filters</button>
+      <label class="field filters-check"><input type="checkbox" id="f-fav" /> 💖 Favorites only</label>
+      <button class="btn btn-sm btn-ghost" id="f-clear">Clear filters</button>
     </div>
-    <div class="stats" id="food-stats"></div>
+    <div class="stat-strip" id="food-stats"></div>
     <div id="food-body"></div>`;
 
   /* ---------- filter controls ---------- */
@@ -123,7 +147,7 @@ export async function renderFood(view, ctx) {
   }
   $("#f-fav").onchange = (e) => { f.fav = e.target.checked; saveFilters(); draw(); };
   $("#f-q").oninput = (e) => { f.qText = e.target.value; f.q = f.qText.trim().toLowerCase(); saveFilters(); draw(); };
-  $("#f-toggle").onclick = () => { showFilters = !showFilters; $("#filters").hidden = !showFilters; };
+  $("#f-toggle").onclick = () => { showFilters = !showFilters; $("#filters").hidden = !showFilters; $("#f-toggle").setAttribute("aria-expanded", String(showFilters)); };
   $("#f-clear").onclick = () => {
     Object.assign(f, NO_FILTERS, { q: "" });
     dropPref("filters"); // Q03: forget the saved copy too
@@ -165,7 +189,8 @@ export async function renderFood(view, ctx) {
 
   /* ---------- draw ---------- */
   function draw() {
-    $$("[data-mode]", view).forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
+    $$("[data-mode]", view).forEach(b => { b.classList.toggle("active", b.dataset.mode === mode); b.setAttribute("aria-pressed", String(b.dataset.mode === mode)); });
+    view.classList.toggle("food-map-mode", mode === "map"); // D3: the map fills the screen down to the tab bar
     const n = activeFilterCount();
     $("#f-count").hidden = !n; $("#f-count").textContent = n;
     const list = filtered();
@@ -187,9 +212,11 @@ export async function renderFood(view, ctx) {
     let fit = false;
     if (!map) {
       fit = true;
-      body.innerHTML = `<div class="map-wrap"><div id="food-map"></div><div class="map-hint"><span class="hint-mouse">Click 📍 Drop pin here, or right-click the map, to add a destination</span><span class="hint-touch">Tap 📍 Drop pin here to add a destination</span></div><div class="map-actions"><button type="button" class="btn btn-sm" id="near-me">🧭 Near me</button><button type="button" class="btn btn-sm" id="drop-pin">📍 Drop pin here</button></div></div>`;
+      body.innerHTML = `<div class="map-wrap"><div id="food-map"></div><div class="map-hint"><span class="hint-mouse">Click ${icon("map-pin")} Drop pin here, or right-click the map, to add a destination</span><span class="hint-touch">Tap ${icon("map-pin")} Drop pin here to add a destination</span></div><div class="map-actions"><button type="button" class="btn btn-sm" id="near-me">${icon("locate-fixed")}Near me</button><button type="button" class="btn btn-sm" id="drop-pin">${icon("map-pin")}Drop pin here</button></div></div>`;
       if (!window.L) { body.innerHTML = `<div class="empty"><div class="big">🗺️</div>Map library couldn't load (offline?). Try the Logbook.</div>`; return; }
-      map = L.map("food-map").setView(DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM);
+      // D3: the credit sits bottom left, clear of the round Add button on phones
+      map = L.map("food-map", { attributionControl: false }).setView(DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM);
+      L.control.attribution({ position: "bottomleft" }).addTo(map);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
       layer = L.featureGroup().addTo(map);
       map.on("contextmenu", (e) => editPlace(null, { lat: e.latlng.lat, lng: e.latlng.lng }));
@@ -203,28 +230,31 @@ export async function renderFood(view, ctx) {
         if (at && map) map.setView([at.lat, at.lng], 16, { animate: false });
       });
       setTimeout(() => $(".map-hint", body)?.remove(), 5000);
+      map.on("popupopen", () => $(".map-hint", body)?.remove()); // D3: the hint would sit over the popup
       setTimeout(() => map?.invalidateSize(), 50);
     }
     layer.clearLayers();
+    // D3: popups open clear of the Near me / Drop pin buttons (two rows on a 320 px phone)
+    const padTop = Math.round(($(".map-actions", body)?.getBoundingClientRect().height || 44) + 20);
     const pinned = list.filter(p => p.lat != null && p.lng != null);
     let focusMarker = null, focusPlace = null, focusOpen = null, reopen = null;
     for (const p of pinned) {
-      const icon = L.divIcon({ className: "", iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -34],
-        html: `<div class="place-pin" style="background:${safeColor(p.color)}"><span>${esc(p.emoji || CATEGORIES[p.category] || "📍")}</span></div>` });
-      const m = L.marker([p.lat, p.lng], { icon, title: p.name }).addTo(layer);
+      const m = L.marker([p.lat, p.lng], { icon: pinIcon(p), title: p.name }).addTo(layer); // D3
       const pop = document.createElement("div");
-      pop.innerHTML = `<h3>${esc(p.name)}</h3><div>${[priceTag(p.price), stars(p.rating)].filter(Boolean).join(" · ")}</div>
-        <div class="muted" style="margin:.3rem 0">${esc(p.category || "")}</div>
+      pop.className = "visa-pop"; // D3: a small visa page
+      pop.innerHTML = `<h3 class="visa-name">${esc(p.emoji || own(CATEGORIES, p.category) || "📍")} ${esc(p.name)}</h3>
+        <div class="visa-meta">${metaLine(p)}</div>
         ${statusPick(p)}
-        <button class="btn btn-sm btn-primary" data-pop="open">Open</button>
-        <button class="btn btn-sm btn-blue" data-pop="visit">＋ Log visit</button>
-        <button class="btn btn-sm" data-pop="fix">✏️ Fix details</button>`;
+        <div class="pop-actions">
+          <button class="btn btn-sm btn-primary" data-pop="open">Open</button>
+          <button class="btn btn-sm btn-blue" data-pop="visit">${icon("plus")}Log visit</button>
+          <button class="btn btn-sm" data-pop="fix">${icon("pencil")}Fix details</button></div>`;
       pop.querySelector("[data-pop=open]").onclick = () => showPlace(p);
       pop.querySelector("[data-pop=visit]").onclick = () => { map?.closePopup(); showPlace(p, { logVisit: true }); }; // Q02
       pop.querySelector("[data-pop=fix]").onclick = () => { map?.closePopup(); editPlace(p); }; // F05
       wireStatus(pop, p); // F05
       // F05: the popup is taller now; keep it clear of the zoom, Near me and Drop pin buttons at the map's top
-      m.bindPopup(pop, { autoPanPaddingTopLeft: [10, 64] });
+      m.bindPopup(pop, { autoPanPaddingTopLeft: [10, padTop], minWidth: 236, maxWidth: 272 });
       if (p.id === focusId) { focusMarker = m; focusPlace = p; focusOpen = pop.querySelector("[data-pop=open]"); }
       if (p.id === reopenId) reopen = { m, pop };
     }
@@ -246,22 +276,29 @@ export async function renderFood(view, ctx) {
     if (missing) body.insertAdjacentHTML("beforeend", `<p class="muted map-missing">📍 ${count(missing, "destination has", "destinations have")} no map location — edit ${missing === 1 ? "it" : "them"} to add one, or check the Logbook.</p>`);
   }
 
+  // D3: a Logbook card is a visa page: the name in Fraunces, one mono meta line, the status as a rubber-ink
+  // stamp at the top right, notes in italic serif, tags as mono chips, and the last visit as a dashed entry line
   function card(p) {
-    const lv = lastVisit(p);
-    return `<article class="card place-card" data-id="${esc(p.id)}" style="--c:${safeColor(p.color)}">
-      ${p.favorite ? `<span class="fav">💖</span>` : ""}
-      <h3><span>${esc(p.emoji || CATEGORIES[p.category] || "📍")}</span>${esc(p.name)}</h3>
-      <div class="meta">${priceTag(p.price)} ${stars(p.rating)} ${stampHTML(p.status, own(STATUSES, p.status))}</div>
-      ${p.address ? `<div class="addr">📍 ${esc(p.address)}</div>` : ""}
-      ${p.notes ? `<div class="muted" style="font-size:.9rem">${esc(p.notes.slice(0, 110))}${p.notes.length > 110 ? "…" : ""}</div>` : ""}
-      <div class="meta">${(p.tags || []).map(t => `<span class="chip">#${esc(t)}</span>`).join("")}</div>
-      <div class="muted" style="font-size:.8rem;font-weight:700">${p.visits?.length ? visitWord(p.visits.length) : "No visits yet"}${lv ? ` · last ${fmtDate(lv)}` : ""}</div>
+    const lv = lastVisit(p), n = p.visits?.length || 0;
+    const stamp = stampHTML(p.status, own(STATUSES, p.status));
+    return `<article class="card place-card visa" data-id="${esc(p.id)}" style="--c:${safeColor(p.color)}">
+      <div class="visa-head">
+        <h3 class="visa-name"><span class="visa-emoji">${esc(p.emoji || own(CATEGORIES, p.category) || "📍")}</span>${esc(p.name)}</h3>
+        ${p.favorite ? `<span class="fav">💖</span>` : ""}
+        ${stamp ? `<div class="visa-stamp">${stamp}</div>` : ""}
+      </div>
+      <div class="visa-meta">${metaLine(p)}</div>
+      ${p.address ? `<div class="addr">${icon("map-pin")}<span>${esc(p.address)}</span></div>` : ""}
+      ${p.notes ? `<p class="visa-note">${esc(p.notes.slice(0, 110))}${p.notes.length > 110 ? "…" : ""}</p>` : ""}
+      ${tagChips(p.tags)}
+      ${n ? `<div class="visa-entry"><span>${visitWord(n)} · Last visit</span> <span class="leader" aria-hidden="true"></span> <span>${fmtDate(lv)}</span></div>`
+          : `<div class="visa-entry is-empty">No visits yet</div>`}
     </article>`;
   }
 
   function drawList(body, list) {
     if (!places.length) {
-      body.innerHTML = `<div class="empty"><div class="big">🍽️</div><p>No destinations yet. Add your first one!</p><button class="btn btn-add" id="empty-add">＋ Add a destination</button></div>`;
+      body.innerHTML = `<div class="empty"><div class="big">🍽️</div><p>No destinations yet. Add your first one!</p><button class="btn btn-add" id="empty-add">${icon("plus")}Add a destination</button></div>`;
       $("#empty-add").onclick = () => editPlace(null);
       return;
     }
@@ -369,20 +406,16 @@ export async function renderFood(view, ctx) {
       render(body, close) {
         const visits = [...(p.visits || [])].sort((a, b) => b.date.localeCompare(a.date));
         const spent = visits.reduce((s, v) => s + (+v.spent || 0), 0);
-        const q = p.lat != null ? `${p.lat},${p.lng}` : encodeURIComponent(p.address || p.name);
+        // D3: the details window is a visa page too: mono meta line, the status picker, drawn-icon rows,
+        // notes in italic serif, and the History as dashed entry lines with mono dates
         body.innerHTML = `
-          <div class="meta" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
-            ${priceTag(p.price)} ${stars(p.rating)} <span class="chip">${esc(p.category || "")}</span>
-            ${p.favorite ? `<span class="chip">💖 Favorite</span>` : ""}
-          </div>
+          <div class="visa-meta visa-meta-lg">${metaLine(p)}${p.favorite ? `<span class="sep" aria-hidden="true"> · </span><span>💖 Favorite</span>` : ""}</div>
           ${statusPick(p)}
-          ${p.address ? `<p>📍 ${esc(p.address)} · <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${q}">Directions ↗</a></p>` : ""}
-          ${safeUrl(p.website) ? `<p>🔗 <a target="_blank" rel="noopener" href="${esc(safeUrl(p.website))}">${esc(p.website)}</a></p>` : ""}
-          ${p.phone ? `<p>📞 ${esc(p.phone)}</p>` : ""}
-          ${(p.tags || []).length ? `<p>${p.tags.map(t => `<span class="chip">#${esc(t)}</span>`).join(" ")}</p>` : ""}
-          ${p.notes ? `<h3 class="section-title">📝 Notes</h3><p style="white-space:pre-wrap">${esc(p.notes)}</p>` : ""}
+          ${placeFields(p)}
+          ${tagChips(p.tags)}
+          ${p.notes ? `<h3 class="section-title">Notes</h3><p class="visa-note" style="white-space:pre-wrap">${esc(p.notes)}</p>` : ""}
           ${p.private ? `<p class="muted private-note">🔒 Only me: your notes and amounts spent here are private.</p>` : ""}
-          <h3 class="section-title">📖 History <span class="badge">${visitWord(visits.length)} · $${Math.round(spent)}</span></h3>
+          <h3 class="section-title">History <span class="badge">${visitWord(visits.length)} · $${Math.round(spent)}</span></h3>
           <form id="visit-form" class="card" style="background:var(--paper-2);box-shadow:none">
             <div class="row">
               <label class="field">Date<input type="date" name="date" value="${today()}" required /></label>
@@ -394,16 +427,16 @@ export async function renderFood(view, ctx) {
             <div class="field">Photos <span class="muted" style="font-weight:600">(up to ${MAX_PHOTOS})</span>
               <div id="visit-photos"></div>
               <input type="file" id="photo-input" accept="image/*" multiple hidden />
-              <button type="button" class="btn btn-sm" id="photo-add" style="width:fit-content">📷 Add photo</button></div>
+              <button type="button" class="btn btn-sm" id="photo-add" style="width:fit-content">${icon("camera")}Add photo</button></div>
             <div style="display:flex;gap:8px;align-items:center">
-              <button class="btn btn-blue" type="submit" id="visit-submit">＋ Log visit</button>
+              <button class="btn btn-blue" type="submit" id="visit-submit">${icon("plus")}Log visit</button>
               <button type="button" class="btn btn-sm btn-ghost" id="visit-cancel-edit" hidden>Cancel edit</button></div>
           </form>
           <div id="visits">${visits.map(v => `
             <div class="visit">
-              <div class="when">${fmtDate(v.date)} ${v.rating ? stars(v.rating) : ""} ${v.spent ? `· $${esc(v.spent)}` : ""}
-                <button class="btn btn-sm btn-ghost" data-edit-visit="${esc(v.id)}" title="Edit visit" aria-label="Edit visit">✏️</button>
-                <button class="btn btn-sm btn-ghost" data-del-visit="${esc(v.id)}" title="Delete visit">🗑️</button></div>
+              <div class="when"><span class="when-text">${fmtDate(v.date)} ${v.rating ? stars(v.rating) : ""} ${v.spent ? `· $${esc(v.spent)}` : ""}</span>
+                <span class="visit-tools"><button class="btn btn-sm btn-ghost" data-edit-visit="${esc(v.id)}" title="Edit visit" aria-label="Edit visit">${icon("pencil")}</button>
+                <button class="btn btn-sm btn-ghost" data-del-visit="${esc(v.id)}" title="Delete visit" aria-label="Delete visit">${icon("trash-2")}</button></span></div>
               ${v.dish ? `<div><b>🍴 ${esc(v.dish)}</b></div>` : ""}
               ${v.note ? `<div class="muted">${esc(v.note)}</div>` : ""}
               <div class="visit-photos" data-vid="${esc(v.id)}"></div>
@@ -411,7 +444,7 @@ export async function renderFood(view, ctx) {
           </div>
           <div class="modal-foot">
             <button class="btn btn-danger" id="del-place">Delete</button><span class="spacer"></span>
-            <button class="btn" id="edit-place">✏️ Fix details</button>
+            <button class="btn" id="edit-place">${icon("pencil")}Fix details</button>
           </div>`;
         let vr = 0;
         ratingInput($("#visit-rating", body), 0, v => vr = v);
@@ -480,7 +513,7 @@ export async function renderFood(view, ctx) {
           vform.note.value = v?.note || "";
           vr = v?.rating || 0;
           ratingInput($("#visit-rating", body), vr, x => vr = x);
-          $("#visit-submit", body).textContent = v ? "💾 Save visit" : "＋ Log visit";
+          $("#visit-submit", body).innerHTML = v ? `${icon("check")}Save visit` : `${icon("plus")}Log visit`; // D3: drawn icons
           $("#visit-cancel-edit", body).hidden = !v;
         };
         $$("[data-edit-visit]", body).forEach(b => b.onclick = () => {
@@ -576,7 +609,7 @@ export async function renderFood(view, ctx) {
           <form id="place-form">
             <div class="field"><label for="pe-name">Name</label>
               <div style="display:flex;gap:6px"><input id="pe-name" name="name" required maxlength="80" pattern=".*\\S.*" title="Can't be blank" value="${esc(p.name)}" placeholder="Joe's Tacos" />
-              <button type="button" class="btn btn-sm" id="name-find">🔎 Find address</button></div>
+              <button type="button" class="btn btn-sm" id="name-find">${icon("search")}Find address</button></div>
             </div>
             <div id="name-results" aria-live="polite"></div>
             <div class="row">
@@ -590,13 +623,13 @@ export async function renderFood(view, ctx) {
             </div>
             <label class="field">Address
               <div style="display:flex;gap:6px"><input name="address" value="${esc(p.address)}" placeholder="123 Main St, Austin TX" />
-              <button type="button" class="btn btn-sm" id="geo">🔎 Find</button></div>
+              <button type="button" class="btn btn-sm" id="geo">${icon("search")}Find</button></div>
             </label>
             <div id="geo-results"></div>
             <div class="field">Map pin <span class="muted" style="font-weight:600">— tap the map to drop / move it</span>
               <span style="display:flex;gap:6px;justify-content:flex-end">
-                <button type="button" class="btn btn-sm btn-ghost" id="pin-clear" ${p.lat == null ? "hidden" : ""}>✕ Clear pin</button>
-                <button type="button" class="btn btn-sm" id="pin-near">🧭 Near me</button></span>
+                <button type="button" class="btn btn-sm btn-ghost" id="pin-clear" ${p.lat == null ? "hidden" : ""}>${icon("x")}Clear pin</button>
+                <button type="button" class="btn btn-sm" id="pin-near">${icon("locate-fixed")}Near me</button></span>
               <div id="pick-map" class="pick-map"></div>
             </div>
             <div class="row">
@@ -615,17 +648,21 @@ export async function renderFood(view, ctx) {
           </form>`;
         priceInput($("#pe-price", body), p.price, v => p.price = v);
         ratingInput($("#pe-rating", body), p.rating, v => p.rating = v);
-        $$("[data-col]", body).forEach(b => b.onclick = () => { p.color = b.dataset.col; pickSwatch($$("[data-col]", body), b); });
-        $("[name=category]", body).oninput = (e) => { $("[name=emoji]", body).placeholder = CATEGORIES[e.target.value] || "📍"; };
+        // D3: the small map's pin is the same stamp as on the Food map, and follows the colour and emoji fields
+        let marker = null;
+        const pinNow = () => pinIcon({ color: p.color, emoji: firstGraphemes($("[name=emoji]", body).value, 1), category: $("[name=category]", body).value.trim() });
+        const refreshPin = () => marker?.setIcon(pinNow());
+        $$("[data-col]", body).forEach(b => b.onclick = () => { p.color = b.dataset.col; pickSwatch($$("[data-col]", body), b); refreshPin(); });
+        $("[name=category]", body).oninput = (e) => { $("[name=emoji]", body).placeholder = own(CATEGORIES, e.target.value) || "📍"; refreshPin(); };
+        $("[name=emoji]", body).addEventListener("input", refreshPin);
         $("[data-cancel]", body).onclick = close;
 
         // mini map for picking a location
-        let marker = null;
         const setPin = (lat, lng, pan) => {
           p.lat = lat; p.lng = lng;
           $("#pin-clear", body).hidden = false; // Q05
           if (!pickMap) return;
-          if (marker) marker.setLatLng([lat, lng]); else marker = L.marker([lat, lng]).addTo(pickMap);
+          if (marker) marker.setLatLng([lat, lng]); else marker = L.marker([lat, lng], { icon: pinNow() }).addTo(pickMap);
           if (pan) pickMap.setView([lat, lng], 16);
         };
         if (window.L) {
@@ -675,7 +712,7 @@ export async function renderFood(view, ctx) {
           const box = searchBox();
           const key = JSON.stringify([q.toLowerCase(), bounded, box.map(n => n.toFixed(3))]);
           if (key === lastKey) return lastResults;
-          const label = btn.textContent;
+          const label = btn.innerHTML; // D3: keeps the drawn icon
           btn.disabled = true; btn.textContent = "Searching…";
           try {
             const wait = lastAt + 1000 - Date.now();
@@ -685,7 +722,7 @@ export async function renderFood(view, ctx) {
             if (results) { lastKey = key; lastResults = results; } // a failed search can be tried again
             return results;
           } finally {
-            btn.textContent = label;
+            btn.innerHTML = label;
             setTimeout(() => { btn.disabled = false; }, Math.max(0, lastAt + 1000 - Date.now()));
           }
         };

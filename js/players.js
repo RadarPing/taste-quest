@@ -3,7 +3,7 @@
 import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, fmtStamp, safeColor, own, clickable, openModal, toast, busy, stampHTML } from "./ui.js";
 import { iconHTML } from "./fx.js";
 import { thumbsHTML, wireThumbs } from "./photos.js";
-import { CATEGORIES, STATUSES } from "./food.js";
+import { CATEGORIES, STATUSES, pinIcon } from "./food.js";
 import { showPlaceReadOnly } from "./placeview.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
 
@@ -287,8 +287,7 @@ export async function renderPlayer(view, ctx, id) {
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
     const grp = L.featureGroup().addTo(map);
     for (const x of places.filter(x => x.lat != null)) {
-      L.marker([x.lat, x.lng], { icon: L.divIcon({ className: "", iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -34],
-        html: `<div class="place-pin" style="background:${safeColor(x.color)}"><span>${esc(x.emoji || CATEGORIES[x.category] || "📍")}</span></div>` }) })
+      L.marker([x.lat, x.lng], { icon: pinIcon(x) }) // D3: the same stamp pin as the Food map
         .bindPopup(() => { // P02: Open shows the place read-only
           const div = document.createElement("div");
           div.innerHTML = `<b>${esc(x.name)}</b><br>${priceTag(x.price)} ${stars(x.rating)}<br><button class="btn btn-sm" data-pop-open style="margin-top:6px">Open</button>`;

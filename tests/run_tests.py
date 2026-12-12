@@ -1587,7 +1587,7 @@ def _(h: Harness):
     check(p.input_value("#visit-form [name=dish]") == "Brisket", "dish not filled in")
     check(p.input_value("#visit-form [name=note]") == "good", "note not filled in")
     check(p.locator("#visit-rating .on").count() == 3, "rating not filled in")
-    check(p.inner_text("#visit-submit").strip() == "💾 Save visit", f"button says {p.inner_text('#visit-submit')!r}")
+    check(p.inner_text("#visit-submit").strip() == "Save visit", f"button says {p.inner_text('#visit-submit')!r}")  # D3: was "💾 Save visit"; the 💾 is a drawn icon now
     check(p.evaluate("document.activeElement.name") == "dish", "the dish field isn't focused")
     p.fill("#visit-form [name=dish]", "Brisket and sausage")
     p.fill("#visit-form [name=spent]", "18.5")
@@ -1603,7 +1603,7 @@ def _(h: Harness):
     check(len(my_activity(p, "visit")) == posts, "editing a visit posted to the feed")
     check(modals(p) == 1, f"{modals(p)} popups open")
     # The reopened form is back to logging a new visit.
-    check(p.inner_text("#visit-submit").strip() == "＋ Log visit", "form still in edit mode after saving")
+    check(p.inner_text("#visit-submit").strip() == "Log visit", "form still in edit mode after saving")  # D3: was "＋ Log visit" (＋ is a drawn icon now)
     check(p.input_value("#visit-form [name=dish]") == "", "form not cleared after saving")
     check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
 
@@ -1618,7 +1618,7 @@ def _(h: Harness):
     open_place(p, "Cancel Cafe")
     p.click("[data-edit-visit=c1]")
     p.click("#visit-cancel-edit")
-    check(p.inner_text("#visit-submit").strip() == "＋ Log visit", "still in edit mode")
+    check(p.inner_text("#visit-submit").strip() == "Log visit", "still in edit mode")  # D3: was "＋ Log visit" (＋ is a drawn icon now)
     check(p.input_value("#visit-form [name=dish]") == "" and p.locator("#visit-rating .on").count() == 0, "form not cleared")
     check(not p.is_visible("#visit-cancel-edit"), "Cancel edit still showing")
     p.fill("#visit-form [name=dish]", "Mocha")
@@ -3545,7 +3545,7 @@ def _(h: Harness):
     p.click(".place-pin >> nth=-1"); p.wait_for_selector(".leaflet-popup [data-pop=open]")  # same spot: the top pin
     retired_words(p, "map popup", hits)
     p.click("[data-mode=list]"); p.wait_for_selector(".place-card")
-    soft(first("[data-mode=list]") == "📒 Logbook", f"List button says {first('[data-mode=list]')!r}")
+    soft(first("[data-mode=list]") == "Logbook", f"List button says {first('[data-mode=list]')!r}")  # D3: was "📒 Logbook"; 📒 is a drawn icon now
     p.click("#f-toggle"); p.select_option("#f-group", "status")
     retired_words(p, "logbook", hits)
     open_place(p, "Corner Cafe")
@@ -3871,13 +3871,13 @@ def _(h: Harness):
     p = h.page()
     h.signup(p)
     p.wait_for_selector(".map-hint")
-    got = p.inner_text(".map-hint").strip()
-    check(got == "Click 📍 Drop pin here, or right-click the map, to add a destination", f"mouse hint: {got!r}")
+    got = " ".join(p.inner_text(".map-hint").split())
+    check(got == "Click Drop pin here, or right-click the map, to add a destination", f"mouse hint: {got!r}")  # D3: 📍 is a drawn icon now
     m = h.page(is_mobile=True, has_touch=True, viewport={"width": 390, "height": 800})
     h.signup(m, name="Phone")
     m.wait_for_selector(".map-hint")
-    got = m.inner_text(".map-hint").strip()
-    check(got == "Tap 📍 Drop pin here to add a destination", f"touch hint: {got!r}")
+    got = " ".join(m.inner_text(".map-hint").split())
+    check(got == "Tap Drop pin here to add a destination", f"touch hint: {got!r}")  # D3: 📍 is a drawn icon now
 
 
 
@@ -4271,6 +4271,190 @@ def _(h: Harness):
     check(not bare, f":hover outside @media (hover: hover): {bare}")
 
 
+
+# ---- D3 · Food Map and Logbook ------------------------------------------------ #
+
+def d3_places(p: Page) -> None:
+    """A few places in every status, one with notes, tags, two visits and a heart."""
+    add_place(p, "Veracruz All Natural", status="visited", color="#2d6e73", emoji="🌮", favorite=True, rating=5,
+              notes="Migas taco. That's it. That's the note.", tags=["breakfast", "cheap eats"],
+              visits=[{"id": "v1", "date": "2026-12-09", "dish": "Migas", "note": "", "spent": 9, "rating": 5},
+                      {"id": "v2", "date": "2026-11-02", "dish": "", "note": "", "spent": 0, "rating": 0}])
+    add_place(p, "Franklin Barbecue", status="wishlist", lat=30.2701, lng=-97.7313)
+    add_place(p, "Uchi", status="regular", lat=30.2577, lng=-97.7612)
+    add_place(p, "Sad Salad", status="nope", lat=30.2800, lng=-97.7500)
+
+
+D3_TABBAR_TOP = "() => document.querySelector('#sidebar').getBoundingClientRect().top"
+D3_WIDTH = "[document.documentElement.scrollWidth, innerWidth]"
+
+
+@test("D3 on a phone the food map starts high and fills down to the tab bar; no sideways scroll")
+def _(h: Harness):
+    for w, ht in ((390, 844), (320, 640)):
+        p = h.page(viewport={"width": w, "height": ht})
+        h.signup(p, name="Mapper")
+        d3_places(p); reload(p)
+        p.wait_for_selector("#food-map .place-pin"); p.wait_for_timeout(300)
+        m = p.evaluate("() => { const r = document.querySelector('#food-map').getBoundingClientRect(); return [r.top, r.bottom, r.height]; }")
+        bar = p.evaluate(D3_TABBAR_TOP)
+        if w == 390:
+            check(m[0] <= 220, f"{w}px: the map starts {m[0]:.0f} px down (want 220 or less)")
+        check(m[1] <= bar + 2, f"{w}px: the map's bottom ({m[1]:.0f}) is behind the tab bar (top {bar:.0f})")
+        check(bar - m[1] <= 24, f"{w}px: the map stops {bar - m[1]:.0f} px above the tab bar; it should fill down to it")
+        check(m[2] >= 320, f"{w}px: the map is only {m[2]:.0f} px tall")
+        sw = p.evaluate(D3_WIDTH)
+        check(sw[0] <= sw[1], f"{w}px map: {sw[0]} px wide in a {sw[1]} px window")
+        list_mode(p); reload(p); p.wait_for_selector(".place-card")
+        sw = p.evaluate(D3_WIDTH)
+        check(sw[0] <= sw[1], f"{w}px Logbook: {sw[0]} px wide in a {sw[1]} px window")
+    # Desktop: the map runs to the bottom of the window
+    p = h.page(viewport={"width": 1280, "height": 800})
+    h.signup(p, name="Desk")
+    p.wait_for_selector("#food-map"); p.wait_for_timeout(200)
+    bottom = p.evaluate("document.querySelector('#food-map').getBoundingClientRect().bottom")
+    check(760 <= bottom <= 800, f"1280px: the map ends at {bottom:.0f} in an 800 px window")
+
+
+@test("D3 each Logbook card is a visa page: one status stamp at the top right, and a last-visit entry line")
+def _(h: Harness):
+    p = h.page(viewport={"width": 390, "height": 844})
+    h.signup(p, name="Visa")
+    d3_places(p)
+    list_mode(p); reload(p)
+    p.wait_for_selector(".place-card")
+    names = {"visited": "Veracruz All Natural", "wishlist": "Franklin Barbecue", "regular": "Uchi", "nope": "Sad Salad"}
+    for k, name in names.items():
+        card = p.locator(f".place-card:has-text({json.dumps(name)})")
+        st = card.locator(".stamp")
+        check(st.count() == 1, f"{name}: {st.count()} stamps")
+        check(f"stamp-{k}" in (st.get_attribute("class") or "").split(), f"{name}: stamp classes {st.get_attribute('class')}")
+        c, s = card.bounding_box(), st.bounding_box()
+        check(s["x"] + s["width"] / 2 > c["x"] + c["width"] / 2 and s["y"] < c["y"] + c["height"] / 2,
+              f"{name}: the stamp isn't at the card's top right (card {c}, stamp {s})")
+    vera = p.locator(".place-card:has-text('Veracruz All Natural')")
+    entry = vera.locator(".visa-entry")
+    check(entry.count() == 1, "no last-visit entry line on a destination with visits")
+    text = " ".join((entry.text_content() or "").split())
+    want = p.evaluate("new Date('2026-12-09T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })")
+    check("Last visit" in text and want in text and "2 visits" in text, f"entry line reads {text!r}")
+    style = entry.evaluate("e => { const s = getComputedStyle(e); return [s.fontFamily, s.borderTopStyle]; }")
+    check("Mono" in style[0] or "mono" in style[0], f"entry line font: {style[0]}")
+    check(style[1] == "dashed", f"entry line rule: {style[1]}")
+    note = vera.locator(".visa-note")
+    check(note.count() == 1 and note.evaluate("e => getComputedStyle(e).fontStyle") == "italic", "the notes aren't in italics")
+    check(vera.locator(".fav").count() == 1, "the favourite heart is gone")
+    franklin = p.locator(".place-card:has-text('Franklin Barbecue')")
+    check("No visits yet" in (franklin.text_content() or ""), "a destination with no visits doesn't say No visits yet")
+    check(not h.errors, f"console errors: {h.errors}")
+
+
+@test("D3 the round Add button on phones, the text button on desktop; toasts stay clear of it")
+def _(h: Harness):
+    p = h.page(viewport={"width": 390, "height": 844})
+    h.signup(p, name="Adder")
+    p.wait_for_selector("#food-map")
+    add = p.get_by_role("button", name="Add a destination", exact=True)
+    check(add.count() == 1 and add.is_visible(), "no visible button named Add a destination")
+    check(add.get_attribute("id") == "add-place", f"the round button isn't #add-place: {add.get_attribute('id')}")
+    b = add.bounding_box()
+    bar = p.evaluate(D3_TABBAR_TOP)
+    check(48 <= b["width"] <= 64 and abs(b["width"] - b["height"]) <= 1, f"the Add button isn't round: {b}")
+    check(b["y"] + b["height"] <= bar - 4, f"the Add button ({b['y'] + b['height']:.0f}) isn't above the tab bar ({bar:.0f})")
+    check(b["x"] + b["width"] > 390 - 40, f"the Add button isn't at the right: {b}")
+    radius = add.evaluate("e => getComputedStyle(e).borderRadius")
+    check(radius in ("50%", "999px", "9999px") or float(radius.rstrip("px") or 0) >= 24, f"Add button radius {radius}")
+    p.evaluate("() => import('./js/ui.js').then(m => m.toast('A message about something that happened', 4000))")
+    p.wait_for_selector(".toast"); p.wait_for_timeout(400)
+    t = p.locator(".toast").bounding_box()
+    overlap = not (t["x"] + t["width"] <= b["x"] or b["x"] + b["width"] <= t["x"] or t["y"] + t["height"] <= b["y"] or b["y"] + b["height"] <= t["y"])
+    check(not overlap, f"the toast {t} covers the Add button {b}")
+    add.click()
+    p.wait_for_selector("#place-form")
+    p.wait_for_timeout(200)  # the form sizes its small map after 120 ms (see F09: closing sooner throws)
+    p.keyboard.press("Escape"); p.wait_for_selector("#place-form", state="detached")
+    d = h.page(viewport={"width": 1280, "height": 800})
+    h.signup(d, name="Desk")
+    d.wait_for_selector("#food-map")
+    add = d.get_by_role("button", name="Add a destination", exact=True)
+    check(add.count() == 1 and add.is_visible(), "no Add a destination button on desktop")
+    check("Add a destination" in add.inner_text(), f"the desktop button reads {add.inner_text()!r}")
+    check(add.evaluate("e => !!e.closest('.toolbar')"), "the desktop Add button isn't in the toolbar")
+    b = add.bounding_box()
+    check(b["width"] > 2 * b["height"], f"the desktop Add button isn't a text button: {b}")
+    check(not h.errors, f"console errors: {h.errors}")
+
+
+D3_ROW = """() => {
+    const els = ['[data-mode=map]', '[data-mode=list]', '#f-q', '#f-toggle'].map(s => document.querySelector(s));
+    const r = els.map(e => e.getBoundingClientRect());
+    return { mids: r.map(x => Math.round(x.top + x.height / 2)), hs: r.map(x => x.height), ws: r.map(x => x.width),
+             right: Math.max(...r.map(x => x.right)), vw: innerWidth };
+}"""
+
+
+@test("D3 on phones Map, Logbook, search and Filters share one row, with names and 44 px targets")
+def _(h: Harness):
+    for w in (390, 320):
+        p = h.page(viewport={"width": w, "height": 740})
+        h.signup(p, name="Rowan")
+        p.wait_for_selector("#food-map")
+        for name in ("Map", "Logbook"):
+            b = p.locator(".toolbar").get_by_role("button", name=name, exact=True)
+            check(b.count() == 1 and b.is_visible(), f"{w}px: no {name} button with that name in the controls")
+        check(p.locator("[data-mode=map]").get_attribute("aria-pressed") == "true", f"{w}px: Map isn't pressed")
+        check(p.locator("[data-mode=list]").get_attribute("aria-pressed") == "false", f"{w}px: Logbook is pressed")
+        f = p.locator(".toolbar").get_by_role("button", name=re.compile(r"^Filters"))
+        check(f.count() == 1 and f.get_attribute("id") == "f-toggle", f"{w}px: Filters has no accessible name")
+        row = p.evaluate(D3_ROW)
+        check(max(row["mids"]) - min(row["mids"]) <= 3, f"{w}px: the controls aren't in one row: middles {row['mids']}")
+        check(min(row["hs"]) >= 44 and min(row["ws"]) >= 44, f"{w}px: a control is under 44 px: {row['hs']} x {row['ws']}")
+        check(row["right"] <= row["vw"], f"{w}px: the row runs off the screen ({row['right']})")
+        sw = p.evaluate(D3_WIDTH)
+        check(sw[0] <= sw[1], f"{w}px: {sw[0]} px wide in a {sw[1]} px window")
+        p.click("[data-mode=list]")
+        check(p.locator("[data-mode=list]").get_attribute("aria-pressed") == "true", f"{w}px: Logbook isn't pressed after a tap")
+    d = h.page(viewport={"width": 1280, "height": 800})
+    h.signup(d, name="Desk")
+    d.wait_for_selector("#food-map")
+    for sel, word in (("[data-mode=map]", "Map"), ("[data-mode=list]", "Logbook"), ("#f-toggle", "Filters")):
+        check(word in d.inner_text(sel), f"1280px: {sel} doesn't show its word: {d.inner_text(sel)!r}")
+        check(d.locator(f"{sel} svg.icon").count() == 1, f"1280px: {sel} has no drawn icon")
+
+
+D3_PINS = """() => [...document.querySelectorAll('#food-map .leaflet-marker-icon')].map(m => {
+    const pin = m.querySelector('.place-pin'), r = (pin || m).getBoundingClientRect(), mr = m.getBoundingClientRect();
+    return { title: m.title, w: r.width, h: r.height, mh: mr.height, bg: pin && getComputedStyle(pin).backgroundColor };
+})"""
+
+
+@test("D3 pins are small stamps in the place's own colour; the tiles get a paper tint, the pins don't")
+def _(h: Harness):
+    for scheme in ("light", "dark"):
+        p = h.page(viewport={"width": 390, "height": 844}, color_scheme=scheme)
+        h.signup(p, name="Pinner")
+        d3_places(p); reload(p)
+        p.wait_for_selector("#food-map .place-pin"); p.wait_for_timeout(200)
+        pins = p.evaluate(D3_PINS)
+        check(len(pins) == 4, f"{scheme}: {len(pins)} pins")
+        for x in pins:
+            check(24 <= x["w"] <= 34 and 24 <= x["h"] <= 34, f"{scheme}: {x['title']} pin is {x['w']}x{x['h']} px")
+            check(x["mh"] <= 42, f"{scheme}: {x['title']} marker is {x['mh']} px tall")
+        vera = next(x for x in pins if x["title"] == "Veracruz All Natural")
+        check(vera["bg"] == "rgb(45, 110, 115)", f"{scheme}: the pin isn't the place's colour: {vera['bg']}")
+        f = p.evaluate("""() => ['.leaflet-tile-pane', '.leaflet-marker-pane', '.leaflet-popup-pane'].map(s =>
+            getComputedStyle(document.querySelector('#food-map ' + s)).filter)""")
+        check(f[0] not in ("", "none"), f"{scheme}: the tiles have no tint")
+        check(f[1] == "none" and f[2] == "none", f"{scheme}: pins or popups are filtered: {f[1:]}")
+        check(p.locator("#food-map .leaflet-control-attribution:has-text('OpenStreetMap')").count() == 1, f"{scheme}: the OpenStreetMap credit is gone")
+    # The small map in the add form uses the same pin
+    p.click("[data-mode=list]"); p.wait_for_selector(".place-card")
+    open_place(p, "Veracruz All Natural"); p.click("#edit-place")
+    p.wait_for_selector("#pick-map .leaflet-marker-icon .place-pin")
+    box = p.locator("#pick-map .place-pin").bounding_box()
+    check(24 <= box["width"] <= 34, f"the form's pin is {box['width']} px")
+    p.wait_for_timeout(200)
+    check(not h.errors, f"console errors: {h.errors}")
 
 
 # --------------------------------------------------------------------------- #

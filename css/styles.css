@@ -41,6 +41,11 @@
   --tabbar-h: 60px;            /* D2: the phone tab bar, without its 4 px rule and the safe area */
   --sidebar-w: 260px;
   --rail-w: 72px;
+  --view-pad: 16px;            /* D3: the page's padding; the food map fills the rest of the window */
+  --view-pad-bottom: var(--view-pad);
+  --fab-size: 56px;            /* D3: the round Add button on phones */
+  --fab-bottom: calc(var(--tabbar-h) + 4px + 16px + env(safe-area-inset-bottom)); /* 4 px: the tab bar's gold rule */
+  --pin-ring: #fbf6ea;         /* D3: the cream ring round a map pin (both modes) */
   --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: "Fraunces", Georgia, "Times New Roman", serif;
   --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
@@ -312,7 +317,7 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
 .passport-foot { display: none; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
   margin-top: 22px; padding-top: 12px; border-top: 1px dashed var(--line-strong); }
 
-.view { padding: 16px; max-width: 1200px; margin: 0 auto; outline: none; }
+.view { padding: var(--view-pad) var(--view-pad) var(--view-pad-bottom); max-width: 1200px; margin: 0 auto; outline: none; }
 .view:focus-visible { box-shadow: none; } /* focused by the router after a page change, not by Tab */
 /* D2: a map keeps its own layers (Leaflet's controls are z-index 1000) under the top bar and the menu */
 .leaflet-container { isolation: isolate; }
@@ -333,8 +338,8 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
   .nav-link.active::before { content: ""; position: absolute; top: 0; left: 24%; right: 24%; height: 3px; border-radius: 0 0 2px 2px; background: var(--gold); }
   .nav-link:focus-visible { outline-offset: -3px; }
   .nav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-  /* room under the content for the bar (toasts and the round add button: see .toast-root and .fab) */
-  .view { padding-bottom: calc(var(--tabbar-h) + 20px + env(safe-area-inset-bottom)); }
+  /* room under the content for the bar (toasts and the round add button: see .toast-root and .add-fab) */
+  :root { --view-pad-bottom: calc(var(--tabbar-h) + 20px + env(safe-area-inset-bottom)); }
   .passport-foot { display: flex; }
 }
 
@@ -362,10 +367,15 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
 #pp-tools select { width: auto; flex: 1 1 150px; }
 #pp-tools input { flex: 2 1 220px; width: auto; }
 .filters {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px;
-  background: var(--page); padding: 12px; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: var(--shadow); margin-bottom: 14px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px 12px;
+  background: var(--page); padding: 12px; border-radius: 2px; border: 0; border-top: 3px double var(--ink); border-bottom: 1.5px solid var(--ink);
+  box-shadow: var(--shadow); margin-bottom: 12px;
 }
-.filters .field { margin: 0; }
+.filters .field { margin: 0; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; }
+.filters .field select { text-transform: none; letter-spacing: 0; }
+/* D3: Favorites only and Clear filters sit at the foot of their cells */
+.filters .filters-check { align-self: end; display: flex; flex-direction: row; gap: .5rem; align-items: center; min-height: 44px; text-transform: none; letter-spacing: .02em; font-size: .8rem; }
+.filters #f-clear { align-self: end; min-height: 44px; }
 .card {
   background: var(--page); border-radius: var(--radius); border: 1px solid var(--line); box-shadow: var(--shadow); padding: 16px;
 }
@@ -380,16 +390,63 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
 .stat { background: var(--page); border-radius: var(--radius); border: 1px solid var(--line); padding: 12px; box-shadow: var(--shadow); text-align: center; }
 .stat b { display: block; font: 600 1.6rem var(--font-mono); letter-spacing: -.02em; }
 .stat span { color: var(--ink-2); font: 600 .72rem var(--font-mono); text-transform: uppercase; letter-spacing: .06em; }
-/* Q07: on phones the food page's four stats sit in one compact row, so the map starts higher */
+/* D3: the food page's stats are one thin ruled strip in mono: an ink rule above and below, hairlines
+   between the cells, each a number and a small-caps label. The label drops under its number when a
+   cell is narrow (phones, a small window with the sidebar). Q07: on phones all four stay in one row. */
+.stat-strip { display: flex; margin: 0 0 12px; border-top: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink); font-family: var(--font-mono); }
+.stat-strip .stat {
+  flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; column-gap: .55em;
+  padding: 5px 8px; text-align: center; border-left: 1px solid var(--line-strong);
+}
+.stat-strip .stat:first-child { border-left: 0; }
+.stat-strip .stat b { font: 600 1.6rem/1.15 var(--font-mono); letter-spacing: -.03em; overflow-wrap: anywhere; }
+.stat-strip .stat span { font: 600 .68rem/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-2); }
 @media (max-width: 599px) {
-  #food-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
-  #food-stats .stat { padding: 7px 4px; }
-  #food-stats .stat b { font-size: 1.15rem; line-height: 1.2; overflow-wrap: anywhere; }
-  #food-stats .stat span { display: block; font-size: .6rem; line-height: 1.15; letter-spacing: .02em; }
+  .stat-strip { margin-bottom: 10px; }
+  .stat-strip .stat { flex-direction: column; align-items: center; justify-content: center; padding: 4px 3px; }
+  .stat-strip .stat b { font-size: 1.1rem; }
+  .stat-strip .stat span { font-size: .58rem; letter-spacing: .04em; text-wrap: balance; }
 }
 /* F09: "destinations" is the longest label; on the narrowest phones it shrinks a little rather than breaking mid-word */
 @media (max-width: 374px) {
-  #food-stats .stat span { font-size: .52rem; letter-spacing: 0; }
+  .stat-strip .stat b { font-size: .98rem; }
+  .stat-strip .stat span { font-size: .5rem; letter-spacing: .01em; }
+}
+/* D3: the food page's controls. Phones: one row of Map/Logbook (icons), search, Filters (icon);
+   Add floats as a round stamp-red button. From 768 px the icons get their words and Add sits in the row. */
+.food-tools { flex-wrap: nowrap; gap: 8px; margin-bottom: 10px; }
+.food-tools .grow { flex: 1 1 120px; min-width: 0; height: 44px; }
+.tool-label { white-space: nowrap; }
+.seg-icons { display: inline-flex; flex: none; }
+.seg-icons button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .4em; min-width: 44px; height: 44px; padding: 0 10px;
+  border: 1.5px solid var(--line-strong); background: var(--page); color: var(--ink-2); font: 600 .9rem var(--font); cursor: pointer;
+}
+.seg-icons button:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.seg-icons button:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; margin-left: -1.5px; }
+.seg-icons button[aria-pressed="true"] { background: var(--primary-bg); border-color: var(--primary-bg); color: var(--primary-ink); position: relative; }
+.seg-icons button:focus-visible { position: relative; z-index: 1; }
+.tool-btn { position: relative; flex: none; height: 44px; min-width: 44px; padding: 0 12px; }
+.tool-btn .badge { padding: .05em .5em; background: var(--red-fill); color: var(--cream); border-color: var(--red-fill); }
+.food-tools .btn-add { flex: none; height: 44px; }
+.food-tools .icon { width: 20px; height: 20px; }
+@media (max-width: 767px) {
+  .food-tools .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .seg-icons button, .tool-btn { width: 44px; padding: 0; }
+  .tool-btn .badge { position: absolute; top: -7px; right: -7px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; justify-content: center; font-size: .68rem; }
+  /* the round stamp-red Add button, above the tab bar: a red disc with a thin cream ring inside its edge */
+  .food-tools .add-fab {
+    position: fixed; z-index: 800; right: calc(16px + env(safe-area-inset-right)); bottom: var(--fab-bottom);
+    width: var(--fab-size); height: var(--fab-size); padding: 0; border: 0; border-radius: 50%;
+    background: var(--red-fill); color: var(--cream);
+    box-shadow: inset 0 0 0 3px var(--red-fill), inset 0 0 0 4.5px rgba(251, 246, 234, .7), var(--shadow-lg);
+  }
+  .food-tools .add-fab .icon { width: 28px; height: 28px; stroke-width: 2.25; }
+  .food-tools .add-fab:focus-visible { outline-offset: 3px; box-shadow: inset 0 0 0 3px var(--red-fill), inset 0 0 0 4.5px rgba(251, 246, 234, .7), 0 0 0 7px var(--ink); }
+  /* the Logbook's last card can scroll clear of it */
+  .food-page:not(.food-map-mode) { padding-bottom: calc(var(--fab-size) + 8px); }
+  /* toasts sit above the round Add button while it's on screen */
+  body:has(.add-fab) .toast-root { bottom: calc(var(--fab-bottom) + var(--fab-size) + 12px); }
 }
 .fab {
   position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 800;
@@ -400,19 +457,60 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
 @media (hover: hover) { .fab:hover { transform: scale(1.06) rotate(90deg); transition: transform .2s; } } /* UX5 */
 
 /* ============ Food ============ */
-.map-wrap { position: relative; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); }
-#food-map { height: calc(100vh - 260px); min-height: 380px; }
-.place-pin {
-  width: 36px; height: 36px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
-  display: grid; place-items: center; border: 3px solid #fff; box-shadow: 0 3px 10px rgba(0,0,0,.3);
+.map-wrap { position: relative; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--ink); }
+#food-map { height: 420px; min-height: 320px; }
+/* D3: in Map view the page fills the window (minus the top bar, the page's padding and, on phones, the
+   tab bar), and the map takes whatever the controls and stats leave. 100vh first for older browsers. */
+.food-map-mode {
+  display: flex; flex-direction: column;
+  min-height: calc(100vh - var(--topbar-h) - env(safe-area-inset-top) - var(--view-pad) - var(--view-pad-bottom));
+  min-height: calc(100dvh - var(--topbar-h) - env(safe-area-inset-top) - var(--view-pad) - var(--view-pad-bottom));
 }
-.place-pin span { transform: rotate(45deg); font-size: 1.05rem; }
-.leaflet-popup-content { font-family: var(--font); }
+.food-map-mode #food-body { flex: 1 1 auto; display: flex; flex-direction: column; }
+.food-map-mode .map-wrap { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 320px; }
+.food-map-mode #food-map { flex: 1 1 auto; height: auto; }
+/* D3: the map tiles get a warm paper tint (dark mode: dimmed, so they don't glare on the navy cover).
+   Only the tile layer: pins, popups and the credit keep their own colours. */
+.leaflet-tile-pane { filter: sepia(.3) saturate(.8) hue-rotate(-6deg) brightness(1.02) contrast(.97); }
+@media (prefers-color-scheme: dark) { .leaflet-tile-pane { filter: brightness(.72) contrast(1.05) sepia(.22) saturate(.85); } }
+.leaflet-container { background: var(--paper-2); font-family: var(--font); }
+.leaflet-container .leaflet-control-attribution { font: 400 .65rem var(--font-mono); background: rgba(251, 246, 234, .85); color: #1d2b4f; }
+.leaflet-container .leaflet-control-attribution a { color: #1d2b4f; }
+/* D3: a pin is a small round stamp in the destination's own colour (--pin): a cream ring, a darker
+   edge, its emoji, and a short point underneath whose tip is the exact spot (iconAnchor in pinIcon) */
+.pin-icon { background: none; border: 0; }
+.place-pin {
+  --pin-edge: color-mix(in srgb, var(--pin, #1d2b4f) 55%, #0d1426);
+  position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--pin, #1d2b4f); border: 2px solid var(--pin-ring);
+  box-shadow: 0 0 0 1px var(--pin-edge), 0 2px 5px rgba(13, 20, 38, .45);
+}
+/* a faint inner ring, like the edge of a rubber stamp */
+.place-pin::before { content: ""; position: absolute; inset: 2px; border-radius: 50%; border: 1px dashed rgba(251, 246, 234, .55); pointer-events: none; }
+.place-pin::after {
+  content: ""; position: absolute; left: 50%; top: calc(100% + 1px); transform: translateX(-50%);
+  border: 4.5px solid transparent; border-top: 6px solid var(--pin-edge); border-bottom: 0;
+}
+.place-pin span { font-size: 13px; line-height: 1; }
+/* D3: the map popup is a small visa page */
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--page); color: var(--ink); box-shadow: var(--shadow-lg); }
+.leaflet-popup-content-wrapper { border-radius: var(--radius); border: 1px solid var(--line-strong); }
+.leaflet-popup-content { margin: 14px 14px 12px; font-family: var(--font); font-size: .95rem; line-height: 1.35; }
 .leaflet-popup-content h3 { margin: 0 0 .2rem; }
+.leaflet-container a.leaflet-popup-close-button { color: var(--ink-2); }
+.visa-pop .visa-name { padding-right: 14px; } /* clear of Leaflet's ✕ */
+.pop-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.visa-pop .status-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.visa-pop .status-pick .btn { white-space: normal; line-height: 1.2; padding-left: .5em; padding-right: .5em; }
 /* B19: drop-pin button over the map, top right (Leaflet's zoom is top left), so it's on screen on a phone */
-.map-actions { position: absolute; z-index: 500; right: 10px; top: 10px; display: flex; gap: 6px; }
-.map-actions .btn { box-shadow: var(--shadow); } /* B19 drop pin, Q04 near me */
-.map-hint { position: absolute; z-index: 500; left: 50%; transform: translateX(-50%); top: 52px; background: var(--page); color: var(--ink); padding: .35em .9em; border-radius: var(--radius-sm); border: 1px solid var(--line); font-weight: 600; font-size: .8rem; box-shadow: var(--shadow); }
+.map-actions { position: absolute; z-index: 500; right: 10px; top: 10px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 64px); }
+.map-actions .btn { box-shadow: var(--shadow); min-height: 44px; } /* B19 drop pin, Q04 near me */
+.map-actions .icon { width: 18px; height: 18px; }
+.map-hint { position: absolute; z-index: 500; left: 50%; transform: translateX(-50%); top: 62px; width: max-content; max-width: calc(100% - 24px);
+  background: var(--page); color: var(--ink); padding: .4em .9em; border-radius: var(--radius-sm); border: 1px solid var(--line-strong);
+  font: 600 .75rem/1.35 var(--font-mono); box-shadow: var(--shadow); text-align: center; }
+.map-hint .icon { width: 14px; height: 14px; vertical-align: -2px; color: var(--stamp-red-ink); }
+@media (max-width: 379px) { .map-hint { top: 114px; } } /* under the two rows of map buttons */
 /* W1: phones can't right-click, so only a mouse gets the right-click hint */
 .map-hint .hint-touch { display: none; }
 @media (hover: none) { .map-hint .hint-mouse { display: none; } .map-hint .hint-touch { display: inline; } }
@@ -429,11 +527,59 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
 .price .off { color: var(--line); }
 .stars { color: var(--stamp-red-ink); letter-spacing: 1px; }
 .fav { position: absolute; right: 14px; top: 12px; font-size: 1.2rem; }
-.group-title { display: flex; align-items: center; gap: .5rem; font-size: 1.15rem; margin: 18px 0 10px; }
-.group-title .count { font: 600 .75rem var(--font-mono); }
+.group-title { display: flex; align-items: center; gap: .5rem; font-size: 1.2rem; margin: 18px 0 10px; font-variant-caps: small-caps; letter-spacing: .04em; }
+.group-title .count { font: 600 .75rem var(--font-mono); font-variant-caps: normal; }
+
+/* D3: a Logbook card is a visa page: cream paper with a fine border, the destination's colour as a thin
+   left edge, the name in Fraunces, a mono meta line, the status stamp at the top right, notes in italic
+   serif, mono tag chips, and the last visit as a dashed entry line. */
+.visa.place-card { gap: 6px; padding: 14px 14px 12px 16px; border-radius: 3px; border: 1px solid var(--line); border-left: 4px solid var(--c, var(--navy)); }
+.visa.place-card::after { content: none; }
+.visa-head { display: flex; align-items: flex-start; gap: 10px; }
+.visa-head > :first-child { flex: 1; min-width: 0; }
+.visa-name { margin: 0; font: 800 1.2rem/1.2 var(--font-display); overflow-wrap: anywhere; }
+.visa.place-card .visa-name { display: block; font-size: 1.2rem; }
+.visa-emoji { font-size: .95em; margin-right: .3em; }
+.visa .fav { position: static; flex: none; font-size: 1rem; line-height: 1.5; margin-left: -4px; }
+.visa-stamp { flex: none; margin: 2px 0 0; max-width: 46%; }
+.visa-stamp .stamp { white-space: normal; text-align: center; max-width: 10em; font-size: 10px; line-height: 1.15; padding: 3px 8px; }
+.visa-stamp .stamp-visited { padding: 3px 10px; }
+.visa-stamp .stamp-regular { padding: 5px 12px; }
+.visa-meta { display: flex; flex-wrap: wrap; align-items: baseline; font: 600 .78rem/1.4 var(--font-mono); color: var(--ink-2); letter-spacing: .02em; }
+.visa-meta .price { font-size: inherit; }
+.visa-meta .sep { white-space: pre; }
+.visa-meta-lg { font-size: .85rem; margin-bottom: 8px; }
+.visa .addr { display: flex; align-items: baseline; gap: 5px; overflow-wrap: anywhere; }
+.visa .addr .icon { width: 14px; height: 14px; flex: none; align-self: center; }
+.visa-note { margin: 2px 0 0; font: italic 600 .98rem/1.35 var(--font-display); color: var(--ink); overflow-wrap: anywhere; }
+.visa-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.visa-tags .chip { font-size: .66rem; background: transparent; border-color: var(--line-strong); }
+.visa-entry {
+  display: flex; align-items: baseline; gap: 6px; margin-top: 4px; padding-top: 7px; border-top: 1px dashed var(--line-strong);
+  font: 600 .72rem/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2);
+}
+.visa-entry > span:first-child, .visa-entry > span:last-child { white-space: nowrap; }
+.visa-entry .leader { flex: 1; min-width: 12px; border-bottom: 2px dotted var(--line-strong); transform: translateY(-3px); }
+.visa-entry > span:last-child { color: var(--ink); }
+
+/* D3: the details window (your own destination and a friend's): the same visa-page parts */
+.visa-from { margin: 0 0 4px; }
+.visa-fields { list-style: none; margin: 4px 0 10px; padding: 0; display: grid; gap: 6px; }
+.visa-fields li { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+.visa-fields .icon { width: 16px; height: 16px; flex: none; align-self: center; color: var(--ink-2); }
+.modal .visa-tags { margin: 0 0 8px; }
+.modal .section-title { font-variant-caps: small-caps; letter-spacing: .04em; }
 
 .visit { border-left: 3px solid var(--stamp-red); padding: 6px 0 6px 12px; margin: 8px 0; }
 .visit .when { font: 600 .8rem var(--font-mono); color: var(--ink-2); }
+/* D3: in the details window each visit is a dashed entry line: a mono date, then what you had */
+.modal .visit { border-left: 0; border-top: 1px dashed var(--line-strong); padding: 8px 0 4px; margin: 0; }
+.modal .visit .when { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; text-transform: uppercase; letter-spacing: .05em; }
+.modal .visit .when-text { flex: 1; min-width: 0; }
+.visit-tools { display: inline-flex; gap: 2px; }
+.visit-tools .btn { min-width: 36px; min-height: 36px; padding: 0 8px; border-color: transparent; }
+.visit-tools .icon { width: 17px; height: 17px; }
+#visits { border-bottom: 1px dashed var(--line-strong); margin-bottom: 8px; }
 /* P01: visit photos */
 .photo-strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .photo-thumb { position: relative; display: inline-block; }
