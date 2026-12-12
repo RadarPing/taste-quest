@@ -162,7 +162,7 @@ export async function renderPlayer(view, ctx, id) {
   if (!view.isConnected) return; // B01
   const p = own(ctx.profiles, id); // B16: id comes from the URL
   if (!p) { view.innerHTML = `<div class="empty"><div class="big">🤷</div><p>Traveller not found.</p><a class="btn" href="#/players">Back</a></div>`; return; }
-  if (ctx.passportTitle) $("#page-title").textContent = ctx.passportTitle(id); // F09: the name may have just loaded
+  if (ctx.passportTitle) ctx.setTitle(ctx.passportTitle(id)); // F09: the name may have just loaded (D2/UX5: and the tab title)
   // B12: ask for this player's posts directly; the old "newest 100 of everyone" missed them.
   // The activity list needs its own Firestore index (B12). If it fails, show the rest of the
   // page with a note rather than "Something broke" for the whole page.
@@ -210,7 +210,13 @@ export async function renderPlayer(view, ctx, id) {
 
     <h3 class="section-title">🛫 Recent departures</h3>
     <ul class="feed" id="pp-activity">${mine === null ? `<li class="muted">Recent departures couldn't load right now.</li>`
-      : mine.map(a => `<li><span class="ico">${esc(a.icon || "")}</span><div class="txt">${esc(postText(a.text))}</div><span class="time">${timeAgo(a.at)}</span></li>`).join("") || `<li class="muted">No departures yet.</li>`}</ul>`;
+      : mine.map(a => `<li><span class="ico">${esc(a.icon || "")}</span><div class="txt">${esc(postText(a.text))}</div><span class="time">${timeAgo(a.at)}</span></li>`).join("") || `<li class="muted">No departures yet.</li>`}</ul>
+    ${isMe ? `<footer class="passport-foot"><span class="badge">${esc(ctx.modeLabel || "")}</span>
+      <button class="btn btn-ghost btn-sm" type="button" data-signout>Log out</button></footer>` : ""}`;
+  // D2: on phones the menu is a tab bar with no room for Log out, so it sits at the foot of your
+  // own passport (CSS hides this row from 768 px, where the sidebar has it)
+  const out = $("[data-signout]", view);
+  if (out) out.onclick = () => ctx.signOut();
 
   // P01: thumbnails on the recent visits shown on the cards; tap one for the full photo
   let photos = [];

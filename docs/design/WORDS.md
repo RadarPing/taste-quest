@@ -17,7 +17,7 @@ Retired words checked for: place(s), player(s), profile, achievement(s), badge, 
 
 | File:line | Text | Kept / Changed → new text | Why |
 | --- | --- | --- | --- |
-| `index.html:19` | Passport · Food & Travel | Kept | Fits the word list and tone rule |
+| `index.html:19` | Passport · Food & Drink | Changed (D2) | Dan approved "Food & Drink" for the passport cover (D2 grill, 2026-12-11) |
 | `index.html:20` | My Town | Kept | Fits the word list and tone rule |
 | `index.html:21` | Your passport to the food spots around town. Collect stamps, plan your next stop, and see where friends have landed. | Changed → "Your passport to the food and drink destinations around town. …" (rest kept) | "spot" → destination (DESIGN_REVIEW table) |
 | `index.html:23` | Log in (tab) | Kept | Word list: Log in |

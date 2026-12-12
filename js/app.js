@@ -1,10 +1,11 @@
-// App shell: auth screen, collapsible menu, hash routing, profile editing.
+// App shell: auth screen, the menu (D2: phone tab bar / desktop sidebar), hash routing, profile editing.
 import { createStore } from "./store.js";
 import { $, $$, esc, toast, avatar, closeAllModals, confirmBox, onSave, busy, friendlyAuthError, firstGraphemes, limitGraphemes, own, swatchesHTML, pickSwatch } from "./ui.js";
 import { renderFood } from "./food.js";
 import { renderAchievements, setDueBadge } from "./achievements.js";
 import { renderPlayers, renderPlayer } from "./players.js";
 import { renderWishlist } from "./wishlist.js";
+import { icon, sealSVG } from "./icons.js";
 
 const store = await createStore();
 
@@ -26,7 +27,19 @@ const ctx = {
     catch (e) { console.warn("activity log failed", e); }
   },
   go(hash) { location.hash = hash; },
+  /** D2: the top bar's title, and (UX5) the browser tab's: "<screen> · My Town". */
+  setTitle(text) {
+    $("#page-title").textContent = text || "My Town";
+    document.title = text ? `${text} · My Town` : "My Town";
+  },
+  // D2: on phones, Log out and the demo/online badge sit at the foot of your own passport
+  signOut() { return store.signOut(); },
+  modeLabel: store.mode === "local" ? "🧪 Local demo" : "🌐 Online",
 };
+
+// D2: the drawn seal (top bar, sidebar, sign-in cover) and the menu's line icons
+$$("[data-seal]").forEach(el => { el.innerHTML = sealSVG(); });
+$$("[data-icon]").forEach(el => el.insertAdjacentHTML("afterbegin", icon(el.dataset.icon)));
 
 /* ---------------- Auth screen ---------------- */
 let authMode = "login";
@@ -93,6 +106,7 @@ store.onAuth(async (user) => {
     $("#view").innerHTML = "";
     $("#app").hidden = true;
     $("#auth-screen").hidden = false;
+    document.title = "My Town"; // UX5
     return;
   }
   ctx.profile = await store.getProfile(user.uid);
@@ -109,7 +123,7 @@ store.onAuth(async (user) => {
   await ctx.refreshProfiles();
   $("#auth-screen").hidden = true;
   $("#app").hidden = false;
-  $("#backend-badge").textContent = store.mode === "local" ? "🧪 Local demo" : "🌐 Online";
+  $("#backend-badge").textContent = ctx.modeLabel;
   $(".nav-link[data-route=me]").setAttribute("href", myPage()); // your public page
   refreshDueBadge(); // Q13
   // B11: setting location.hash would fire hashchange and render a second time (two maps).
@@ -119,29 +133,30 @@ store.onAuth(async (user) => {
 });
 
 /* ---------------- Menu ---------------- */
-const wide = matchMedia("(min-width: 1000px)");
-function setMenu(open) {
-  document.body.classList.toggle("menu-open", open);
-  $("#menu-toggle").setAttribute("aria-expanded", open);
-  $("#scrim").hidden = !open || wide.matches;
-  try { localStorage.setItem("tq-menu", open ? "1" : "0"); } catch { /* ignore */ }
+// D2: under 768 px the nav is a bottom tab bar (CSS only). From 768 px it's a sidebar that is
+// always shown; the button at its top collapses it to an icon rail. The choice is remembered
+// ("tq-menu": "0" = collapsed, "1" = open); it starts open.
+function setCollapsed(collapsed, remember = true) {
+  document.body.classList.toggle("menu-collapsed", collapsed);
+  const btn = $("#menu-collapse");
+  btn.setAttribute("aria-expanded", String(!collapsed));
+  btn.setAttribute("aria-label", collapsed ? "Expand menu" : "Collapse menu");
+  btn.innerHTML = icon(collapsed ? "panel-left-open" : "panel-left-close");
+  if (remember) try { localStorage.setItem("tq-menu", collapsed ? "0" : "1"); } catch { /* ignore */ }
 }
 let saved = null;
 try { saved = localStorage.getItem("tq-menu"); } catch { /* ignore */ }
-setMenu(wide.matches && saved !== "0");
-$("#menu-toggle").onclick = () => setMenu(!document.body.classList.contains("menu-open"));
-$("#scrim").onclick = () => setMenu(false);
-wide.addEventListener("change", () => setMenu(false));
-$$(".nav-link").forEach(a => a.addEventListener("click", () => { if (!wide.matches) setMenu(false); }));
-$("#logout-btn").onclick = () => store.signOut();
+setCollapsed(saved === "0", false);
+$("#menu-collapse").onclick = () => setCollapsed(!document.body.classList.contains("menu-collapsed"));
+$("#logout-btn").onclick = () => ctx.signOut();
 // Dan (2026-12-10): My Profile and the avatar button open your public page; its
 // "✏️ Edit passport" button (and "#/me") is where editing happens
 const myPage = () => `#/player/${ctx.user?.uid || ""}`;
 // F09: a passport page's title: "My Passport" for yours, "{Name}'s Passport" for a friend's
 function passportTitle(id) {
-  if (id && id === ctx.user?.uid) return "🛂 My Passport";
+  if (id && id === ctx.user?.uid) return "My Passport"; // D2: no emoji in titles
   const name = own(ctx.profiles, id)?.name;
-  return name ? `🛂 ${name}'s Passport` : "🛂 Passport";
+  return name ? `${name}'s Passport` : "Passport";
 }
 ctx.passportTitle = passportTitle;
 $("#me-btn").onclick = () => ctx.go(ctx.user ? myPage() : "#/me");
@@ -184,8 +199,11 @@ async function route() {
   const nav = ++navId;
   const [, section = "food", arg] = location.hash.split("/");
   const mine = section === "player" && arg === ctx.user.uid; // your own public page counts as My Profile
-  $$(".nav-link").forEach(a => a.classList.toggle("active", a.dataset.route === section
-    || (section === "player" && a.dataset.route === (mine ? "me" : "players"))));
+  $$(".nav-link").forEach(a => {
+    const on = a.dataset.route === section || (section === "player" && a.dataset.route === (mine ? "me" : "players"));
+    a.classList.toggle("active", on);
+    if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); // D2
+  });
   closeAllModals();
   cleanup?.(); cleanup = null;
   ctx.leaveGuard = null; // Q09: the new page sets its own, if it has a form to protect
@@ -208,9 +226,9 @@ async function route() {
       <path d="M20,80 Q120,-10 220,80"/><circle cx="20" cy="80" r="6"/><circle cx="220" cy="80" r="6"/>
     </svg><span class="loader-jet" aria-hidden="true">✈️</span></div>
     <p class="loader-cap">Boarding…</p></div>`;
-  // F09: the travel words (docs/BRIEF.md word list)
-  const titles = { food: "🗺️ Food Map", wishlist: "✈️ Wishlist", achievements: "🧳 Trips", players: "👥 Travellers", player: passportTitle(arg), me: "✏️ Edit passport" };
-  $("#page-title").textContent = titles[section] || "My Town";
+  // F09: the travel words (docs/BRIEF.md word list); D2: plain words, no emoji; UX5: the tab title too
+  const titles = { food: "Food Map", wishlist: "Wishlist", achievements: "Trips", players: "Travellers", player: passportTitle(arg), me: "Edit passport" };
+  ctx.setTitle(own(titles, section) || "");
   let done = null;
   try {
     if (section === "food") done = await renderFood(page, ctx);

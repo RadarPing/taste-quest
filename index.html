@@ -13,62 +13,68 @@
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
-  <!-- Login / sign-up screen -->
+  <!-- Login / sign-up screen. D2: a passport cover (seal, small-caps title, gold rule) with the form as its first page -->
   <section id="auth-screen" class="auth-screen" hidden>
     <div class="auth-card">
-      <div class="auth-logo">🛂✈️</div>
-      <p class="passport-kicker">Passport · Food &amp; Travel</p>
-      <h1>My Town</h1>
-      <p class="muted">Your passport to the food and drink destinations around town. Collect stamps, plan your next stop, and see where friends have landed.</p>
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-auth-tab="login" type="button">Log in</button>
-        <button class="tab" data-auth-tab="signup" type="button">Sign up</button>
+      <div class="auth-cover">
+        <span class="seal-slot seal-lg" data-seal></span>
+        <h1>My Town</h1>
+        <hr class="gold-rule" />
+        <p class="passport-kicker">Passport · Food &amp; Drink</p>
       </div>
-      <p class="muted signup-only" hidden><b>Get your passport</b></p>
-      <form id="auth-form" autocomplete="on">
-        <label class="field signup-only" hidden>Display name
-          <input name="name" maxlength="30" placeholder="Austin" />
-        </label>
-        <label class="field">Email
-          <input name="email" type="email" required autocomplete="email" />
-        </label>
-        <label class="field">Password
-          <input name="password" type="password" required minlength="6" autocomplete="current-password" />
-        </label>
-        <button type="button" class="link-btn login-only" id="forgot-pw">Forgot password?</button>
-        <p id="auth-error" class="error" role="alert"></p>
-        <p id="auth-info" class="auth-info" role="status"></p>
-        <button class="btn btn-primary btn-block" type="submit" id="auth-submit">Log in</button>
-      </form>
-      <p id="mode-note" class="mode-note"></p>
+      <div class="auth-page">
+        <p class="muted auth-intro">Your passport to the food and drink destinations around town. Collect stamps, plan your next stop, and see where friends have landed.</p>
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-auth-tab="login" type="button">Log in</button>
+          <button class="tab" data-auth-tab="signup" type="button">Sign up</button>
+        </div>
+        <p class="muted signup-only" hidden><b>Get your passport</b></p>
+        <form id="auth-form" autocomplete="on">
+          <label class="field signup-only" hidden>Display name
+            <input name="name" maxlength="30" placeholder="Austin" />
+          </label>
+          <label class="field">Email
+            <input name="email" type="email" required autocomplete="email" />
+          </label>
+          <label class="field">Password
+            <input name="password" type="password" required minlength="6" autocomplete="current-password" />
+          </label>
+          <button type="button" class="link-btn login-only" id="forgot-pw">Forgot password?</button>
+          <p id="auth-error" class="error" role="alert"></p>
+          <p id="auth-info" class="auth-info" role="status"></p>
+          <button class="btn btn-primary btn-block" type="submit" id="auth-submit">Log in</button>
+        </form>
+        <p id="mode-note" class="mode-note"></p>
+      </div>
     </div>
   </section>
 
   <!-- Main app -->
   <div id="app" hidden>
+    <!-- D2: the navy cover strip: gold seal, the page title in small caps, your avatar (desktop) -->
     <header class="topbar">
-      <button id="menu-toggle" class="icon-btn" aria-label="Toggle menu" aria-expanded="false" aria-controls="sidebar">
-        <span class="burger"><span></span><span></span><span></span></span>
-      </button>
+      <span class="seal-slot" data-seal></span>
       <h1 id="page-title" class="page-title">My Town</h1>
       <button id="me-btn" class="avatar-btn" aria-label="My passport"></button>
     </header>
 
+    <!-- D2: one nav, two layouts: a bottom tab bar under 768 px, a sidebar (collapsible to an icon rail) from 768 px.
+         Icons come from js/icons.js (data-icon). -->
     <nav id="sidebar" class="sidebar" aria-label="Main">
       <div class="sidebar-head">
-        <span class="brand">🛂 My Town</span>
+        <span class="brand">My Town</span>
+        <button id="menu-collapse" class="rail-btn" type="button" aria-label="Collapse menu" aria-expanded="true" aria-controls="sidebar"></button>
       </div>
-      <a href="#/food" class="nav-link" data-route="food"><span class="nav-ico">🗺️</span><span>Food Map</span></a>
-      <a href="#/wishlist" class="nav-link" data-route="wishlist"><span class="nav-ico">✈️</span><span>Wishlist</span></a>
-      <a href="#/achievements" class="nav-link" data-route="achievements"><span class="nav-ico">🧳<span class="nav-badge" id="due-badge" hidden></span></span><span>Trips</span></a>
-      <a href="#/players" class="nav-link" data-route="players"><span class="nav-ico">👥</span><span>Travellers</span></a>
-      <a href="#/me" class="nav-link" data-route="me"><span class="nav-ico">🛂</span><span>My Passport</span></a>
+      <a href="#/food" class="nav-link" data-route="food" title="Map"><span class="nav-ico" data-icon="map"></span><span class="nav-label">Map</span></a>
+      <a href="#/wishlist" class="nav-link" data-route="wishlist" title="Wishlist"><span class="nav-ico" data-icon="plane"></span><span class="nav-label">Wishlist</span></a>
+      <a href="#/achievements" class="nav-link" data-route="achievements" title="Trips"><span class="nav-ico" data-icon="luggage"><span class="nav-badge" id="due-badge" hidden></span></span><span class="nav-label">Trips</span></a>
+      <a href="#/players" class="nav-link" data-route="players" title="Travellers"><span class="nav-ico" data-icon="plane-takeoff"></span><span class="nav-label">Travellers</span></a>
+      <a href="#/me" class="nav-link" data-route="me" title="Passport"><span class="nav-ico" data-icon="book-user"></span><span class="nav-label">Passport</span></a>
       <div class="sidebar-foot">
         <span id="backend-badge" class="badge"></span>
         <button id="logout-btn" class="btn btn-ghost btn-sm" type="button">Log out</button>
       </div>
     </nav>
-    <div id="scrim" class="scrim" hidden></div>
 
     <main id="view" class="view" tabindex="-1"></main>
   </div>

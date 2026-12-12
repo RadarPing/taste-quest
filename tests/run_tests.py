@@ -2534,18 +2534,18 @@ def _(h: Harness):
     p.click(".nav-link[data-route=me]")
     p.wait_for_function("id => location.hash === '#/player/' + id && !!document.querySelector('.profile-head')", arg=me)
     check(active() == ["me"], f"active menu items on my page: {active()}")
-    check(p.text_content("#page-title") == "🛂 My Passport", f"title: {p.text_content('#page-title')!r}")
+    check(p.text_content("#page-title") == "My Passport", f"title: {p.text_content('#page-title')!r}")
     check("Dana" in p.text_content(".profile-head"), "not my page")
     p.click(".profile-head a:has-text('Edit passport')")
     p.wait_for_selector("#me-form")
     check(p.evaluate("location.hash") == "#/me" and active() == ["me"], f"edit page: {p.evaluate('location.hash')} {active()}")
-    check(p.text_content("#page-title") == "✏️ Edit passport", f"edit title: {p.text_content('#page-title')!r}")
+    check(p.text_content("#page-title") == "Edit passport", f"edit title: {p.text_content('#page-title')!r}")
     go(p, "#/food")
     p.click("#me-btn")
     p.wait_for_function("id => location.hash === '#/player/' + id", arg=me)
     # Someone else's page still belongs under Players.
     go(p, "#/player/demo-maya")
-    check(active() == ["players"] and p.text_content("#page-title") == "🛂 Maya's Passport", f"other page: {active()} {p.text_content('#page-title')!r}")
+    check(active() == ["players"] and p.text_content("#page-title") == "Maya's Passport", f"other page: {active()} {p.text_content('#page-title')!r}")
     # A second account's link points at their own page, not the last user's.
     p.evaluate("tq.store.signOut()"); p.wait_for_selector("#auth-screen:not([hidden])")
     h.signup(p, name="Eli")
@@ -3251,7 +3251,7 @@ def _(h: Harness):
     add_place(p, "New Wish", address="900 E 11th St, Austin, Texas, 78702, United States")
     reload(p); go(p, "#/wishlist")
     p.wait_for_selector(".wish-row")
-    check(p.text_content("#page-title") == "✈️ Wishlist", f"title: {p.text_content('#page-title')}")
+    check(p.text_content("#page-title") == "Wishlist", f"title: {p.text_content('#page-title')}")
     check(p.locator(".nav-link.active[data-route=wishlist]").count() == 1, "Wishlist isn't the active menu link")
     names = wish_names(p)
     check(names == ["New Wish", "Pinless Wish", "Old Wish"], f"rows: {names}")
@@ -3593,7 +3593,7 @@ def _(h: Harness):
     go(p, "#/players"); p.wait_for_selector("#feed li:has-text('Maya')"); p.wait_for_selector("#feed li:has-text('Old Tour')")
     retired_words(p, "travellers", hits)
     go(p, "#/player/demo-maya"); p.wait_for_selector(".trophy-case [data-ach]")
-    soft(p.text_content("#page-title") == "🛂 Maya's Passport", f"friend's title: {p.text_content('#page-title')!r}")
+    soft(p.text_content("#page-title") == "Maya's Passport", f"friend's title: {p.text_content('#page-title')!r}")
     retired_words(p, "Maya's passport", hits)
     p.click(".trophy-case [data-ach] >> nth=0"); p.wait_for_selector(".trophy-detail")
     retired_words(p, "patch popup", hits)
@@ -4051,6 +4051,225 @@ def _(h: Harness):
     go(p, "#/me"); p.wait_for_selector("#me-form")
     swatches("#me-form [data-col]")
     check(p.input_value("#me-form [name=color]") == "#ff4f8b", "the custom colour input lost the saved colour")
+
+
+# ---- D2 · App shell (with UX3, UX5) ------------------------------------------ #
+
+# Where the menu's links are: count, row/column, on screen, tall enough, labels not cut off.
+D2_NAV = """() => {
+    const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+    const links = [...document.querySelectorAll('#sidebar .nav-link')].filter(shown);
+    const r = links.map(a => a.getBoundingClientRect());
+    const nav = document.querySelector('#sidebar').getBoundingClientRect();
+    const fits = links.every((a, i) => {
+        const label = a.querySelector('.nav-label') || a.lastElementChild;
+        const rg = document.createRange(); rg.selectNodeContents(label);
+        const t = rg.getBoundingClientRect();
+        return t.left >= r[i].left - .5 && t.right <= r[i].right + .5;
+    });
+    return { n: links.length, routes: links.map(a => a.dataset.route),
+             tops: r.map(x => Math.round(x.top)), lefts: r.map(x => Math.round(x.left)), heights: r.map(x => x.height),
+             onScreen: r.every(x => x.left >= -.5 && x.right <= innerWidth + .5 && x.top >= -.5 && x.bottom <= innerHeight + .5),
+             labelsFit: fits, nav: [nav.left, nav.top, nav.right, nav.bottom], vw: innerWidth, vh: innerHeight };
+}"""
+
+NAV_ROUTES = ["food", "wishlist", "achievements", "players", "me"]
+
+
+def menu_button_gone(p: Page) -> bool:
+    """D2: the ☰ / ✕ button is not on screen and can't be reached with Tab."""
+    return p.locator("#menu-toggle").count() == 0 or not p.is_visible("#menu-toggle")
+
+
+@test("D2 below 768 px the menu is a bottom tab bar with 5 links; no ☰ button or avatar")
+def _(h: Harness):
+    p = h.page(viewport={"width": 390, "height": 844})
+    h.signup(p)
+    before = len(h.errors)
+    nav = p.evaluate(D2_NAV)
+    check(nav["n"] == 5 and nav["routes"] == NAV_ROUTES, f"tab bar links: {nav['routes']}")
+    check(nav["onScreen"], f"a tab isn't on screen: tops {nav['tops']} lefts {nav['lefts']}")
+    check(len(set(nav["tops"])) == 1, f"tabs aren't in one row: tops {nav['tops']}")
+    left, top, right, bottom = nav["nav"]
+    check(abs(bottom - nav["vh"]) <= 1 and left <= 0 and right >= nav["vw"], f"tab bar isn't along the bottom: {nav['nav']}")
+    check(min(nav["heights"]) >= 44, f"tabs shorter than 44 px: {nav['heights']}")
+    check(nav["labelsFit"], "a tab label is cut off")
+    check(menu_button_gone(p), "the ☰ menu button is still on screen")
+    check(not p.is_visible("#me-btn"), "the top-bar avatar still shows on a phone")
+    cur = lambda: p.eval_on_selector_all(".nav-link[aria-current=page]", "els => els.map(e => e.dataset.route)")
+    check(cur() == ["food"], f"aria-current on {cur()}")
+    p.click(".nav-link[data-route=wishlist]")
+    try:
+        p.wait_for_function("() => document.querySelector('.nav-link[data-route=wishlist]').getAttribute('aria-current') === 'page'", timeout=3000)
+    except Exception:
+        pass
+    check(p.evaluate("location.hash") == "#/wishlist" and cur() == ["wishlist"], f"aria-current after a tap on Wishlist: {cur()}")
+    # Nothing hides behind the bar: the end of a long page, and a toast.
+    for i in range(12):
+        p.evaluate("i => tq.log('visit', '🌮', 'had tacos ' + i)", i)
+    go(p, "#/players"); p.wait_for_selector("#feed li:has-text('had tacos 11')")
+    p.evaluate("scrollTo(0, document.documentElement.scrollHeight)"); p.wait_for_timeout(150)
+    end, bar = p.evaluate("() => [document.querySelector('#view .page').getBoundingClientRect().bottom, document.querySelector('#sidebar').getBoundingClientRect().top]")
+    check(end <= bar + 1, f"the end of the page ({end}) is behind the tab bar (top {bar})")
+    go(p, "#/me"); p.wait_for_selector("#me-form")
+    p.click("#me-form [type=submit]"); p.wait_for_selector(".toast")
+    p.wait_for_timeout(400)  # the toast slides up 40 px as it appears
+    t, bar = p.evaluate("() => [document.querySelector('.toast').getBoundingClientRect().bottom, document.querySelector('#sidebar').getBoundingClientRect().top]")
+    check(t <= bar, f"the toast ({t}) is behind the tab bar (top {bar})")
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("D2 at 1280 px the sidebar shows with no ☰/✕; its collapse button is in it and remembered")
+def _(h: Harness):
+    p = h.page(viewport={"width": 1280, "height": 800})
+    h.signup(p)
+    nav = p.evaluate(D2_NAV)
+    check(nav["n"] == 5 and nav["onScreen"], f"sidebar links: {nav['routes']} on screen {nav['onScreen']}")
+    check(len(set(nav["lefts"])) == 1 and len(set(nav["tops"])) == 5 and nav["tops"] == sorted(nav["tops"]),
+          f"links aren't stacked: tops {nav['tops']} lefts {nav['lefts']}")
+    left, top, right, bottom = nav["nav"]
+    check(bottom - top > 400 and right - left < 400 and left <= 0, f"the sidebar isn't down the left: {nav['nav']}")
+    check(nav["labelsFit"], "a sidebar label is cut off")
+    check(menu_button_gone(p), "a ☰/✕ menu button shows in the top bar")
+    check(p.is_visible("#me-btn"), "the top-bar avatar is gone on desktop")
+    collapse = p.locator("#sidebar button[aria-label='Collapse menu']")
+    check(collapse.count() == 1 and collapse.is_visible(), "no Collapse menu button inside the sidebar")
+    check(collapse.get_attribute("aria-expanded") == "true", "Collapse menu isn't aria-expanded=true")
+    wide = right - left
+    body = lambda: p.evaluate("document.body.classList.contains('menu-collapsed')")
+    collapse.click()
+    check(body(), "body isn't marked collapsed")
+    expand = p.locator("#sidebar button[aria-label='Expand menu']")
+    check(expand.count() == 1 and expand.is_visible() and expand.get_attribute("aria-expanded") == "false", "no Expand menu button after collapsing")
+    reload(p)
+    check(body(), "collapsed menu wasn't remembered")
+    rail = p.evaluate(D2_NAV)
+    check(rail["n"] == 5 and rail["nav"][2] - rail["nav"][0] < 100 < wide, f"rail width {rail['nav'][2] - rail['nav'][0]} (open {wide})")
+    check(p.evaluate("document.querySelector('#view').getBoundingClientRect().left") < 100 + 40, "content didn't move over for the rail")
+    names = [p.locator(f".nav-link[data-route={r}]").evaluate("a => a.innerText.trim()") for r in ("food", "wishlist", "achievements", "players", "me")]
+    check(names == ["Map", "Wishlist", "Trips", "Travellers", "Passport"], f"rail links lost their names: {names}")
+    expand.click()
+    reload(p)
+    check(not body() and collapse.is_visible(), "expanded menu wasn't remembered")
+
+
+@test("D2 the Passport tab opens my passport with Edit passport; Log out sits at its foot on phones only")
+def _(h: Harness):
+    for width in (390, 1280):
+        p = h.page(viewport={"width": width, "height": 844})
+        h.signup(p, name="Dana")
+        me = p.evaluate("tq.user.uid")
+        before = len(h.errors)
+        p.click(".nav-link[data-route=me]")
+        p.wait_for_function("id => location.hash === '#/player/' + id && !!document.querySelector('.profile-head')", arg=me)
+        check(p.text_content("#page-title") == "My Passport", f"{width}px title: {p.text_content('#page-title')!r}")
+        edit = p.locator(".profile-head a:has-text('Edit passport')")
+        check(edit.count() == 1 and edit.get_attribute("href") == "#/me", f"{width}px: no Edit passport link to #/me")
+        out = p.locator("#view button:has-text('Log out')")
+        if width == 390:
+            check(out.count() == 1 and out.is_visible(), "no Log out at the foot of my passport on a phone")
+            foot = out.locator("xpath=..").inner_text()
+            check("local demo" in foot.lower(), f"the demo badge isn't next to Log out: {foot!r}")
+            go(p, "#/player/demo-maya"); p.wait_for_selector(".profile-head:has-text('Maya')")
+            check(p.locator("#view button:has-text('Log out')").count() == 0, "a friend's passport shows Log out")
+            go(p, f"#/player/{me}"); p.wait_for_selector(".profile-head:has-text('Dana')")
+            p.click("#view button:has-text('Log out')")
+            p.wait_for_selector("#auth-screen:not([hidden])")
+        else:
+            check(out.count() == 0 or not out.is_visible(), "the phone-only Log out shows on desktop")
+            check(p.is_visible("#logout-btn") and p.is_visible("#backend-badge"), "Log out and the badge left the sidebar")
+        check(len(h.errors) == before, f"{width}px console errors: {h.errors[before:]}")
+
+
+@test("D2 the due badge shows on the Trips tab on phones")
+def _(h: Harness):
+    p = h.page(viewport={"width": 390, "height": 844})
+    h.signup(p)
+    add_achievement(p, "Soon", dueDate=day(p, 1))
+    reload(p)
+    p.wait_for_function("() => !document.querySelector('#due-badge').hidden")
+    b = p.locator("#due-badge").bounding_box()
+    t = p.locator(".nav-link[data-route=achievements]").bounding_box()
+    check(b is not None and b["width"] > 0 and p.inner_text("#due-badge") == "1", f"badge: {b}")
+    mid = b["x"] + b["width"] / 2
+    check(t["x"] <= mid <= t["x"] + t["width"], f"badge (x {mid}) isn't on the Trips tab ({t['x']}–{t['x'] + t['width']})")
+    check(b["y"] >= 0 and b["y"] + b["height"] <= 844 and b["x"] >= 0 and b["x"] + b["width"] <= 390, f"badge off screen: {b}")
+
+
+@test("D2 no sideways scroll at 320 px with the tab bar, and every tab label fits")
+def _(h: Harness):
+    p = h.page(viewport={"width": 320, "height": 640})
+    width = "[document.documentElement.scrollWidth, innerWidth]"
+    h.open(p); p.wait_for_selector("#auth-screen:not([hidden])")
+    w = p.evaluate(width)
+    check(w[0] <= w[1], f"sign-in: {w[0]} px wide in a {w[1]} px window")
+    h.signup(p, name="Narrow")
+    me = p.evaluate("tq.user.uid")
+    for route in ["#/food", "#/wishlist", "#/achievements", "#/players", f"#/player/{me}", "#/player/demo-maya", "#/me"]:
+        go(p, route); p.wait_for_timeout(250)
+        w = p.evaluate(width)
+        check(w[0] <= w[1], f"{route}: {w[0]} px wide in a {w[1]} px window")
+        nav = p.evaluate(D2_NAV)
+        check(nav["n"] == 5 and nav["onScreen"] and nav["labelsFit"], f"{route}: tab bar {nav['routes']} on screen {nav['onScreen']} labels fit {nav['labelsFit']}")
+
+
+@test("UX3 the sign-in screen has no endless animation (the logo bob is gone)")
+def _(h: Harness):
+    p = h.page()
+    h.open(p); p.wait_for_selector("#auth-screen:not([hidden])")
+    p.wait_for_timeout(200)
+    logo = p.evaluate("() => { const e = document.querySelector('.auth-logo'); return e ? getComputedStyle(e).animationName : null; }")
+    check(logo in (None, "none"), f".auth-logo still animates: {logo}")
+    endless = p.evaluate("""() => [...document.querySelectorAll('*')]
+        .filter(el => el.getClientRects().length && getComputedStyle(el).animationIterationCount.split(',').some(v => v.trim() === 'infinite'))
+        .map(el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().replace(/\\s+/g, '.') : ''))""")
+    check(not endless, f"endless animation on the sign-in screen: {endless}")
+
+
+@test("UX5 every screen sets its own tab title ending “ · My Town”")
+def _(h: Harness):
+    p = h.page()
+    h.open(p); p.wait_for_selector("#auth-screen:not([hidden])")
+    check(p.title() == "My Town", f"sign-in tab title: {p.title()!r}")
+    h.signup(p, name="Dana")
+    me = p.evaluate("tq.user.uid")
+    want = [("#/food", "Food Map"), ("#/wishlist", "Wishlist"), ("#/achievements", "Trips"), ("#/players", "Travellers"),
+            (f"#/player/{me}", "My Passport"), ("#/player/demo-maya", "Maya's Passport"), ("#/me", "Edit passport")]
+    seen = []
+    for route, title in want:
+        go(p, route)
+        try:
+            p.wait_for_function("t => document.title === t", arg=f"{title} · My Town", timeout=3000)
+        except Exception:
+            pass
+        seen.append(p.title())
+        check(p.title() == f"{title} · My Town", f"{route}: tab title {p.title()!r}")
+        check(p.text_content("#page-title") == title, f"{route}: page title {p.text_content('#page-title')!r}")
+    check(len(set(seen)) == len(seen), f"two screens share a title: {seen}")
+    p.evaluate("tq.store.signOut()"); p.wait_for_selector("#auth-screen:not([hidden])")
+    check(p.title() == "My Town", f"after logging out: {p.title()!r}")
+
+
+@test("UX5 hover styles apply only with a mouse (every :hover is inside @media (hover: hover))")
+def _(h: Harness):
+    p = h.page()
+    h.open(p); p.wait_for_selector("#auth-screen:not([hidden])")
+    bare = p.evaluate("""() => {
+        const sheet = [...document.styleSheets].find(s => (s.href || '').endsWith('css/styles.css'));
+        if (!sheet) return ['styles.css not found'];
+        const out = [];
+        const walk = (rules, hover) => {
+            for (const r of rules) {
+                if (r instanceof CSSMediaRule) walk(r.cssRules, hover || /\\(\\s*hover\\s*:\\s*hover\\s*\\)/.test(r.media.mediaText));
+                else if (r.cssRules && r.cssRules.length) walk(r.cssRules, hover);
+                if (r.selectorText && r.selectorText.includes(':hover') && !hover) out.push(r.selectorText);
+            }
+        };
+        walk(sheet.cssRules, false);
+        return out;
+    }""")
+    check(not bare, f":hover outside @media (hover: hover): {bare}")
+
 
 
 

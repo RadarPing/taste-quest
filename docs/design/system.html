@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>My Town · design system (D1)</title>
+<title>My Town · design system (D1, D2)</title>
 <!-- Serve the repo root over http (python -m http.server 5173) and open /docs/design/system.html:
      the page uses the app's own css/styles.css and js/icons.js, so it always shows the live tokens. -->
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -43,6 +43,16 @@
   .sys-swatch-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 4px 10px; font: 400 .72rem var(--font-mono); color: var(--ink-2); }
   .sys-lg-stamps { display: flex; flex-wrap: wrap; gap: 22px; align-items: center; padding: 10px 4px; }
   .sys-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  /* D2 shell samples (static copies of the app's top bar and phone tab bar) */
+  .sys-cover { background: var(--cover); color: var(--cream); border-radius: var(--radius); padding: 12px 14px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .sys-cover .seal-slot { width: 28px; height: 28px; }
+  .sys-cover .seal-lg { width: 72px; height: 72px; margin: 0; }
+  .sys-cover .page-title { flex: none; }
+  .sys-tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--cover); border-top: 4px double var(--gold); border-radius: 0 0 var(--radius) var(--radius); max-width: 390px; margin-top: 10px; }
+  .sys-tabbar span { position: relative; display: grid; justify-items: center; gap: 4px; padding: 10px 2px; color: var(--on-cover); font: 600 .7rem/1.1 var(--font); }
+  .sys-tabbar span.on { color: var(--gold); }
+  .sys-tabbar span.on::before { content: ""; position: absolute; top: 0; left: 24%; right: 24%; height: 3px; background: var(--gold); }
+  .sys-tabbar .icon { width: 24px; height: 24px; }
 </style>
 </head>
 <body>
@@ -54,7 +64,7 @@
   <div class="sys-cols" id="cols"></div>
 
 <script type="module">
-  import { icon, ICONS } from "../../js/icons.js";
+  import { icon, ICONS, sealSVG } from "../../js/icons.js";
   import { stampHTML, swatchesHTML, INK_COLOURS, esc } from "../../js/ui.js";
 
   // Copy the two token sets out of styles.css (the base :root and the dark media rule) into
@@ -115,6 +125,11 @@
       </section>
       <section><h3>Icons (Lucide, 1.75 px stroke)</h3><div class="sys-icons">${Object.keys(ICONS).map(n => `
         <div class="sys-icon">${icon(n)}<span>${esc(n)}</span></div>`).join("")}</div></section>
+      <section><h3>Shell (D2): seal, top bar, phone tab bar</h3>
+        <div class="sys-cover"><span class="seal-slot">${sealSVG()}</span><span class="page-title">Food Map</span><span class="seal-slot seal-lg">${sealSVG()}</span></div>
+        <div class="sys-tabbar">${[["map", "Map"], ["plane", "Wishlist"], ["luggage", "Trips"], ["plane-takeoff", "Travellers"], ["book-user", "Passport"]]
+          .map(([n, l], i) => `<span class="${i === 0 ? "on" : ""}">${icon(n)}${l}</span>`).join("")}</div>
+      </section>
       <section><h3>Colour picker (pins and avatars)</h3>
         <div class="swatches">${swatchesHTML(INK_COLOURS[0][0])}</div>
         <div class="sys-swatch-names">${INK_COLOURS.map(([c, n]) => `<span>${esc(n)} ${c}</span>`).join("")}</div>

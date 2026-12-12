@@ -17,6 +17,7 @@
   --gold: #e8c872;             /* gold foil */
   --navy: #1d2b4f;             /* the passport cover (top bar, menu, toasts) */
   --navy-2: #2a3a63;
+  --cover: var(--navy);        /* D2: the cover strips (top bar, menu, sign-in cover); dark: the cover navy */
   --cream: #fbf6ea;            /* text on navy and on red/green fills */
   --on-cover: #cfd3df;         /* quiet text on the navy cover */
   /* Ink colours for text and stamps on --page/--paper (4.5:1 or better, even at stamp opacity) */
@@ -37,6 +38,7 @@
   --shadow: 0 1px 0 rgba(29, 43, 79, .08), 0 6px 14px -8px rgba(29, 43, 79, .35);
   --shadow-lg: 0 2px 0 rgba(29, 43, 79, .08), 0 18px 40px -14px rgba(29, 43, 79, .5);
   --topbar-h: 60px;
+  --tabbar-h: 60px;            /* D2: the phone tab bar, without its 4 px rule and the safe area */
   --sidebar-w: 260px;
   --rail-w: 72px;
   --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -50,6 +52,7 @@
     --paper-2: #22335a;
     --page: #1b2a4c;
     --field: #14203d;
+    --cover: #14203d;          /* D2: same navy as the dark paper: the passport cover */
     --ink: #efe6cf;
     --ink-2: #b9bfd0;
     --line: rgba(239, 230, 207, .18);
@@ -94,7 +97,7 @@ a { color: var(--ink); text-underline-offset: 2px; }
 /* D1: one visible focus ring on everything you can reach with Tab: gold foil with an ink edge,
    so it shows on cream paper and on the navy cover */
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--ink); }
-.topbar :focus-visible, .sidebar :focus-visible, .auth-card > :focus-visible, .auth-card .tabs :focus-visible, .toast :focus-visible { box-shadow: 0 0 0 2px var(--navy); }
+.topbar :focus-visible, .sidebar :focus-visible, .toast :focus-visible { box-shadow: 0 0 0 2px var(--navy); }
 
 /* ============ Buttons & inputs ============ */
 .btn {
@@ -104,7 +107,8 @@ a { color: var(--ink); text-underline-offset: 2px; }
   cursor: pointer; transition: transform .12s, box-shadow .12s, background .12s;
   text-decoration: none; white-space: nowrap; letter-spacing: .01em;
 }
-.btn:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+/* UX5: hover effects only with a mouse, so a tapped button doesn't stay lifted on a phone */
+@media (hover: hover) { .btn:hover { transform: translateY(-1px); box-shadow: var(--shadow); } }
 .btn:active { transform: translateY(1px); }
 .btn:focus-visible { box-shadow: 0 0 0 2px var(--ink); }
 /* D1: primary = ink fill with cream text (dark mode: gold foil with navy text) */
@@ -210,24 +214,49 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
 .stamp-lg.stamp-regular { width: 9.5em; height: 6em; border-width: 6px; padding: .5em 1em; }
 .stamp-lg.stamp-nope { border-width: 3px; }
 
-/* ============ Auth ============ */
+/* ============ Auth (D2: a passport cover, with the form as its first page) ============ */
 .auth-screen { min-height: 100%; display: grid; place-items: center; padding: 24px 16px; }
-/* F02: the passport cover, with the form as its first page (D2 redoes this screen) */
 .auth-card {
-  width: min(420px, 100%); padding: 28px 24px; box-shadow: var(--shadow-lg); text-align: center;
-  background: linear-gradient(160deg, var(--navy), var(--navy-2)); color: var(--cream);
-  border-radius: var(--radius-sm); border: 2px solid var(--gold);
+  width: min(420px, 100%); display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 4px 10px 10px 4px; border: 1px solid rgba(232, 200, 114, .45); box-shadow: var(--shadow-lg);
+  color: var(--cream);
+  /* navy leather, CSS only: a soft sheen from the top, a fine cross grain, a darker spine on the left */
+  background:
+    radial-gradient(120% 70% at 35% 0%, rgba(255, 255, 255, .07), transparent 65%),
+    repeating-linear-gradient(45deg, rgba(0, 0, 0, .07) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 3px),
+    linear-gradient(90deg, rgba(0, 0, 0, .28), transparent 16px),
+    var(--cover);
 }
-.auth-card form { text-align: left; margin-top: 1rem; background: var(--page); color: var(--ink); border-radius: var(--radius); padding: 14px; }
-.auth-logo { font-size: 3rem; animation: bob 2.4s ease-in-out infinite; }
-.auth-card h1 { font-size: 2.4rem; color: var(--gold); font-variant: small-caps; letter-spacing: .06em; }
-.auth-card .muted, .auth-card .mode-note { color: var(--on-cover); }
-.auth-card form .muted { color: var(--ink-2); }
-.passport-kicker { font-family: var(--font-mono); text-transform: uppercase; letter-spacing: .25em; font-size: .72rem; color: var(--gold); margin: .2rem 0 .1rem; }
-.tabs { display: flex; gap: 6px; background: rgba(255, 255, 255, .1); padding: 4px; border-radius: var(--radius-sm); margin-top: 1rem; }
-.tab { flex: 1; border: 0; background: transparent; padding: .55em; border-radius: 4px; font: 600 .95rem var(--font); color: var(--on-cover); cursor: pointer; }
-.tab.active { background: var(--gold); color: var(--navy); }
-.mode-note { font-size: .8rem; color: var(--ink-2); margin: 1rem 0 0; }
+.auth-cover { text-align: center; padding: 34px 24px 22px; color: var(--gold); }
+.seal-slot { display: inline-grid; flex: none; color: var(--gold); }
+.seal-slot .seal { display: block; width: 100%; height: 100%; }
+.seal-lg { width: 72px; height: 72px; margin-bottom: 12px; }
+.auth-cover h1 { margin: 0; font: 800 2.6rem/1 var(--font-display); color: var(--gold); font-variant-caps: small-caps; letter-spacing: .14em; }
+.gold-rule { width: 62%; height: 0; margin: 14px auto 12px; border: 0; border-top: 1px solid var(--gold); opacity: .85; }
+.passport-kicker { margin: 0; font: 600 .95rem var(--font-mono); font-variant-caps: all-small-caps; letter-spacing: .22em; color: var(--gold); }
+/* the first page: cream paper with the security lines, set into the cover */
+.auth-page {
+  margin: 0 10px 10px; padding: 18px 16px 16px; border-radius: 3px; text-align: left; color: var(--ink);
+  background:
+    repeating-linear-gradient(115deg, transparent 0 14px, var(--security-line) 15px 16px),
+    var(--page);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .25), inset 0 0 0 1px var(--line);
+}
+.auth-intro { margin: 0 0 14px; font-size: .92rem; line-height: 1.45; }
+.auth-page form { margin-top: 14px; }
+/* Log in / Sign up: the same sunken segmented control as .seg */
+.tabs { display: flex; gap: 2px; background: var(--paper-2); padding: 4px; border-radius: var(--radius-sm); }
+.tab { flex: 1; border: 0; background: transparent; padding: .55em; border-radius: 4px; font: 600 .95rem var(--font); color: var(--ink-2); cursor: pointer; }
+.tab.active { background: var(--page); color: var(--ink); box-shadow: var(--shadow); }
+.mode-note { font-size: .8rem; color: var(--ink-2); margin: 14px 0 0; }
+/* phones: the cover fills the screen; its first page runs to the bottom */
+@media (max-width: 479px) {
+  .auth-screen { padding: 0; place-items: stretch; }
+  .auth-card { width: 100%; min-height: 100vh; min-height: 100dvh; border: 0; border-radius: 0; padding-bottom: env(safe-area-inset-bottom); }
+  .auth-cover { padding-top: calc(30px + env(safe-area-inset-top)); }
+  .auth-page { flex: 1; }
+}
 /* Q14 */
 .link-btn { background: none; border: 0; padding: 2px 0; color: var(--ink); font: inherit; font-weight: 600; font-size: .85rem; cursor: pointer; align-self: flex-end; text-decoration: underline; text-underline-offset: 2px; }
 /* UX2: the live regions stay rendered so screen readers announce new text; empty = no space
@@ -236,20 +265,15 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
 .auth-info { background: var(--paper-2); color: var(--ink); border-radius: var(--radius-sm); padding: .55rem .75rem; font-weight: 600; font-size: .88rem; margin: .25rem 0; }
 
 /* ============ Shell ============ */
-/* F02: the top bar is the navy cover with a gold rule (D2 redoes it) */
+/* D2: the top bar is a strip of the navy cover: the gold seal, then the page title in small caps */
 .topbar {
-  position: sticky; top: 0; z-index: 900; height: var(--topbar-h);
-  display: flex; align-items: center; gap: 12px; padding: 8px 16px;
-  background: var(--navy); color: var(--cream); border-bottom: 3px solid var(--gold);
+  position: sticky; top: 0; z-index: 900; height: calc(var(--topbar-h) + env(safe-area-inset-top));
+  display: flex; align-items: center; gap: 12px; padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+  background: var(--cover); color: var(--cream); border-bottom: 4px double var(--gold);
 }
-.page-title { font-size: 1.4rem; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  color: var(--gold); font-variant: small-caps; letter-spacing: .04em; }
-.topbar .icon-btn { background: var(--navy-2); color: var(--cream); box-shadow: none; }
-.burger { display: grid; gap: 4px; }
-.burger span { display: block; width: 20px; height: 2px; border-radius: 1px; background: currentColor; transition: transform .25s, opacity .25s; }
-.menu-open .burger span:nth-child(1) { transform: translateY(6px) rotate(45deg); }
-.menu-open .burger span:nth-child(2) { opacity: 0; }
-.menu-open .burger span:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
+.topbar .seal-slot { width: 28px; height: 28px; }
+.page-title { margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font: 800 1.35rem/1.15 var(--font-display); color: var(--cream); font-variant-caps: small-caps; letter-spacing: .06em; }
 
 .avatar-btn { border: 0; padding: 0; background: none; cursor: pointer; border-radius: 50%; }
 .avatar {
@@ -261,45 +285,74 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
 .avatar.lg { width: 84px; height: 84px; font-size: 2.6rem; border-width: 4px; }
 .avatar.sm { width: 32px; height: 32px; font-size: 1rem; border-width: 2px; }
 
-/* F02: the menu is the passport cover (D2 redoes it) */
-.sidebar {
-  position: fixed; z-index: 1000; top: 0; left: 0; bottom: 0; width: var(--sidebar-w);
-  background: linear-gradient(160deg, var(--navy), var(--navy-2)); color: var(--cream);
-  box-shadow: var(--shadow-lg); padding: 16px 12px;
-  display: flex; flex-direction: column; gap: 4px;
-  transform: translateX(-105%); transition: transform .28s cubic-bezier(.2, .8, .2, 1);
+/* D2: one menu, two layouts. Phones (under 768 px): a tab bar along the bottom. 768 px and up: a
+   sidebar that's always shown, which its own button collapses to an icon rail (body.menu-collapsed). */
+.sidebar { color: var(--cream); background: var(--cover); }
+.sidebar-head { display: flex; align-items: center; gap: 8px; padding: 2px 2px 12px 10px; }
+.brand { font: 800 1.25rem var(--font-display); color: var(--gold); font-variant-caps: small-caps; letter-spacing: .08em; white-space: nowrap; }
+.rail-btn {
+  margin-left: auto; width: 44px; height: 44px; flex: none; display: grid; place-items: center;
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--cream); cursor: pointer;
 }
-.menu-open .sidebar { transform: none; }
-.sidebar-head { padding: 8px 10px 16px; }
-.brand { font-family: var(--font-display); font-weight: 800; font-size: 1.3rem; color: var(--gold); font-variant: small-caps; letter-spacing: .06em; }
+.rail-btn .icon { width: 22px; height: 22px; }
 .nav-link {
-  display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--radius-sm);
+  display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--radius-sm); position: relative;
   color: var(--cream); text-decoration: none; font-weight: 600; white-space: nowrap; overflow: hidden;
 }
-.nav-link:hover { background: rgba(255, 255, 255, .08); }
+@media (hover: hover) { .nav-link:hover, .rail-btn:hover { background: rgba(255, 255, 255, .08); } } /* UX5 */
 .nav-link.active { background: var(--gold); color: var(--navy); }
-.nav-ico { font-size: 1.35rem; width: 28px; text-align: center; flex: none; position: relative; }
-/* Q13: count of achievements due soon, on the menu icon so it shows on the collapsed rail too */
+.nav-ico { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 24px; }
+.nav-ico .icon { width: 24px; height: 24px; }
+/* Q13: count of trips due soon, on the icon so it shows on the collapsed rail and the tab bar too */
 .nav-badge { position: absolute; top: -6px; right: -8px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px;
   background: var(--red-fill); color: var(--cream); font: 700 .68rem/18px var(--font-mono); text-align: center; }
-/* the collapsed rail hides each link's last span (its label); the badge must stay (hidden still wins via [hidden]) */
-.sidebar .nav-link .nav-ico .nav-badge { display: block; }
 .sidebar-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; flex-wrap: wrap; color: var(--on-cover); }
 .sidebar-foot .btn { background: transparent; color: var(--cream); border-color: rgba(251, 246, 234, .45); }
-.scrim { position: fixed; inset: 0; background: rgba(13, 20, 38, .45); z-index: 950; }
+/* D2: your own passport's foot: the demo/online badge and Log out (phones only; the sidebar has them from 768 px) */
+.passport-foot { display: none; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  margin-top: 22px; padding-top: 12px; border-top: 1px dashed var(--line-strong); }
 
 .view { padding: 16px; max-width: 1200px; margin: 0 auto; outline: none; }
 .view:focus-visible { box-shadow: none; } /* focused by the router after a page change, not by Tab */
+/* D2: a map keeps its own layers (Leaflet's controls are z-index 1000) under the top bar and the menu */
+.leaflet-container { isolation: isolate; }
 
-/* Desktop: sidebar docks; toggle collapses it to an icon rail */
-@media (min-width: 1000px) {
-  .sidebar { top: var(--topbar-h); transform: none; box-shadow: none; border-right: 1px solid var(--line); width: var(--rail-w); transition: width .25s; }
-  .sidebar .sidebar-head, .sidebar .nav-link span:last-child, .sidebar .sidebar-foot { display: none; }
-  .menu-open .sidebar { width: var(--sidebar-w); }
-  .menu-open .sidebar .nav-link span:last-child, .menu-open .sidebar .sidebar-foot { display: flex; }
-  .scrim { display: none !important; }
-  #app .view { margin-left: calc(var(--rail-w) + max(0px, (100vw - var(--rail-w) - 1200px) / 2)); transition: margin .25s; }
-  .menu-open .view { margin-left: calc(var(--sidebar-w) + max(0px, (100vw - var(--sidebar-w) - 1200px) / 2)) !important; }
+@media (max-width: 767px) {
+  #me-btn { display: none; } /* D2: the Passport tab does its job */
+  .sidebar {
+    position: fixed; z-index: 1000; left: 0; right: 0; bottom: 0;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    border-top: 4px double var(--gold); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .sidebar-head, .sidebar-foot { display: none; }
+  .nav-link {
+    flex-direction: column; justify-content: center; gap: 4px; min-height: var(--tabbar-h); padding: 6px 2px; border-radius: 0;
+    color: var(--on-cover); font: 600 .7rem/1.1 var(--font); letter-spacing: .01em; text-align: center;
+  }
+  .nav-link.active { background: transparent; color: var(--gold); }
+  .nav-link.active::before { content: ""; position: absolute; top: 0; left: 24%; right: 24%; height: 3px; border-radius: 0 0 2px 2px; background: var(--gold); }
+  .nav-link:focus-visible { outline-offset: -3px; }
+  .nav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  /* room under the content for the bar (toasts and the round add button: see .toast-root and .fab) */
+  .view { padding-bottom: calc(var(--tabbar-h) + 20px + env(safe-area-inset-bottom)); }
+  .passport-foot { display: flex; }
+}
+
+@media (min-width: 768px) {
+  .sidebar {
+    position: fixed; z-index: 1000; top: var(--topbar-h); left: 0; bottom: 0; width: var(--sidebar-w);
+    display: flex; flex-direction: column; gap: 4px; padding: 12px; overflow: hidden auto;
+    background: linear-gradient(160deg, var(--cover), var(--navy-2)); border-right: 1px solid var(--line);
+    transition: width .25s;
+  }
+  .menu-collapsed .sidebar { width: var(--rail-w); }
+  .menu-collapsed .sidebar-head { padding: 2px 0 12px; justify-content: center; }
+  .menu-collapsed .brand, .menu-collapsed .sidebar-foot { display: none; }
+  /* D2 review: the rail hides labels visually only, so each link keeps its accessible name */
+  .menu-collapsed .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .menu-collapsed .rail-btn { margin: 0; }
+  #app .view { margin-left: calc(var(--sidebar-w) + max(0px, (100vw - var(--sidebar-w) - 1200px) / 2)); transition: margin .25s; }
+  .menu-collapsed #app .view { margin-left: calc(var(--rail-w) + max(0px, (100vw - var(--rail-w) - 1200px) / 2)); }
 }
 
 /* ============ Generic layout ============ */
@@ -343,7 +396,8 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
   width: 60px; height: 60px; border-radius: 50%; border: 0; font-size: 1.8rem; color: var(--cream); cursor: pointer;
   background: var(--red-fill); box-shadow: var(--shadow-lg);
 }
-.fab:hover { transform: scale(1.06) rotate(90deg); transition: transform .2s; }
+@media (max-width: 767px) { .fab { bottom: calc(var(--tabbar-h) + 22px + env(safe-area-inset-bottom)); } } /* D2: above the tab bar */
+@media (hover: hover) { .fab:hover { transform: scale(1.06) rotate(90deg); transition: transform .2s; } } /* UX5 */
 
 /* ============ Food ============ */
 .map-wrap { position: relative; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); }
@@ -367,7 +421,7 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
 .place-card { display: flex; flex-direction: column; gap: 8px; cursor: pointer; transition: transform .15s; position: relative;
   border-left: 8px solid var(--c, var(--navy)); padding-right: 30px; }
 .place-card::after { content: ""; position: absolute; top: 12px; bottom: 12px; right: 14px; border-right: 2px dashed var(--line); }
-.place-card:hover { transform: translateY(-3px); }
+@media (hover: hover) { .place-card:hover { transform: translateY(-3px); } } /* UX5 */
 .place-card h3 { font-size: 1.2rem; margin: 0; display: flex; gap: .4rem; align-items: center; }
 .place-card .addr { color: var(--ink-2); font-size: .85rem; }
 .place-card .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
@@ -410,7 +464,7 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
   width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--page);
   cursor: pointer; flex: none; display: grid; place-items: center; font-size: 1.1rem; color: transparent; transition: all .2s;
 }
-.check:hover { border-color: var(--stamp-green-ink); color: var(--stamp-green-ink); }
+@media (hover: hover) { .check:hover { border-color: var(--stamp-green-ink); color: var(--stamp-green-ink); } } /* UX5 */
 .done .check { background: var(--stamp-green); border-color: var(--stamp-green); color: var(--cream); }
 .steps { list-style: none; padding: 0; margin: .3rem 0; }
 .steps li { display: flex; gap: .4rem; align-items: center; font-size: .9rem; }
@@ -491,7 +545,7 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
 .players-layout > * { min-width: 0; } /* F08: a long name can't widen the page on a phone */
 @media (min-width: 900px) { .players-layout { grid-template-columns: 1.4fr 1fr; align-items: start; } }
 .player-row { display: flex; gap: 12px; align-items: center; cursor: pointer; padding: 10px; border-radius: var(--radius-sm); }
-.player-row:hover { background: var(--paper-2); }
+@media (hover: hover) { .player-row:hover { background: var(--paper-2); } } /* UX5 */
 .player-row .nm { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .profile-head { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
 .profile-head h2 { font-size: 1.8rem; margin: 0; }
@@ -523,16 +577,16 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
 .close-x { border: 1.5px solid var(--line); background: var(--paper-2); width: 36px; height: 36px; border-radius: var(--radius-sm); font-size: 1.1rem; cursor: pointer; color: var(--ink); }
 
 .toast-root { position: fixed; z-index: 4000; left: 50%; bottom: 20px; transform: translateX(-50%); display: grid; gap: 8px; width: min(420px, calc(100vw - 32px)); }
+@media (max-width: 767px) { .toast-root { bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom)); } } /* D2: above the tab bar */
 /* the toast is a slip of the navy cover in both modes, edged in gold */
 .toast { background: var(--navy); color: var(--cream); padding: 12px 16px; border-radius: var(--radius-sm); border: 1px solid rgba(232, 200, 114, .6); font-weight: 600; box-shadow: var(--shadow-lg); animation: slideup .25s; }
 /* Q01: a toast with a button (Undo) */
 .toast.has-action { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .toast-action { background: none; border: 0; color: var(--gold); font: inherit; font-weight: 700; cursor: pointer; padding: 4px 8px; margin: -4px -8px -4px 0; border-radius: var(--radius-sm); }
-.toast-action:hover { text-decoration: underline; }
+@media (hover: hover) { .toast-action:hover { text-decoration: underline; } } /* UX5 */
 .fx-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 2900; }
 
 /* ============ Keyframes ============ */
-@keyframes bob { 50% { transform: translateY(-8px) rotate(-4deg); } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes slideup { from { transform: translateY(40px); opacity: 0; } }
 @keyframes pop { from { transform: scale(.3) rotate(-8deg); opacity: 0; } }
