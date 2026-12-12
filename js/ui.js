@@ -212,6 +212,32 @@ export const safeColor = (c, fallback = "#ff4f8b") => /^#[0-9a-f]{6}$/i.test(c |
 export const avatar = (p, size = "") =>
   `<span class="avatar ${size}" style="--c:${safeColor(p?.color, "#cccccc")}">${esc(p?.avatar || "🙂")}</span>`;
 
+/** D1: a rubber-ink status stamp (`.stamp.stamp-<key>`; styles in css/styles.css "Stamps").
+ *  `label` is the status's text from STATUSES; its leading emoji is dropped, since a stamp
+ *  is ink and words. An unknown or empty status gives "" (never an empty chip). */
+export function stampHTML(key, label, { large = false } = {}) {
+  if (!label || !/^[a-z]+$/.test(key || "")) return "";
+  const words = String(label).replace(/^[^\p{L}\p{N}]+/u, "").trim();
+  return words ? `<span class="stamp stamp-${key}${large ? " stamp-lg" : ""}">${esc(words)}</span>` : "";
+}
+
+/** D1: the colours a pin or avatar picker offers: muted inks that suit the paper.
+ *  Saved colours outside this list are kept as they are (never remapped). */
+export const INK_COLOURS = [
+  ["#c8432f", "Stamp red"], ["#1d2b4f", "Ink navy"], ["#2f6d4f", "Stamp green"], ["#b8862b", "Ochre"],
+  ["#2d6e73", "Teal"], ["#6d3b5e", "Plum"], ["#a3542a", "Rust"], ["#5b6475", "Slate"],
+];
+/** D1: one named swatch button per ink colour; `current` (a saved colour) is marked chosen. */
+export const swatchesHTML = (current) => INK_COLOURS.map(([c, name]) => {
+  const on = c.toLowerCase() === String(current || "").toLowerCase();
+  return `<button type="button" class="swatch${on ? " on" : ""}" data-col="${c}" style="background:${c}" aria-label="${name}" aria-pressed="${on}"></button>`;
+}).join("");
+/** D1: mark the chosen swatch (class and aria-pressed) among `buttons`. */
+export const pickSwatch = (buttons, chosen) => buttons.forEach(x => {
+  x.classList.toggle("on", x === chosen);
+  x.setAttribute("aria-pressed", String(x === chosen));
+});
+
 /** Clickable star rating input. Calls onChange(n). */
 export function ratingInput(el, value, onChange) {
   const draw = () => {

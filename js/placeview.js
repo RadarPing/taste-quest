@@ -1,7 +1,7 @@
 // P02: someone's place, read-only: everything about it and its full visit history with
 // photos, but no edit, delete or log-visit controls. On a friend's place, "📌 Want to try"
 // copies it into your own diary.
-import { esc, openModal, toast, stars, priceTag, fmtDate, safeUrl, safeColor, busy, own } from "./ui.js";
+import { esc, openModal, toast, stars, priceTag, fmtDate, safeUrl, safeColor, busy, own, stampHTML } from "./ui.js";
 import { CATEGORIES, STATUSES, matchCategory } from "./food.js";
 import { thumbsHTML, wireThumbs } from "./photos.js";
 
@@ -43,7 +43,7 @@ export function showPlaceReadOnly(ctx, p) {
         <p class="muted" style="margin-top:0">${mineToo ? "Your destination, as friends see it." : `From ${esc(owner?.name || "a traveller")}'s Logbook.`}</p>
         <div class="meta" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
           ${priceTag(p.price)} ${stars(p.rating)} <span class="chip">${esc(p.category || "")}</span>
-          <span class="chip">${esc(own(STATUSES, p.status) || "")}</span> ${p.favorite ? `<span class="chip">💖 Favorite</span>` : ""}
+          ${stampHTML(p.status, own(STATUSES, p.status))} ${p.favorite ? `<span class="chip">💖 Favorite</span>` : ""}
         </div>
         ${p.address ? `<p>📍 ${esc(p.address)} · <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${q}">Directions ↗</a></p>` : ""}
         ${safeUrl(p.website) ? `<p>🔗 <a target="_blank" rel="noopener" href="${esc(safeUrl(p.website))}">${esc(p.website)}</a></p>` : ""}

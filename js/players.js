@@ -1,6 +1,6 @@
 // Travellers (F09; was Players): the Departures board (shared feed), a list of travellers (F08: no
 // leaderboard), and read-only passport pages.
-import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, fmtStamp, safeColor, own, clickable, openModal, toast, busy } from "./ui.js";
+import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, fmtStamp, safeColor, own, clickable, openModal, toast, busy, stampHTML } from "./ui.js";
 import { iconHTML } from "./fx.js";
 import { thumbsHTML, wireThumbs } from "./photos.js";
 import { CATEGORIES, STATUSES } from "./food.js";
@@ -240,7 +240,7 @@ export async function renderPlayer(view, ctx, id) {
       <article class="card place-card" data-pp="${esc(x.id)}" style="--c:${safeColor(x.color)}">
         ${x.favorite ? `<span class="fav">💖</span>` : ""}
         <h3><span>${esc(x.emoji || own(CATEGORIES, x.category) || "📍")}</span>${esc(x.name)}</h3>
-        <div class="meta">${priceTag(x.price)} ${stars(x.rating)} <span class="chip">${esc(own(STATUSES, x.status) || "")}</span></div>
+        <div class="meta">${priceTag(x.price)} ${stars(x.rating)} ${stampHTML(x.status, own(STATUSES, x.status))}</div>
         ${x.address ? `<div class="addr">📍 ${esc(x.address)}</div>` : ""}
         ${x.notes ? `<div class="muted" style="font-size:.9rem">${esc(x.notes)}</div>` : ""}
         ${(x.visits || []).slice(-2).reverse().map(v => `<div class="visit"><div class="when">${fmtDate(v.date)} ${v.rating ? stars(v.rating) : ""}</div>${v.dish ? `🍴 ${esc(v.dish)}` : ""} ${v.note ? `<span class="muted">${esc(v.note)}</span>` : ""}<div class="visit-photos" data-pid="${esc(x.id)}" data-vid="${esc(v.id)}"></div></div>`).join("")}

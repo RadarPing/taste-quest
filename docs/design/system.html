@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>My Town · design system (D1)</title>
+<!-- Serve the repo root over http (python -m http.server 5173) and open /docs/design/system.html:
+     the page uses the app's own css/styles.css and js/icons.js, so it always shows the live tokens. -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,800;1,9..144,600&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../../css/styles.css" />
+<style>
+  /* Demo-page layout only; every colour, font and component comes from css/styles.css. */
+  body { padding: 24px 16px 48px; }
+  .sys-intro { max-width: 1240px; margin: 0 auto 20px; }
+  .sys-intro p { max-width: 70ch; color: var(--ink-2); }
+  .sys-cols { max-width: 1240px; margin: 0 auto; display: grid; gap: 20px; }
+  @media (min-width: 1000px) { .sys-cols { grid-template-columns: 1fr 1fr; } }
+  .sys-panel {
+    color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; min-width: 0;
+    background:
+      repeating-radial-gradient(ellipse at 50% -20%, transparent 0 9px, var(--security-line) 10px 11px),
+      repeating-linear-gradient(115deg, transparent 0 14px, var(--security-line) 15px 16px),
+      var(--paper);
+  }
+  .sys-panel > h2 { font-variant: small-caps; letter-spacing: .04em; }
+  .sys-panel section { margin-top: 22px; }
+  .sys-panel h3 { font-size: 1.1rem; margin-bottom: .6rem; }
+  .sys-tokens { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .sys-token { display: flex; gap: 8px; align-items: center; background: var(--page); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px; }
+  .sys-chip { width: 34px; height: 34px; border-radius: var(--radius); border: 1px solid var(--line-strong); flex: none; }
+  .sys-token code { font: 600 .7rem/1.3 var(--font-mono); display: block; overflow-wrap: anywhere; }
+  .sys-token small { font: 400 .68rem var(--font-mono); color: var(--ink-2); }
+  .sys-type > * { margin: 0 0 .6rem; }
+  .sys-display { font: 800 2.4rem/1.05 var(--font-display); font-variant: small-caps; letter-spacing: .04em; }
+  .sys-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .sys-demo-focus { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--ink); }
+  .sys-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .sys-icon { display: grid; justify-items: center; gap: 6px; padding: 10px 4px; background: var(--page); border: 1px solid var(--line); border-radius: var(--radius); }
+  .sys-icon .icon { width: 24px; height: 24px; }
+  .sys-icon span { font: 400 .66rem var(--font-mono); color: var(--ink-2); text-align: center; overflow-wrap: anywhere; }
+  .sys-swatch-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 4px 10px; font: 400 .72rem var(--font-mono); color: var(--ink-2); }
+  .sys-lg-stamps { display: flex; flex-wrap: wrap; gap: 22px; align-items: center; padding: 10px 4px; }
+  .sys-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+</style>
+</head>
+<body>
+  <header class="sys-intro">
+    <p class="kicker">My Town · D1</p>
+    <h1>Design system: Stamped passport</h1>
+    <p>Every token, type style, button, stamp, icon and picker colour, drawn from the app's own <code>css/styles.css</code> and <code>js/icons.js</code>. The left panel is light (visa pages), the right is dark (the navy passport cover), whatever your system setting.</p>
+  </header>
+  <div class="sys-cols" id="cols"></div>
+
+<script type="module">
+  import { icon, ICONS } from "../../js/icons.js";
+  import { stampHTML, swatchesHTML, INK_COLOURS, esc } from "../../js/ui.js";
+
+  // Copy the two token sets out of styles.css (the base :root and the dark media rule) into
+  // .sys-light and .sys-dark classes, so both show side by side whatever the OS setting.
+  const rootRules = [], darkRules = [];
+  for (const sheet of document.styleSheets) {
+    let rules; try { rules = sheet.cssRules; } catch { continue; }
+    for (const r of rules) {
+      if (r.selectorText === ":root") rootRules.push(r.style.cssText);
+      if (r.media && /prefers-color-scheme:\s*dark/.test(r.media.mediaText))
+        for (const inner of r.cssRules) if (inner.selectorText === ":root") darkRules.push(inner.style.cssText);
+    }
+  }
+  const style = document.createElement("style");
+  style.textContent = `.sys-light { ${rootRules.join(" ")} } .sys-dark { ${rootRules.join(" ")} ${darkRules.join(" ")} }`;
+  document.head.append(style);
+
+  const TOKENS = [
+    ["--paper", "page background"], ["--paper-2", "sunken paper"], ["--page", "cards"], ["--field", "inputs"],
+    ["--ink", "text"], ["--ink-2", "quiet text"], ["--line", "rules"], ["--line-strong", "edges"],
+    ["--stamp-red", "brand red, fills"], ["--stamp-red-ink", "red text, stamps"], ["--stamp-green", "green fills"],
+    ["--stamp-green-ink", "green text, stamps"], ["--stamp-navy-ink", "navy stamp"], ["--gold", "gold foil, focus"],
+    ["--navy", "cover"], ["--cream", "text on fills"], ["--primary-bg", "primary fill"], ["--primary-ink", "primary text"],
+    ["--danger", "errors"],
+  ];
+  const STATUSES = { visited: "✅ Been there", wishlist: "📌 Want to try", regular: "🏠 Common destination", nope: "🚫 No return ticket" };
+
+  const panel = (cls, title) => `
+    <div class="sys-panel ${cls}" data-panel>
+      <h2>${title}</h2>
+      <section><h3>Colour tokens</h3><div class="sys-tokens">${TOKENS.map(([t, use]) => `
+        <div class="sys-token"><span class="sys-chip" style="background:var(${t})"></span>
+          <div><code>${t}</code><small data-val="${t}"></small><br><small>${use}</small></div></div>`).join("")}</div></section>
+      <section class="sys-type"><h3>Type</h3>
+        <p class="sys-display">My Town</p>
+        <h2 style="margin:0 0 .4rem">Heading: Veracruz All Natural</h2>
+        <h3 style="margin:0 0 .4rem">Card name: Ramen Tatsu-Ya</h3>
+        <p>Body (IBM Plex Sans): Bring a chair. Get there at 7, and the line moves faster than it looks.</p>
+        <p class="ink-note">“Migas taco. That's it. That's the note.”</p>
+        <p class="kicker">Mono label · Dec 11, 2026</p>
+        <div class="stats" style="max-width:360px"><div class="stat"><b>12</b><span>Destinations</span></div><div class="stat"><b>31</b><span>Visits</span></div></div>
+      </section>
+      <section><h3>Buttons</h3><div class="sys-row">
+        <button class="btn btn-primary">Save</button>
+        <button class="btn btn-add">＋ Add a destination</button>
+        <button class="btn btn-danger">Delete</button>
+        <button class="btn">Cancel</button>
+        <button class="btn btn-ghost">Clear filters</button>
+        <button class="btn btn-blue">＋ Log visit</button>
+        <button class="btn btn-primary sys-demo-focus">Focused</button>
+        <button class="btn btn-sm">Small</button>
+      </div>
+      <div class="sys-row" style="margin-top:10px"><span class="badge">Demo mode</span><span class="chip">#tacos</span><span class="price">$$<span class="off">$$</span></span><span class="stars">★★★★☆</span></div></section>
+      <section><h3>Stamps</h3>
+        <div class="card"><h3 style="margin:0 0 6px">Small, in a card's meta row</h3>
+          <div class="sys-meta">${Object.entries(STATUSES).map(([k, v]) => stampHTML(k, v)).join("")}</div></div>
+        <div class="sys-lg-stamps card" style="margin-top:10px">${Object.entries(STATUSES).map(([k, v]) => stampHTML(k, v, { large: true })).join("")}</div>
+      </section>
+      <section><h3>Icons (Lucide, 1.75 px stroke)</h3><div class="sys-icons">${Object.keys(ICONS).map(n => `
+        <div class="sys-icon">${icon(n)}<span>${esc(n)}</span></div>`).join("")}</div></section>
+      <section><h3>Colour picker (pins and avatars)</h3>
+        <div class="swatches">${swatchesHTML(INK_COLOURS[0][0])}</div>
+        <div class="sys-swatch-names">${INK_COLOURS.map(([c, n]) => `<span>${esc(n)} ${c}</span>`).join("")}</div>
+      </section>
+    </div>`;
+
+  document.querySelector("#cols").innerHTML = panel("sys-light", "Light · visa pages") + panel("sys-dark", "Dark · passport cover");
+  for (const p of document.querySelectorAll("[data-panel]")) {
+    const cs = getComputedStyle(p);
+    p.querySelectorAll("[data-val]").forEach(e => { e.textContent = cs.getPropertyValue(e.dataset.val).trim(); });
+  }
+</script>
+</body>
+</html>

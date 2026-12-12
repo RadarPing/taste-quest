@@ -3881,6 +3881,179 @@ def _(h: Harness):
 
 
 
+# ---- D1 --------------------------------------------------------------------- #
+
+D1_STATUSES = {"visited": "Been there", "wishlist": "Want to try", "regular": "Common destination", "nope": "No return ticket"}
+
+
+def _rgba(s: str) -> tuple[float, float, float, float]:
+    m = re.match(r"rgba?\(([^)]+)\)", s.strip())
+    if not m:
+        raise AssertionError(f"can't read colour {s!r}")
+    parts = [float(x) for x in re.split(r"[ ,/]+", m.group(1).strip()) if x]
+    return (parts[0], parts[1], parts[2], parts[3] if len(parts) > 3 else 1.0)
+
+
+def _over(fg: tuple, bg: tuple, opacity: float = 1.0) -> tuple:
+    """fg (with its own alpha times the element's opacity) painted over an opaque bg."""
+    a = fg[3] * opacity
+    return tuple(fg[i] * a + bg[i] * (1 - a) for i in range(3)) + (1.0,)
+
+
+def _lum(c: tuple) -> float:
+    ch = [v / 255 for v in c[:3]]
+    ch = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in ch]
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+
+
+def contrast(fg: str | tuple, bg: str | tuple) -> float:
+    b = _rgba(bg) if isinstance(bg, str) else bg
+    f = _rgba(fg) if isinstance(fg, str) else fg
+    f = _over(f, b)
+    hi, lo = sorted((_lum(f), _lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+D1_COLOURS = """() => {
+  const probe = (prop, v, parent = document.body) => { const d = document.createElement('div'); d.style[prop] = v; parent.append(d);
+    const c = getComputedStyle(d)[prop]; d.remove(); return c; };
+  const t = {}; for (const n of ['--ink', '--ink-2', '--page', '--paper']) t[n] = probe('color', `var(${n})`);
+  const btn = (cls) => { const b = document.createElement('button'); b.className = cls; b.textContent = 'Test';
+    document.querySelector('#view').append(b); const s = getComputedStyle(b); const r = [s.color, s.backgroundColor]; b.remove(); return r; };
+  const add = document.querySelector('#add-place'), as = add && getComputedStyle(add);
+  const stamps = [...document.querySelectorAll('.place-card .stamp')].map(e => { const s = getComputedStyle(e);
+    return { cls: e.className, color: s.color, opacity: +s.opacity, px: parseFloat(s.fontSize),
+             bg: getComputedStyle(e.closest('.place-card')).backgroundColor }; });
+  return { t, primary: btn('btn btn-primary'), danger: btn('btn btn-danger'), add: as && [as.color, as.backgroundColor], stamps };
+}"""
+
+
+@test("D1 every status shows its stamp")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Stamper")
+    for k in D1_STATUSES:
+        add_place(p, f"Stamp {k}", status=k)
+    add_place(p, "Stamp unknown", status="bogus")
+    add_place(p, "Stamp blank", status="")
+    list_mode(p); reload(p)
+    p.wait_for_selector(".place-card")
+    for k, label in D1_STATUSES.items():
+        st = p.locator(f".place-card:has-text('Stamp {k}') .stamp")
+        check(st.count() == 1, f"{k}: {st.count()} stamps")
+        cls = (st.get_attribute("class") or "").split()
+        check(f"stamp-{k}" in cls, f"{k}: stamp classes {cls}")
+        check(label in (st.text_content() or ""), f"{k}: stamp reads {st.text_content()!r}")  # the words, not the CSS capitals
+    for name in ("Stamp unknown", "Stamp blank"):
+        card = p.locator(f".place-card:has-text('{name}')")
+        check(card.locator(".stamp").count() == 0, f"{name} has a stamp")
+        empty = card.locator(".chip, .stamp").evaluate_all("els => els.filter(e => !e.textContent.trim()).length")
+        check(empty == 0, f"{name} has {empty} empty chips")
+    # A friend's passport uses the same stamp (Maya's Franklin Barbecue is Want to try)
+    go(p, "#/player/demo-maya")
+    p.wait_for_selector(".place-card:has-text('Franklin Barbecue')")
+    st = p.locator(".place-card:has-text('Franklin Barbecue') .stamp.stamp-wishlist")
+    check(st.count() == 1 and "Want to try" in (st.text_content() or ""), "Maya's Franklin Barbecue has no Want to try stamp")
+
+
+@test("D1 only the three passport fonts load")
+def _(h: Harness):
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    links = re.findall(r'href="(https://fonts\.googleapis\.com/css2[^"]*)"', html)
+    check(len(links) == 1, f"{len(links)} Google Fonts links")
+    fams = sorted(re.findall(r"family=([^:&]+)", links[0]))
+    check(fams == ["Fraunces", "IBM+Plex+Mono", "IBM+Plex+Sans"], f"families: {fams}")
+    for bad in ("Baloo", "Nunito", "Oswald", "Space+Mono", "Space Mono"):
+        check(bad not in html, f"index.html still mentions {bad}")
+    css = (ROOT / "css" / "styles.css").read_text(encoding="utf-8")
+    for bad in ("Baloo", "Nunito", "Oswald", "Space Mono"):
+        check(bad not in css, f"styles.css still mentions {bad}")
+
+
+@test("D1 text contrast is at least 4.5:1, light and dark")
+def _(h: Harness):
+    for scheme in ("light", "dark"):
+        p = h.page(color_scheme=scheme)
+        h.signup(p, name="Reader")
+        for k in D1_STATUSES:
+            add_place(p, f"Ink {k}", status=k)
+        list_mode(p); reload(p)
+        p.wait_for_selector(".place-card .stamp")
+        c = p.evaluate(D1_COLOURS)
+        t = c["t"]
+        pairs = [("--ink on --page", t["--ink"], t["--page"]), ("--ink on --paper", t["--ink"], t["--paper"]),
+                 ("--ink-2 on --page", t["--ink-2"], t["--page"]), ("--ink-2 on --paper", t["--ink-2"], t["--paper"]),
+                 ("primary button", *c["primary"]), ("danger button", *c["danger"]), ("add button", *c["add"])]
+        for name, fg, bg in pairs:
+            r = contrast(fg, bg)
+            check(r >= 4.5, f"{scheme}: {name} is {r:.2f}:1 ({fg} on {bg})")
+        check(len(c["stamps"]) == 4, f"{scheme}: {len(c['stamps'])} stamps")
+        for s in c["stamps"]:
+            bg = _rgba(s["bg"])
+            fg = _over(_rgba(s["color"]), bg, s["opacity"])
+            r = contrast(fg, bg)
+            check(r >= 4.5, f"{scheme}: {s['cls']} text is {r:.2f}:1 ({s['color']} at opacity {s['opacity']} on {s['bg']})")
+
+
+D1_ROUTES = ["#/wishlist", "#/achievements", "#/players", "#/player/demo-maya", "#/me"]
+
+
+@test("D1 no sideways scroll at 320 px, light and dark")
+def _(h: Harness):
+    width = "[document.documentElement.scrollWidth, innerWidth]"
+    for scheme in ("light", "dark"):
+        p = h.page(color_scheme=scheme, viewport={"width": 320, "height": 640})
+        h.open(p)
+        p.wait_for_selector("#auth-screen:not([hidden])")
+        w = p.evaluate(width)
+        check(w[0] <= w[1], f"{scheme} sign-in: {w[0]} px wide in a {w[1]} px window")
+        h.signup(p, name="Narrowest")
+        add_place(p, "A Very Long Destination Name That Keeps Going", status="regular", tags=["date night", "cheap eats"],
+                  address="12345 Extraordinarily Long Boulevard Name, Austin, Texas")
+        p.wait_for_selector("#food-map")
+        w = p.evaluate(width)
+        check(w[0] <= w[1], f"{scheme} #/food map: {w[0]} px wide in a {w[1]} px window")
+        list_mode(p); reload(p)
+        p.wait_for_selector(".place-card")
+        w = p.evaluate(width)
+        check(w[0] <= w[1], f"{scheme} #/food list: {w[0]} px wide in a {w[1]} px window")
+        for route in D1_ROUTES:
+            go(p, route)
+            p.wait_for_timeout(250)
+            w = p.evaluate(width)
+            check(w[0] <= w[1], f"{scheme} {route}: {w[0]} px wide in a {w[1]} px window")
+
+
+@test("D1 colour swatches are named, and a colour that isn't offered still shows")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    add_place(p, "Old Pink", color="#ff4f8b")
+    list_mode(p); reload(p)
+    p.wait_for_selector(".place-card:has-text('Old Pink')")
+    style = p.get_attribute(".place-card:has-text('Old Pink')", "style") or ""
+    check("#ff4f8b" in style, f"saved colour was changed: {style!r}")
+    hexy = re.compile(r"#?[0-9a-f]{3,8}", re.I)
+
+    def swatches(sel):
+        got = p.eval_on_selector_all(sel, "els => els.map(e => [e.getAttribute('aria-label'), e.dataset.col])")
+        check(len(got) >= 6, f"{sel}: only {len(got)} swatches")
+        bad = [g for g in got if not (g[0] or "").strip() or hexy.fullmatch(g[0].strip())]
+        check(not bad, f"{sel}: unnamed swatches {bad}")
+        check(len({g[0] for g in got}) == len(got), f"{sel}: names repeat {got}")
+        check("#ff4f8b" not in [g[1] for g in got], f"{sel}: still offers the old candy pink")
+        return got
+
+    open_add_place(p)
+    swatches("#place-form [data-col]")
+    p.click("#place-form [data-cancel]")
+    p.evaluate("async () => { await tq.store.saveProfile(tq.user.uid, { color: '#ff4f8b' }); tq.profile.color = '#ff4f8b'; }")
+    go(p, "#/me"); p.wait_for_selector("#me-form")
+    swatches("#me-form [data-col]")
+    check(p.input_value("#me-form [name=color]") == "#ff4f8b", "the custom colour input lost the saved colour")
+
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #

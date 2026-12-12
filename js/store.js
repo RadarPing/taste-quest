@@ -428,7 +428,7 @@ class FirebaseStore {
 
 export function defaultProfile(id, name) {
   const avatars = ["🐻", "🐼", "🦄", "🐸", "🐯", "🐧", "🦁", "🐨", "🐵", "🦖"];
-  const colors = ["#ff4f8b", "#ff8a3d", "#2ec4a0", "#3d8bff", "#8b5cf6", "#ffc93c"];
+  const colors = ["#c8432f", "#1d2b4f", "#2f6d4f", "#b8862b", "#2d6e73", "#6d3b5e", "#a3542a", "#5b6475"]; // D1: the ink palette (INK_COLOURS in ui.js)
   return {
     id,
     // S01: the rules allow 1–30 characters; an email's first part can be longer.

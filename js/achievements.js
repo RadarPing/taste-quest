@@ -129,7 +129,7 @@ export async function renderAchievements(view, ctx) {
         <option value="created">Newest</option><option value="due">Landing time</option>
         <option value="title">A–Z</option><option value="unlocked">Completed date</option>
       </select>
-      <button class="btn btn-primary" id="a-new">＋ New trip</button>
+      <button class="btn btn-add" id="a-new">＋ New trip</button>
     </div>
     <div id="a-list"></div>`;
 

@@ -1,6 +1,6 @@
 // App shell: auth screen, collapsible menu, hash routing, profile editing.
 import { createStore } from "./store.js";
-import { $, $$, esc, toast, avatar, closeAllModals, confirmBox, onSave, busy, friendlyAuthError, firstGraphemes, limitGraphemes, own } from "./ui.js";
+import { $, $$, esc, toast, avatar, closeAllModals, confirmBox, onSave, busy, friendlyAuthError, firstGraphemes, limitGraphemes, own, swatchesHTML, pickSwatch } from "./ui.js";
 import { renderFood } from "./food.js";
 import { renderAchievements, setDueBadge } from "./achievements.js";
 import { renderPlayers, renderPlayer } from "./players.js";
@@ -261,7 +261,6 @@ window.addEventListener("beforeunload", (e) => {
 
 /* ---------------- My passport (F09; was My profile) ---------------- */
 const AVATARS = ["🐻", "🐼", "🦄", "🐸", "🐯", "🐧", "🦁", "🐨", "🐵", "🦖", "🦊", "🐙", "🐝", "🦉", "🐳", "👽", "🤖", "🍕", "🌮", "🍣", "🧁", "🍩", "🔥", "⭐"];
-const COLORS = ["#ff4f8b", "#ff8a3d", "#ffc93c", "#2ec4a0", "#3d8bff", "#8b5cf6", "#e5484d", "#14b8a6"];
 
 function renderMe(view) {
   const p = { ...ctx.profile };
@@ -279,7 +278,7 @@ function renderMe(view) {
           <input name="avatarCustom" placeholder="…or type/paste any emoji" />
         </div>
         <div class="field">Color
-          <div class="swatches">${COLORS.map(c => `<button type="button" class="swatch ${c === p.color ? "on" : ""}" data-col="${c}" style="background:${c}" aria-label="${c}"></button>`).join("")}
+          <div class="swatches">${swatchesHTML(p.color)}
           <input type="color" name="color" value="${esc(p.color)}" style="width:52px" /></div>
         </div>
         <div class="modal-foot">
@@ -298,7 +297,7 @@ function renderMe(view) {
   $("[name=avatarCustom]", view).addEventListener("input", (e) => { const v = firstGraphemes(e.target.value, 1); if (v) { p.avatar = v; preview(); } });
   $$("[data-col]", view).forEach(b => b.onclick = () => {
     p.color = b.dataset.col; $("[name=color]", view).value = p.color;
-    $$("[data-col]", view).forEach(x => x.classList.toggle("on", x === b)); preview();
+    pickSwatch($$("[data-col]", view), b); preview();
   });
   $("[name=color]", view).oninput = (e) => { p.color = e.target.value; preview(); };
   // Q09: unsaved changes = the form, avatar or color differ from when the page opened (or was last saved)

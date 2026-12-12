@@ -1,6 +1,6 @@
 // Food Map: a little database of food places (destinations, F09) with a map view,
 // a list view (the Logbook, with grouping), filters, and a visit history per place.
-import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, today, ratingInput, priceInput, safeColor, busy, onSave, firstGraphemes, limitGraphemes, safeUrl, clickable } from "./ui.js";
+import { $, $$, esc, toast, openModal, confirmBox, stars, priceTag, fmtDate, today, ratingInput, priceInput, safeColor, busy, onSave, firstGraphemes, limitGraphemes, safeUrl, clickable, own, stampHTML, INK_COLOURS, swatchesHTML, pickSwatch } from "./ui.js";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./config.js";
 import { checkTracked } from "./achievements.js";
 import { MAX_PHOTOS, shrinkPhoto, thumbsHTML, wireThumbs } from "./photos.js";
@@ -16,7 +16,7 @@ export const STATUSES = { visited: "✅ Been there", wishlist: "📌 Want to try
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // W1: real plurals ("1 visit", "3 visits"), never "visit(s)"
 const visitWord = (n) => count(n, "visit", "visits");
-const PIN_COLORS = ["#ff4f8b", "#ff8a3d", "#ffc93c", "#2ec4a0", "#3d8bff", "#8b5cf6", "#e5484d", "#14b8a6"];
+const PIN_COLORS = INK_COLOURS.map(([c]) => c); // D1: muted inks (names in ui.js)
 
 const pref = (k, d) => { try { return localStorage.getItem("tq-food-" + k) ?? d; } catch { return d; } };
 const setPref = (k, v) => { try { localStorage.setItem("tq-food-" + k, v); } catch { /* ignore */ } };
@@ -81,7 +81,7 @@ export async function renderFood(view, ctx) {
       </div>
       <input class="grow" type="search" id="f-q" aria-label="Search destinations" placeholder="Search name, address, notes, dishes…" />
       <button class="btn" id="f-toggle">⚙️ Filters <span id="f-count" class="badge" hidden></span></button>
-      <button class="btn btn-primary" id="add-place">＋ Add a destination</button>
+      <button class="btn btn-add" id="add-place">＋ Add a destination</button>
     </div>
     <div class="filters" id="filters" hidden>
       <label class="field">Category<select id="f-category"></select></label>
@@ -251,7 +251,7 @@ export async function renderFood(view, ctx) {
     return `<article class="card place-card" data-id="${esc(p.id)}" style="--c:${safeColor(p.color)}">
       ${p.favorite ? `<span class="fav">💖</span>` : ""}
       <h3><span>${esc(p.emoji || CATEGORIES[p.category] || "📍")}</span>${esc(p.name)}</h3>
-      <div class="meta">${priceTag(p.price)} ${stars(p.rating)} <span class="chip">${esc(STATUSES[p.status] || "")}</span></div>
+      <div class="meta">${priceTag(p.price)} ${stars(p.rating)} ${stampHTML(p.status, own(STATUSES, p.status))}</div>
       ${p.address ? `<div class="addr">📍 ${esc(p.address)}</div>` : ""}
       ${p.notes ? `<div class="muted" style="font-size:.9rem">${esc(p.notes.slice(0, 110))}${p.notes.length > 110 ? "…" : ""}</div>` : ""}
       <div class="meta">${(p.tags || []).map(t => `<span class="chip">#${esc(t)}</span>`).join("")}</div>
@@ -261,7 +261,7 @@ export async function renderFood(view, ctx) {
 
   function drawList(body, list) {
     if (!places.length) {
-      body.innerHTML = `<div class="empty"><div class="big">🍽️</div><p>No destinations yet. Add your first one!</p><button class="btn btn-primary" id="empty-add">＋ Add a destination</button></div>`;
+      body.innerHTML = `<div class="empty"><div class="big">🍽️</div><p>No destinations yet. Add your first one!</p><button class="btn btn-add" id="empty-add">＋ Add a destination</button></div>`;
       $("#empty-add").onclick = () => editPlace(null);
       return;
     }
@@ -383,7 +383,7 @@ export async function renderFood(view, ctx) {
           ${p.notes ? `<h3 class="section-title">📝 Notes</h3><p style="white-space:pre-wrap">${esc(p.notes)}</p>` : ""}
           ${p.private ? `<p class="muted private-note">🔒 Only me: your notes and amounts spent here are private.</p>` : ""}
           <h3 class="section-title">📖 History <span class="badge">${visitWord(visits.length)} · $${Math.round(spent)}</span></h3>
-          <form id="visit-form" class="card" style="background:var(--bg-2);box-shadow:none">
+          <form id="visit-form" class="card" style="background:var(--paper-2);box-shadow:none">
             <div class="row">
               <label class="field">Date<input type="date" name="date" value="${today()}" required /></label>
               <label class="field">Spent ($)<input type="number" name="spent" min="0" step="0.01" placeholder="0" /></label>
@@ -601,7 +601,7 @@ export async function renderFood(view, ctx) {
             </div>
             <div class="row">
               <label class="field">Pin emoji<input name="emoji" value="${esc(p.emoji)}" placeholder="${esc(CATEGORIES[p.category] || "📍")}" /></label>
-              <div class="field">Pin color<div class="swatches" style="margin:0">${PIN_COLORS.map(c => `<button type="button" class="swatch ${c === p.color ? "on" : ""}" data-col="${c}" style="background:${c}"></button>`).join("")}</div></div>
+              <div class="field">Pin color<div class="swatches" style="margin:0">${swatchesHTML(p.color)}</div></div>
             </div>
             <label class="field">Tags <span class="muted" style="font-weight:600">(comma separated — they become your lists)</span><input name="tags" value="${esc((p.tags || []).join(", "))}" placeholder="date night, cheap eats, patio" /></label>
             <div class="row">
@@ -615,7 +615,7 @@ export async function renderFood(view, ctx) {
           </form>`;
         priceInput($("#pe-price", body), p.price, v => p.price = v);
         ratingInput($("#pe-rating", body), p.rating, v => p.rating = v);
-        $$("[data-col]", body).forEach(b => b.onclick = () => { p.color = b.dataset.col; $$("[data-col]", body).forEach(x => x.classList.toggle("on", x === b)); });
+        $$("[data-col]", body).forEach(b => b.onclick = () => { p.color = b.dataset.col; pickSwatch($$("[data-col]", body), b); });
         $("[name=category]", body).oninput = (e) => { $("[name=emoji]", body).placeholder = CATEGORIES[e.target.value] || "📍"; };
         $("[data-cancel]", body).onclick = close;
 
