@@ -8,7 +8,7 @@ export const ANIMATIONS = {
   fireworks: { label: "🎆 Fireworks",     particles: "fireworks" },
   emojiRain: { label: "🌧️ Emoji rain",    particles: "emoji" },
   starburst: { label: "✨ Star burst",     particles: "stars" },
-  spin:      { label: "🌀 Trophy spin",   particles: "stars", cls: "anim-spin" },
+  spin:      { label: "🌀 Patch spin",    particles: "stars", cls: "anim-spin" }, // W1: was "Trophy spin"
   rainbow:   { label: "🌈 Rainbow",       particles: "confetti", cls: "anim-rainbow" },
   shake:     { label: "⚡ Shake & glow",  particles: "stars", cls: "anim-shake" },
   levelup:   { label: "🚀 Takeoff",       particles: "fireworks", cls: "anim-levelup" }, // F09: label only; the key stays

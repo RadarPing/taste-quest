@@ -98,7 +98,7 @@ export async function renderWishlist(view, ctx) {
 
   function remove(btn, p) {
     return busy(btn, async () => {
-      if (!(await confirmBox(`Remove “${p.name}” from your Wishlist?`))) { if (btn.isConnected) setTimeout(() => btn.focus(), 0); return; }
+      if (!(await confirmBox(`Remove “${p.name}” from your Wishlist?`, "Remove"))) { if (btn.isConnected) setTimeout(() => btn.focus(), 0); return; }
       const at = indexOf(p);
       await deletePlace(store, user.uid, p);
       if (!(await reload())) return;

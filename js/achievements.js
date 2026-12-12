@@ -1,6 +1,6 @@
 // Trips (was Achievements; F09): a to-do list where each item has a custom-designed patch
 // and a celebration animation when the trip is complete. Code names still say achievement.
-import { $, $$, esc, toast, openModal, confirmBox, fmtDate, today, localDate, onSave, firstGraphemes, limitGraphemes } from "./ui.js";
+import { $, $$, esc, toast, openModal, confirmBox, fmtDate, fmtStamp, today, localDate, onSave, firstGraphemes, limitGraphemes } from "./ui.js";
 import { ANIMATIONS, SHAPES, iconHTML, celebrate, particles } from "./fx.js";
 
 const EMOJIS = ["🏆", "🥇", "⭐", "🔥", "💎", "👑", "🎯", "🚀", "🌮", "🍕", "🍣", "🍜", "🍔", "🌶️", "🍩", "🧁", "☕", "🍺", "🥑", "🍳", "🗺️", "🚶", "🏃", "💪", "📚", "🎨", "🎸", "🌱", "🧠", "❤️", "🐉", "🦄"];
@@ -8,13 +8,16 @@ const GRADIENTS = [
   ["#ff4f8b", "#ffc93c"], ["#ff8a3d", "#ffc93c"], ["#2ec4a0", "#3d8bff"], ["#3d8bff", "#8b5cf6"],
   ["#8b5cf6", "#ff4f8b"], ["#e5484d", "#ff8a3d"], ["#14b8a6", "#a3e635"], ["#334155", "#64748b"], ["#fbbf24", "#f59e0b"],
 ];
-const CATS = ["Food", "Adventure", "Health", "Social", "Skills", "Creative", "Life"];
+// W1 (Dan, 2026-12-11): food and travel categories. A trip saved with an older one (Adventure,
+// Health…) keeps it: the filter and the editor also offer every category the trips already use.
+const CATS = ["Food", "Drinks & coffee", "Explore", "With friends", "Cook at home", "Other"];
+// W1 (Dan, 2026-12-11): the starter trips in travel words
 const TEMPLATES = [
-  { title: "Taco Tour", description: "Try 10 different taco spots.", category: "Food", points: 50, steps: [], icon: { emoji: "🌮", shape: "hexagon", bg1: "#ff8a3d", bg2: "#ffc93c" }, animation: "emojiRain" },
-  { title: "Spice Lord", description: "Finish the hottest thing on a menu.", category: "Food", points: 25, icon: { emoji: "🌶️", shape: "shield", bg1: "#e5484d", bg2: "#ff8a3d" }, animation: "shake" },
-  { title: "Breakfast Club", description: "Log 5 breakfast spots.", category: "Food", points: 20, icon: { emoji: "🍳", shape: "circle", bg1: "#fbbf24", bg2: "#f59e0b" }, animation: "confetti" },
-  { title: "Explorer", description: "Eat in 3 different neighborhoods in one week.", category: "Adventure", points: 30, steps: ["Neighborhood 1", "Neighborhood 2", "Neighborhood 3"], icon: { emoji: "🗺️", shape: "diamond", bg1: "#2ec4a0", bg2: "#3d8bff" }, animation: "fireworks" },
-  { title: "Home Chef", description: "Cook a dish you've only had at a restaurant.", category: "Skills", points: 25, icon: { emoji: "🧑‍🍳", shape: "star", bg1: "#8b5cf6", bg2: "#ff4f8b" }, animation: "starburst" },
+  { title: "Taco Trail", description: "Try 10 different taco destinations.", category: "Food", points: 50, steps: [], icon: { emoji: "🌮", shape: "hexagon", bg1: "#ff8a3d", bg2: "#ffc93c" }, animation: "emojiRain" },
+  { title: "Hot Route", description: "Finish the hottest thing on a menu.", category: "Food", points: 25, icon: { emoji: "🌶️", shape: "shield", bg1: "#e5484d", bg2: "#ff8a3d" }, animation: "shake" },
+  { title: "Early Departure", description: "Log 5 breakfast destinations.", category: "Food", points: 20, icon: { emoji: "🍳", shape: "circle", bg1: "#fbbf24", bg2: "#f59e0b" }, animation: "confetti" },
+  { title: "Neighbourhood Hop", description: "Eat in 3 neighbourhoods in one week.", category: "Explore", points: 30, steps: ["Neighbourhood 1", "Neighbourhood 2", "Neighbourhood 3"], icon: { emoji: "🗺️", shape: "diamond", bg1: "#2ec4a0", bg2: "#3d8bff" }, animation: "fireworks" },
+  { title: "Home Port", description: "Cook a dish you've only had at a restaurant.", category: "Cook at home", points: 25, icon: { emoji: "🧑‍🍳", shape: "star", bg1: "#8b5cf6", bg2: "#ff4f8b" }, animation: "starburst" },
 ];
 
 // Q11: a step is { id, text, done }. Old data has plain strings, or objects with no id;
@@ -201,7 +204,7 @@ export async function renderAchievements(view, ctx) {
         ${a.description ? `<p class="desc">${esc(a.description)}</p>` : ""}
         <div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">
           ${a.category ? `<span class="chip">${esc(a.category)}</span>` : ""}
-          ${a.done ? `<span class="chip">✅ ${new Date(a.doneAt).toLocaleDateString()}</span>`
+          ${a.done ? `<span class="chip">✅ ${fmtStamp(a.doneAt)}</span>`
                    : a.dueDate ? `<span class="chip" style="${overdue ? "color:var(--danger)" : ""}">📅 ${fmtDate(a.dueDate)}</span>` : ""}
         </div>
         ${tracked ? `
@@ -291,7 +294,7 @@ export async function renderAchievements(view, ctx) {
             <label class="field">Title<input name="title" required maxlength="60" pattern=".*\\S.*" title="Can't be blank" value="${esc(a.title)}" placeholder="Eat at 5 food trucks" /></label>
             <label class="field">Description<input name="description" maxlength="160" value="${esc(a.description)}" placeholder="What does it take to complete?" /></label>
             <div class="row">
-              <label class="field">Category<input name="category" list="ach-cats" value="${esc(a.category)}" /><datalist id="ach-cats">${CATS.map(c => `<option value="${c}">`).join("")}</datalist></label>
+              <label class="field">Category<input name="category" list="ach-cats" value="${esc(a.category)}" /><datalist id="ach-cats">${[...new Set([...CATS, a.category, ...items.map(i => i.category)].filter(Boolean))].map(c => `<option value="${esc(c)}">`).join("")}</datalist></label>
               <label class="field">Landing time<input name="dueDate" type="date" value="${esc(a.dueDate || "")}" /></label>
             </div>
             <div class="field track-box">

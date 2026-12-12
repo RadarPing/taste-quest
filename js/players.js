@@ -1,6 +1,6 @@
 // Travellers (F09; was Players): the Departures board (shared feed), a list of travellers (F08: no
 // leaderboard), and read-only passport pages.
-import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, safeColor, own, clickable, openModal, toast, busy } from "./ui.js";
+import { $, $$, esc, timeAgo, avatar, stars, priceTag, fmtDate, fmtStamp, safeColor, own, clickable, openModal, toast, busy } from "./ui.js";
 import { iconHTML } from "./fx.js";
 import { thumbsHTML, wireThumbs } from "./photos.js";
 import { CATEGORIES, STATUSES } from "./food.js";
@@ -12,6 +12,7 @@ const OLD_POSTS = [
   [/^unlocked “(.*)”(?: \(\+-?\d+ pts\))?$/s, (m) => `completed the trip “${m[1]}” ✈️`],
   [/^set a new goal: “(.*)”$/s, (m) => `planned a new trip: “${m[1]}”`],
   [/^joined Taste Quest$/, () => "joined My Town"],
+  [/^logged a new spot: (.*)$/s, (m) => `added a destination: ${m[1]}`], // W1
 ];
 /** The text to show for a feed post, with retired words (points, unlocked…) reworded. */
 export function postText(text) {
@@ -180,14 +181,14 @@ export async function renderPlayer(view, ctx, id) {
       <div style="flex:1;min-width:180px">
         <h2>${esc(p.name)}</h2>
         ${p.bio ? `<p style="margin:.2rem 0">${esc(p.bio)}</p>` : ""}
-        <span class="muted" style="font-size:.85rem">Joined ${new Date(p.joinedAt || Date.now()).toLocaleDateString()}</span>
+        <span class="muted" style="font-size:.85rem">Joined ${fmtStamp(p.joinedAt || Date.now())}</span>
       </div>
       ${isMe ? `<a class="btn" href="#/me">✏️ Edit passport</a>` : ""}
     </div>
     <div class="stats">
       <div class="stat"><b>${unlocked.length}</b><span>${plural(unlocked.length, "trip complete", "trips complete")}</span></div>
       <div class="stat"><b>${places.length}</b><span>${plural(places.length, "destination", "destinations")}</span></div>
-      <div class="stat"><b>${visits}</b><span>visits</span></div>
+      <div class="stat"><b>${visits}</b><span>${plural(visits, "visit", "visits")}</span></div>
     </div>
 
     <h3 class="section-title">🎒 Souvenirs</h3>
@@ -269,7 +270,7 @@ export async function renderPlayer(view, ctx, id) {
         body.innerHTML = `<div class="trophy-detail" style="display:flex;gap:14px;align-items:center">
             ${iconHTML(a.icon, "", !a.done)}
             <div><p style="margin:0">${a.description ? esc(a.description) : `<span class="muted">No description.</span>`}</p>
-              <p class="muted" style="margin:.4rem 0 0">${a.done ? `✈️ Trip complete ${a.doneAt ? new Date(a.doneAt).toLocaleDateString() : ""}` : "Not complete yet"}</p></div></div>`;
+              <p class="muted" style="margin:.4rem 0 0">${a.done ? `✈️ Trip complete ${fmtStamp(a.doneAt)}` : "Not complete yet"}</p></div></div>`;
       },
     });
   }, `About ${achs.find(x => x.id === el.dataset.ach)?.title || "patch"}`));

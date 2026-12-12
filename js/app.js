@@ -31,7 +31,7 @@ const ctx = {
 /* ---------------- Auth screen ---------------- */
 let authMode = "login";
 $("#mode-note").innerHTML = store.mode === "local"
-  ? "🧪 <b>Local demo mode</b> — accounts live in this browser only. Add a Firebase config to go multiplayer (see README)."
+  ? "🧪 <b>Demo mode:</b> accounts live in this browser only." // W1: no developer talk on screen
   : "🌐 Online mode — your friends will see your activity.";
 
 $$("[data-auth-tab]").forEach(btn => btn.onclick = () => {
@@ -168,7 +168,7 @@ window.addEventListener("tq-sync", e => {
     queuedNote = Date.now();
     toast("📶 Saved on this device. It'll sync when you're back online.", 5000);
   } else if (state === "failed") {
-    toast("⚠️ A change you made offline couldn't be saved. Please check it and try again.", 8000);
+    toast("⚠️ A change you made offline couldn't be saved. Check it, then make the change again.", 8000); // W1: no "Please"
   }
 });
 
@@ -223,7 +223,7 @@ async function route() {
   } catch (e) {
     if (nav !== navId) return; // a page we already left failed: nobody is looking at it
     console.error(e);
-    page.innerHTML = `<div class="empty"><div class="big">😵</div><p>Something broke loading this page.</p><pre class="muted">${esc(e.message)}</pre></div>`;
+    page.innerHTML = `<div class="empty"><div class="big">😵</div><p>This page didn't load. Reload, or go back and try again.</p><pre class="muted">${esc(e.message)}</pre></div>`;
   }
   if (nav !== navId) { done?.(); return; } // stale: stop its timers/maps, leave #view alone
   page.querySelector(":scope > .skeleton")?.remove(); // Q18: never left up
@@ -269,7 +269,7 @@ function renderMe(view) {
     <div class="card" style="max-width:640px;margin:0 auto">
       <div class="profile-head">
         <span id="me-preview">${avatar(p, "lg")}</span>
-        <div><h2 id="me-name">${esc(p.name)}</h2><span class="muted">${esc(ctx.user.email)}</span></div>
+        <div><h2 id="me-name">${esc(p.name)}</h2></div><!-- W1: no raw email on screen -->
       </div>
       <form id="me-form">
         <label class="field">Display name <input name="name" maxlength="30" value="${esc(p.name)}" required pattern=".*\\S.*" title="Can't be blank" /></label>

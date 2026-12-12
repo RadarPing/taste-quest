@@ -187,17 +187,20 @@ export function timeAgo(t) {
   const m = Math.round(s / 60); if (m < 60) return `${m}m ago`;
   const h = Math.round(m / 60); if (h < 24) return `${h}h ago`;
   const d = Math.round(h / 24); if (d < 30) return `${d}d ago`;
-  return new Date(t).toLocaleDateString();
+  return fmtStamp(t); // W1: "Dec 11, 2026", never 12/11/2026
 }
 
 export const fmtDate = (iso) => iso ? new Date(iso + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+/** W1: a saved time (ms) as the same month-name date as fmtDate, in the viewer's own time zone. */
+export const fmtStamp = (ms) => (ms ? fmtDate(localDate(new Date(ms))) : "");
 /** YYYY-MM-DD in the viewer's LOCAL time zone (toISOString would give the UTC date,
  *  which in Austin rolls over to "tomorrow" at 6 pm). */
 export const localDate = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 export const today = () => localDate();
 
-export const stars = (n = 0) => n ? `<span class="stars" title="${n} / 5">${"★".repeat(n)}${"☆".repeat(5 - n)}</span>` : `<span class="muted">unrated</span>`;
+// W1: nothing at all when not rated (was a lower-case "unrated")
+export const stars = (n = 0) => n ? `<span class="stars" title="${n} / 5">${"★".repeat(n)}${"☆".repeat(5 - n)}</span>` : "";
 export const priceTag = (n = 0) => n
   ? `<span class="price" title="Price ${n} of 4">${"$".repeat(n)}<span class="off">${"$".repeat(4 - n)}</span></span>`
   : `<span class="muted">$?</span>`;

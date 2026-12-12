@@ -17,7 +17,7 @@ export function alreadyHave(mine, p) {
 export function wishlistCopy(p, uid, mine, ownerName) {
   const price = Math.round(+p.price) || 0;
   return {
-    uid, name: String(p.name || "").trim().slice(0, 80) || "Place",
+    uid, name: String(p.name || "").trim().slice(0, 80) || "Destination", // W1: was "Place"
     category: matchCategory(p.category || "", mine) || "Other", // Q06
     emoji: [...String(p.emoji || "")].slice(0, 2).join(""), color: safeColor(p.color),
     address: p.address || "", lat: typeof p.lat === "number" ? p.lat : null, lng: typeof p.lng === "number" ? p.lng : null,
@@ -50,7 +50,7 @@ export function showPlaceReadOnly(ctx, p) {
         ${p.phone ? `<p>📞 ${esc(p.phone)}</p>` : ""}
         ${(p.tags || []).length ? `<p>${p.tags.map(t => `<span class="chip">#${esc(t)}</span>`).join(" ")}</p>` : ""}
         ${p.notes ? `<h3 class="section-title">📝 Notes</h3><p style="white-space:pre-wrap">${esc(p.notes)}</p>` : ""}
-        <h3 class="section-title">📖 History <span class="badge">${visits.length} visit(s) · $${Math.round(spent)}</span></h3>
+        <h3 class="section-title">📖 History <span class="badge">${visits.length} ${visits.length === 1 ? "visit" : "visits"} · $${Math.round(spent)}</span></h3>
         <div id="ro-visits">${visits.map(v => `
           <div class="visit">
             <div class="when">${fmtDate(v.date)} ${v.rating ? stars(v.rating) : ""} ${v.spent ? `· $${esc(v.spent)}` : ""}</div>
@@ -84,7 +84,7 @@ export function showPlaceReadOnly(ctx, p) {
         toast("Added to your Wishlist 📌");
         return true;
       }).then(ok => { if (ok) markHave(); })
-        .catch(err => { console.warn("Want to try failed", err); toast("Couldn't add it. Please try again."); });
+        .catch(err => { console.warn("Want to try failed", err); toast("Couldn't add it. Check your connection, then tap Want to try again."); });
     },
   });
 }

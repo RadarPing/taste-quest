@@ -306,7 +306,7 @@ def test(name: str):
 def _(h: Harness):
     p = h.page()
     h.open(p)
-    p.wait_for_selector("#mode-note:has-text('Local demo mode')")
+    p.wait_for_selector("#mode-note:has-text('Demo mode')")  # W1: was 'Local demo mode'
     p.wait_for_timeout(300)
     fb = [u for u in h.requests if "firebase" in u]
     check(not fb, f"Firebase was requested: {fb[:1]}")
@@ -393,7 +393,7 @@ def _(h: Harness):
         go(p, hash_)
         p.wait_for_selector(sel)
         p.wait_for_timeout(700)  # let each page settle; fast clicking is B01's check
-    check(not p.locator("text=Something broke").count(), "a page showed the error card")
+    check(not p.locator("text=This page didn't load").count(), "a page showed the error card")  # W1 wording
     check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
 
 
@@ -666,7 +666,7 @@ def _(h: Harness):
     p.wait_for_selector("#a-list")
     p.wait_for_timeout(1800)                             # let the slow Players load finish
     check(p.locator("#a-list").count() == 1, "Achievements page was replaced")
-    check(p.locator("text=Something broke").count() == 0, "error card replaced the Achievements page")
+    check(p.locator("text=This page didn't load").count() == 0, "error card replaced the Achievements page")  # W1 wording
 
 
 @test("B01 clicking quickly between all four pages ten times: no errors, right page")
@@ -689,7 +689,7 @@ def _(h: Harness):
     check(p.locator("#view > .page").count() == 1, f"{p.locator('#view > .page').count()} page boxes in #view")
     check(p.locator("#a-list").count() == 1 and p.locator("#feed, #food-map, #me-form").count() == 0,
           "another page's content leaked into Achievements")
-    check(p.locator("text=Something broke").count() == 0, "error card shown")
+    check(p.locator("text=This page didn't load").count() == 0, "error card shown")  # W1 wording
     check(p.evaluate("window.__activeIntervals()") == 0, "a Players timer kept running after leaving")
 
 
@@ -2518,7 +2518,7 @@ def _(h: Harness):
         e.code = 'failed-precondition'; throw e; }; }""")
     go(p, f"#/player/{alex}")
     p.wait_for_selector("#pp-places .place-card")
-    check("Something broke" not in p.inner_text("#view"), "whole page failed")
+    check("This page didn't load" not in p.inner_text("#view"), "whole page failed")  # W1 wording
     check("Recent departures couldn't load" in p.inner_text("#pp-activity"), f"activity note: {p.inner_text('#pp-activity')!r}")
     p.click(".place-card:has-text('Taco Palace') h3")
     p.wait_for_selector("#ro-visits .visit")
@@ -2850,7 +2850,7 @@ def _(h: Harness):
     p.evaluate("""() => { tq.store.list = () => new Promise((_, no) => setTimeout(() => no(new Error('Offline right now')), 400)); }""")
     go(p, "#/achievements")
     p.wait_for_selector("#view .skeleton")
-    p.wait_for_selector("#view :text('Something broke loading this page')")
+    p.wait_for_selector("#view :text(\"This page didn't load\")")  # W1: was 'Something broke loading this page'
     check(p.locator("#view .skeleton").count() == 0, "placeholder still up after the error")
     # A page that draws nothing at all (here: a stub) doesn't keep it either.
     p.evaluate("""() => { tq.store.list = () => new Promise(ok => setTimeout(() => ok([]), 300)); }""")
@@ -3675,7 +3675,7 @@ def _(h: Harness):
     p.evaluate("""() => { tq.store.list = () => new Promise((_, no) => setTimeout(() => no(new Error('Offline right now')), 400)); }""")
     go(p, "#/food")
     p.wait_for_selector("#view .loader-plane")
-    p.wait_for_selector("#view :text('Something broke loading this page')")
+    p.wait_for_selector("#view :text(\"This page didn't load\")")  # W1: was 'Something broke loading this page'
     check(p.locator("#view .skeleton, #view .loader-plane").count() == 0, "loader still up after the error")
 
 
@@ -3703,6 +3703,181 @@ def _(h: Harness):
     w = p.evaluate("[document.documentElement.scrollWidth, innerWidth]")
     check(w[0] <= w[1], f"page is {w[0]} px wide in a {w[1]} px window")
     p.wait_for_selector("#a-list")
+
+
+# ---- W1 --------------------------------------------------------------------- #
+
+# W1: words docs/BRIEF.md retires, words its tone rule bans, and developer talk (whole words, any case)
+W1_WORDS = re.compile(r"\b(multiplayer|spots?|quest|xp|level|points|unlocked|leaderboard|please|firebase|readme)\b"
+                      r"|visit\(s\)|something went wrong|something broke", re.I)
+
+
+def w1_scan(p: Page, where: str, hits: list[str]) -> None:
+    text = p.evaluate("document.body.innerText")
+    for m in W1_WORDS.finditer(text):
+        start, end = text.rfind("\n", 0, m.start()) + 1, text.find("\n", m.end())
+        line = text[start:end if end >= 0 else len(text)]
+        hits.append(f"{where}: {m.group(0)!r} in {line.strip()[:90]!r}")
+
+
+@test("W1 no visible text uses a retired word")
+def _(h: Harness):
+    p = h.page()
+    hits: list[str] = []
+    before = len(h.errors)
+    h.open(p); p.wait_for_selector("#mode-note:not(:empty)")
+    w1_scan(p, "log-in screen", hits)
+    p.click("[data-auth-tab=signup]")
+    w1_scan(p, "sign-up screen", hits)
+    p.fill("#auth-form [name=name]", "Wren")
+    p.fill("#auth-form [name=email]", f"wren-{time.time_ns()}@example.test")
+    p.fill("#auth-form [name=password]", "testpass123")
+    p.click("#auth-submit")
+    wait_ready(p)
+    add_place(p, "Corner Cafe", status="visited", visits=[{"id": "v1", "date": "2026-12-01", "dish": "Latte", "note": "", "spent": 5, "rating": 4}])
+    add_place(p, "Wish Bistro", status="wishlist")
+    # A trip from a starter, saved through the form
+    go(p, "#/achievements"); p.wait_for_selector("[data-tpl]")
+    w1_scan(p, "trips, no trips yet", hits)
+    p.click("[data-tpl] >> nth=0"); p.wait_for_selector("#ach-form")
+    w1_scan(p, "starter trip form", hits)
+    p.click("#ach-form button[type=submit]"); p.wait_for_selector(".ach-card")
+    w1_scan(p, "trips", hits)
+    p.evaluate("localStorage.setItem('tq-food-mode', 'map')")
+    go(p, "#/food"); p.wait_for_selector("#food-map .place-pin")
+    w1_scan(p, "food map", hits)
+    p.click("[data-mode=list]"); p.wait_for_selector(".place-card")
+    w1_scan(p, "logbook", hits)
+    open_add_place(p)
+    w1_scan(p, "add-destination form", hits)
+    p.wait_for_timeout(200)  # the form sizes its small map after 120 ms (see F09's check)
+    p.keyboard.press("Escape"); p.wait_for_selector("#place-form", state="detached")
+    go(p, "#/wishlist"); p.wait_for_selector(".wish-row")
+    w1_scan(p, "wishlist", hits)
+    go(p, "#/players"); p.wait_for_selector("#feed li:has-text('Maya')")
+    w1_scan(p, "travellers", hits)
+    go(p, "#/player/demo-maya"); p.wait_for_selector("#pp-places .place-card")
+    w1_scan(p, "Maya's passport", hits)
+    go(p, "#/me"); p.wait_for_selector("#me-form")
+    w1_scan(p, "edit passport", hits)
+    check(not hits, " | ".join([f"{len(hits)} retired word(s) on screen"] + hits))  # one line: the runner prints only the first
+    check(len(h.errors) == before, f"console errors: {h.errors[before:]}")
+
+
+@test("W1 visit counts use real plurals")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    v = lambda i: {"id": f"v{i}", "date": f"2026-12-0{i}", "dish": "", "note": "", "spent": 0, "rating": 0}
+    add_place(p, "Alpha Cafe", status="visited")
+    add_place(p, "Bravo Cafe", status="visited", visits=[v(1)])
+    add_place(p, "Charlie Cafe", status="visited", visits=[v(1), v(2)])
+    list_mode(p); reload(p); p.wait_for_selector(".place-card")
+    cards = {n: p.text_content(f".place-card:has-text('{n}')") for n in ("Alpha Cafe", "Bravo Cafe", "Charlie Cafe")}
+    check("No visits yet" in cards["Alpha Cafe"] and not re.search(r"\b0 visit", cards["Alpha Cafe"]), f"0 visits: {cards['Alpha Cafe']!r}")
+    check("unrated" not in cards["Alpha Cafe"].lower(), f"a card with no rating says so: {cards['Alpha Cafe']!r}")
+    check(re.search(r"\b1 visit\b(?!s)", cards["Bravo Cafe"]) is not None, f"1 visit: {cards['Bravo Cafe']!r}")
+    check("2 visits" in cards["Charlie Cafe"], f"2 visits: {cards['Charlie Cafe']!r}")
+    check(not any("visit(s)" in t for t in cards.values()), f"cards: {cards}")
+    # The details' History count and the delete question
+    for name, badge, ask in (("Alpha Cafe", "0 visits · $0", "Delete “Alpha Cafe”?"),
+                             ("Bravo Cafe", "1 visit · $0", "Delete “Bravo Cafe” and its 1 visit?"),
+                             ("Charlie Cafe", "2 visits · $0", "Delete “Charlie Cafe” and its 2 visits?")):
+        open_place(p, name)
+        got = p.text_content(".modal h3.section-title .badge").strip()
+        check(got == badge, f"{name} history says {got!r}, wanted {badge!r}")
+        p.click("#del-place"); p.wait_for_selector(".modal-back:has-text('Are you sure?')")
+        q = p.text_content(".modal-back:has-text('Are you sure?') .modal-body p").strip()
+        check(q == ask, f"{name} delete question: {q!r}, wanted {ask!r}")
+        p.click(".modal-back:has-text('Are you sure?') [data-no]")
+        p.wait_for_selector(".modal-back:has-text('Are you sure?')", state="detached")
+        p.keyboard.press("Escape"); p.wait_for_selector("#visit-form", state="detached")
+    check(len(my_places(p)) == 3, "a place was deleted")
+
+
+@test("W1 trips keep an old category")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    aid = add_achievement(p, "Mountain Day", category="Adventure")
+    go(p, "#/achievements"); reload(p)
+    p.wait_for_selector(".ach-card:has-text('Mountain Day')")
+    new_cats = ["Food", "Drinks & coffee", "Explore", "With friends", "Cook at home", "Other"]
+    opts = p.eval_on_selector_all("#a-cat option", "os => os.map(o => o.textContent)")
+    check(all(c in opts for c in new_cats) and "Adventure" in opts, f"category filter offers {opts}")
+    p.select_option("#a-cat", "Adventure")
+    check(p.locator(".ach-card:has-text('Mountain Day')").count() == 1, "the Adventure filter hides the trip")
+    p.click(".ach-card:has-text('Mountain Day') [data-edit]"); p.wait_for_selector("#ach-form")
+    val = p.input_value("#ach-form [name=category]")
+    check(val == "Adventure", f"edit form shows category {val!r}")
+    dl = p.eval_on_selector_all("#ach-cats option", "os => os.map(o => o.value)")
+    check(all(c in dl for c in new_cats) and "Adventure" in dl, f"edit form offers {dl}")
+    p.click("#ach-form button[type=submit]"); p.wait_for_selector("#ach-form", state="detached")
+    p.wait_for_selector(".toast:has-text('Saved')")
+    saved = p.evaluate("id => tq.store.db.achievements[id].category", aid)
+    check(saved == "Adventure", f"saved category became {saved!r}")
+
+
+@test("W1 an old “logged a new spot” post reads “added a destination”; new posts say it too")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    got = p.evaluate("async () => (await import(new URL('js/players.js', location.href).href)).postText('logged a new spot: Uchi')")
+    check(got == "added a destination: Uchi", f"postText gave {got!r}")
+    p.evaluate("""() => {
+        const db = tq.store.db, me = tq.user.uid;
+        db.activity['old-spot'] = { id: 'old-spot', uid: me, type: 'place', icon: '🍣', text: 'logged a new spot: Uchi', at: Date.now() - 1000 };
+        localStorage.setItem('tq-db-v1', JSON.stringify(db));
+    }""")
+    reload(p)
+    go(p, "#/players"); p.wait_for_selector("#feed li:has-text('Uchi')")
+    feed = p.locator("#feed .txt").all_text_contents()
+    check(any("added a destination: Uchi" in t for t in feed) and not any("spot" in t for t in feed), f"feed: {feed}")
+    check(p.evaluate("tq.store.db.activity['old-spot'].text") == "logged a new spot: Uchi", "the saved post was rewritten")
+    # A new destination's post uses the new words
+    go(p, "#/food"); open_add_place(p)
+    p.fill("#place-form [name=name]", "Fresh Find")
+    p.select_option("#place-form [name=status]", "visited")
+    p.click("#place-form button[type=submit]"); p.wait_for_selector("#place-form", state="detached")
+    posts = [a["text"] for a in my_activity(p, "place") if a["id"] != "old-spot"]
+    check(posts == ["added a destination: Fresh Find"], f"new posts: {posts}")
+
+
+@test("W1 dates use month names; Edit passport doesn't show the email")
+def _(h: Harness):
+    p = h.page()
+    email = f"datey-{time.time_ns()}@example.test"
+    h.signup(p, name="Datey", email=email)
+    done_at = int(datetime(2026, 12, 9, 18, tzinfo=timezone.utc).timestamp() * 1000)
+    add_achievement(p, "Done Trip", done=True, doneAt=done_at, firstUnlockedAt=done_at)
+    month = re.compile(r"[A-Z][a-z]{2} \d{1,2}, \d{4}")
+    numeric = re.compile(r"\d{1,2}/\d{1,2}/\d{2,4}")
+    go(p, f"#/player/{p.evaluate('tq.user.uid')}"); p.wait_for_selector(".trophy-case [data-ach]")
+    head = p.text_content(".profile-head")
+    check(re.search(r"Joined " + month.pattern, head) and not numeric.search(head), f"passport header: {head!r}")
+    p.click(".trophy-case [data-ach]"); p.wait_for_selector(".trophy-detail")
+    t = p.text_content(".trophy-detail")
+    check(re.search(r"Trip complete " + month.pattern, t) and not numeric.search(t), f"patch popup: {t!r}")
+    p.keyboard.press("Escape")
+    go(p, "#/achievements"); p.click("[data-tab=done]"); p.wait_for_selector(".ach-card:has-text('Done Trip')")
+    chips = p.text_content(".ach-card:has-text('Done Trip') .meta")
+    check(month.search(chips) and not numeric.search(chips), f"trip card: {chips!r}")
+    go(p, "#/me"); p.wait_for_selector("#me-form")
+    check(email not in p.inner_text("#view"), "Edit passport shows the email")
+
+
+@test("W1 the map hint mentions right-click only with a mouse")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p)
+    p.wait_for_selector(".map-hint")
+    got = p.inner_text(".map-hint").strip()
+    check(got == "Click 📍 Drop pin here, or right-click the map, to add a destination", f"mouse hint: {got!r}")
+    m = h.page(is_mobile=True, has_touch=True, viewport={"width": 390, "height": 800})
+    h.signup(m, name="Phone")
+    m.wait_for_selector(".map-hint")
+    got = m.inner_text(".map-hint").strip()
+    check(got == "Tap 📍 Drop pin here to add a destination", f"touch hint: {got!r}")
 
 
 
