@@ -1,23 +1,29 @@
 // Trips (was Achievements; F09): a to-do list where each item has a custom-designed patch
 // and a celebration animation when the trip is complete. Code names still say achievement.
-import { $, $$, esc, toast, openModal, confirmBox, fmtDate, fmtStamp, today, localDate, onSave, firstGraphemes, limitGraphemes } from "./ui.js";
+import { $, $$, esc, toast, openModal, confirmBox, fmtDate, fmtStamp, today, localDate, onSave, firstGraphemes, limitGraphemes, swatchesHTML, pickSwatch } from "./ui.js";
 import { ANIMATIONS, SHAPES, iconHTML, celebrate, particles } from "./fx.js";
+import { icon } from "./icons.js";
 
 const EMOJIS = ["🏆", "🥇", "⭐", "🔥", "💎", "👑", "🎯", "🚀", "🌮", "🍕", "🍣", "🍜", "🍔", "🌶️", "🍩", "🧁", "☕", "🍺", "🥑", "🍳", "🗺️", "🚶", "🏃", "💪", "📚", "🎨", "🎸", "🌱", "🧠", "❤️", "🐉", "🦄"];
-const GRADIENTS = [
-  ["#ff4f8b", "#ffc93c"], ["#ff8a3d", "#ffc93c"], ["#2ec4a0", "#3d8bff"], ["#3d8bff", "#8b5cf6"],
-  ["#8b5cf6", "#ff4f8b"], ["#e5484d", "#ff8a3d"], ["#14b8a6", "#a3e635"], ["#334155", "#64748b"], ["#fbbf24", "#f59e0b"],
-];
+// D4: the patch designer offers the ink palette (INK_COLOURS in ui.js) for From and To, and the inks
+// plus cream for the border; any other colour comes from the custom picker. Saved colours are never remapped.
+const CREAM = ["#fbf6ea", "Cream"];
+const creamSwatch = (current) => {
+  const on = CREAM[0] === String(current || "").toLowerCase();
+  return `<button type="button" class="swatch${on ? " on" : ""}" data-col="${CREAM[0]}" style="background:${CREAM[0]}" aria-label="${CREAM[1]}" aria-pressed="${on}"></button>`;
+};
+const NEW_PATCH = { emoji: "🏆", shape: "circle", bg1: "#1d2b4f", bg2: "#2d6e73", border: CREAM[0], shine: true }; // D4: ink navy to teal, cream edge
 // W1 (Dan, 2026-12-11): food and travel categories. A trip saved with an older one (Adventure,
 // Health…) keeps it: the filter and the editor also offer every category the trips already use.
 const CATS = ["Food", "Drinks & coffee", "Explore", "With friends", "Cook at home", "Other"];
 // W1 (Dan, 2026-12-11): the starter trips in travel words
+// D4: patch colours from the ink palette (Rust, Ochre, Stamp red, Teal, Ink navy, Plum)
 const TEMPLATES = [
-  { title: "Taco Trail", description: "Try 10 different taco destinations.", category: "Food", points: 50, steps: [], icon: { emoji: "🌮", shape: "hexagon", bg1: "#ff8a3d", bg2: "#ffc93c" }, animation: "emojiRain" },
-  { title: "Hot Route", description: "Finish the hottest thing on a menu.", category: "Food", points: 25, icon: { emoji: "🌶️", shape: "shield", bg1: "#e5484d", bg2: "#ff8a3d" }, animation: "shake" },
-  { title: "Early Departure", description: "Log 5 breakfast destinations.", category: "Food", points: 20, icon: { emoji: "🍳", shape: "circle", bg1: "#fbbf24", bg2: "#f59e0b" }, animation: "confetti" },
-  { title: "Neighbourhood Hop", description: "Eat in 3 neighbourhoods in one week.", category: "Explore", points: 30, steps: ["Neighbourhood 1", "Neighbourhood 2", "Neighbourhood 3"], icon: { emoji: "🗺️", shape: "diamond", bg1: "#2ec4a0", bg2: "#3d8bff" }, animation: "fireworks" },
-  { title: "Home Port", description: "Cook a dish you've only had at a restaurant.", category: "Cook at home", points: 25, icon: { emoji: "🧑‍🍳", shape: "star", bg1: "#8b5cf6", bg2: "#ff4f8b" }, animation: "starburst" },
+  { title: "Taco Trail", description: "Try 10 different taco destinations.", category: "Food", points: 50, steps: [], icon: { emoji: "🌮", shape: "hexagon", bg1: "#a3542a", bg2: "#b8862b" }, animation: "emojiRain" },
+  { title: "Hot Route", description: "Finish the hottest thing on a menu.", category: "Food", points: 25, icon: { emoji: "🌶️", shape: "shield", bg1: "#c8432f", bg2: "#a3542a" }, animation: "shake" },
+  { title: "Early Departure", description: "Log 5 breakfast destinations.", category: "Food", points: 20, icon: { emoji: "🍳", shape: "circle", bg1: "#b8862b", bg2: "#c8432f" }, animation: "confetti" },
+  { title: "Neighbourhood Hop", description: "Eat in 3 neighbourhoods in one week.", category: "Explore", points: 30, steps: ["Neighbourhood 1", "Neighbourhood 2", "Neighbourhood 3"], icon: { emoji: "🗺️", shape: "diamond", bg1: "#2d6e73", bg2: "#1d2b4f" }, animation: "fireworks" },
+  { title: "Home Port", description: "Cook a dish you've only had at a restaurant.", category: "Cook at home", points: 25, icon: { emoji: "🧑‍🍳", shape: "star", bg1: "#6d3b5e", bg2: "#c8432f" }, animation: "starburst" },
 ];
 
 // Q11: a step is { id, text, done }. Old data has plain strings, or objects with no id;
@@ -95,6 +101,8 @@ export function setDueBadge(items) {
 
 // F09: no points sort; a saved "points" sort isn't in the list, so the tab's default is used
 const TABS = ["active", "done", "all", "soon"], SORTS = ["created", "due", "title", "unlocked"];
+// B20/Q13: each tab's own sort when none is picked: Completed date on Complete, soonest first on Landing soon
+const tabSort = (tab) => (tab === "done" ? "unlocked" : tab === "soon" ? "due" : "created");
 const achPref = (k, ok) => { try { const v = localStorage.getItem("tq-ach-" + k); return ok.includes(v) ? v : null; } catch { return null; } };
 const setAchPref = (k, v) => { try { localStorage.setItem("tq-ach-" + k, v); } catch { /* ignore */ } };
 
@@ -107,33 +115,45 @@ export async function renderAchievements(view, ctx) {
   // B20: sort is null until Dan picks one; then the tab's default is used (Unlocked date on Unlocked, Newest elsewhere)
   // Q12: a saved sort is one Dan picked; with none, B20's per-tab default still applies
   const f = { tab: achPref("tab", TABS) || "active", cat: "", q: "", sort: achPref("sort", SORTS) };
-  const sortKey = () => f.sort || (f.tab === "done" ? "unlocked" : f.tab === "soon" ? "due" : "created"); // Q13: soonest first
+  const sortKey = () => f.sort || tabSort(f.tab); // Q13: soonest first
+  let showFilters = false;
 
+  // D4: a slim boarding-pass strip (trips complete, a dotted route with a plane at the progress point),
+  // then the controls. Phones (under 768 px): one row of tabs, then search and a Filters icon button that
+  // opens a ruled panel with Category and Sort; New trip floats as the round stamp-red button, like the
+  // Food Map's Add. From 768 px everything sits inline and New trip has its words.
+  view.classList.add("trips-page");
   view.innerHTML = `
-    <div class="card" style="margin-bottom:14px">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
-        <h2 style="margin:0" id="trips-done"></h2>
-      </div>
-      <div class="progress" style="margin-top:8px"><div id="bar" style="width:0"></div></div>
+    <div class="trip-pass">
+      <h2 id="trips-done"></h2>
+      <div class="trip-route" aria-hidden="true"><div id="bar" style="width:0">${icon("plane")}</div></div>
     </div>
-    <div class="toolbar">
-      <div class="seg">
-        <button data-tab="active">🎯 In progress</button>
-        <button data-tab="done">✈️ Complete</button>
-        <button data-tab="soon">🛬 Landing soon</button>
-        <button data-tab="all">All</button>
+    <div class="toolbar trip-tools">
+      <div class="seg trip-tabs">
+        <button type="button" data-tab="active">In progress</button>
+        <button type="button" data-tab="done">Complete</button>
+        <button type="button" data-tab="soon">Landing soon</button>
+        <button type="button" data-tab="all">All</button>
       </div>
-      <input type="search" class="grow" id="a-q" placeholder="Search trips…" />
-      <select id="a-cat" style="width:auto"></select>
-      <select id="a-sort" style="width:auto">
-        <option value="created">Newest</option><option value="due">Landing time</option>
-        <option value="title">A–Z</option><option value="unlocked">Completed date</option>
-      </select>
-      <button class="btn btn-add" id="a-new">＋ New trip</button>
+      <input type="search" class="grow" id="a-q" aria-label="Search trips" placeholder="Search trips…" />
+      <button type="button" class="btn tool-btn trip-filter-btn" id="a-filters" aria-label="Filters" aria-expanded="false" aria-controls="a-filters-panel">${icon("sliders-horizontal")}<span id="a-fcount" class="badge" hidden></span></button>
+      <div class="trip-filters" id="a-filters-panel">
+        <label class="field"><span class="tf-label">Category</span><select id="a-cat"></select></label>
+        <label class="field"><span class="tf-label">Sort</span><select id="a-sort">
+          <option value="created">Newest</option><option value="due">Landing time</option>
+          <option value="title">A–Z</option><option value="unlocked">Completed date</option>
+        </select></label>
+      </div>
+      <button type="button" class="btn btn-add add-fab" id="a-new" aria-label="New trip">${icon("plus")}<span class="tool-label">New trip</span></button>
     </div>
     <div id="a-list"></div>`;
 
   $$("[data-tab]", view).forEach(b => b.onclick = () => { f.tab = b.dataset.tab; setAchPref("tab", f.tab); draw(); });
+  $("#a-filters").onclick = () => {
+    showFilters = !showFilters;
+    $("#a-filters-panel").classList.toggle("is-open", showFilters);
+    $("#a-filters").setAttribute("aria-expanded", String(showFilters));
+  };
   // Q10: places may have changed since the last check (another device, old data)
   checkTracked(ctx).then(ids => { if (ids.length && view.isConnected) reload(); });
   $("#a-q").oninput = (e) => { f.q = e.target.value.toLowerCase(); draw(); };
@@ -142,16 +162,20 @@ export async function renderAchievements(view, ctx) {
   $("#a-new").onclick = () => edit(null);
 
   function draw() {
-    $$("[data-tab]", view).forEach(b => b.classList.toggle("active", b.dataset.tab === f.tab));
+    $$("[data-tab]", view).forEach(b => { b.classList.toggle("active", b.dataset.tab === f.tab); b.setAttribute("aria-pressed", String(b.dataset.tab === f.tab)); });
     $("#a-sort").value = sortKey(); // B20: the menu shows the sort actually in use
+    // D4: the Filters button counts a category, or a sort that isn't the tab's own
+    const nf = (f.cat ? 1 : 0) + (sortKey() !== tabSort(f.tab) ? 1 : 0);
+    $("#a-fcount").hidden = !nf; $("#a-fcount").textContent = nf;
     const cats = [...new Set([...CATS, ...items.map(i => i.category).filter(Boolean)])];
     $("#a-cat").innerHTML = `<option value="">All categories</option>` + cats.map(c => `<option ${c === f.cat ? "selected" : ""}>${esc(c)}</option>`).join("");
 
     // F09: trips complete out of all trips; no levels or points
     const done = items.filter(i => i.done).length;
-    $("#trips-done").textContent = items.length
-      ? `✈️ ${done} of ${items.length} ${items.length === 1 ? "trip" : "trips"} complete`
-      : "✈️ No trips planned yet";
+    // D4: mono "TRIPS COMPLETE 1 / 3" on the boarding-pass strip
+    $("#trips-done").innerHTML = items.length
+      ? `<span class="tp-label">Trips complete</span> <span class="tp-count">${done} / ${items.length}</span>`
+      : `<span class="tp-label">No trips planned yet</span>`;
     $("#bar").style.width = `${items.length ? (done / items.length) * 100 : 0}%`;
 
     let list = items.filter(i =>
@@ -190,33 +214,39 @@ export async function renderAchievements(view, ctx) {
     $$("[data-step]", host).forEach(cb => cb.onchange = () => once(cb.dataset.step, () => toggleStep(cb.dataset.step, cb.dataset.sid, cb.checked)));
   }
 
+  // D4: a trip card is an itinerary page: the patch on the left, the title in Fraunces, the description
+  // in italic serif, the category as a mono chip, the landing time as a mono line (red ink with LATE once
+  // it's past), legs as a dotted route of circles (the real checkboxes), a tracked trip's progress as a
+  // row of dots (or a dotted bar past 12), and a TRIP COMPLETE stamp with its date once it's done.
   function card(a) {
     const tracked = isTracked(a); // Q10: progress comes from the places list, not steps
     const goal = tracked ? clampGoal(a.track.goal) : 0;
     const have = tracked ? trackCount(a.track, places) : 0;
     const steps = tracked ? [] : (a.steps || []);
-    const sd = steps.filter(s => s.done).length;
     const overdue = !a.done && a.dueDate && a.dueDate < today();
+    const doneOn = a.done ? fmtStamp(a.doneAt) : "";
+    const pct = goal ? Math.min(1, have / goal) * 100 : 0;
     return `<article class="card ach-card ${a.done ? "done" : ""}">
       ${iconHTML(a.icon, "", !a.done)}
       <div class="ach-body">
         <h3>${esc(a.title)}</h3>
         ${a.description ? `<p class="desc">${esc(a.description)}</p>` : ""}
-        <div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">
+        <div class="meta">
           ${a.category ? `<span class="chip">${esc(a.category)}</span>` : ""}
-          ${a.done ? `<span class="chip">✅ ${fmtStamp(a.doneAt)}</span>`
-                   : a.dueDate ? `<span class="chip" style="${overdue ? "color:var(--danger)" : ""}">📅 ${fmtDate(a.dueDate)}</span>` : ""}
+          ${a.done ? `<span class="stamp stamp-complete"><span>Trip complete</span>${doneOn ? ` <span class="stamp-date">${doneOn}</span>` : ""}</span>`
+                   : a.dueDate ? `<span class="trip-lands${overdue ? " is-late" : ""}">Lands ${fmtDate(a.dueDate)}${overdue ? " · Late" : ""}</span>` : ""}
         </div>
         ${tracked ? `
-          <div class="progress" style="height:8px;margin:8px 0 4px"><div style="width:${Math.min(1, have / goal) * 100}%"></div></div>
-          <div class="muted track-line" style="font-size:.85rem;font-weight:700">🔄 ${Math.min(have, goal)} / ${goal} ${goal === 1 ? "destination" : "destinations"} ${esc(trackLabel(a.track))}</div>` : ""}
+          ${goal <= 12
+            ? `<div class="trip-dots" aria-hidden="true">${Array.from({ length: goal }, (_, i) => `<span class="${i < have ? "on" : ""}"></span>`).join("")}</div>`
+            : `<div class="trip-bar" aria-hidden="true"><span class="trip-bar-done" style="width:${pct}%"></span><span class="trip-bar-mark" style="left:${pct}%"></span></div>`}
+          <div class="track-line">${Math.min(have, goal)} / ${goal} ${goal === 1 ? "destination" : "destinations"} ${esc(trackLabel(a.track))}</div>` : ""}
         ${steps.length ? `
-          <div class="progress" style="height:8px;margin:8px 0 4px"><div style="width:${(sd / steps.length) * 100}%"></div></div>
-          <ul class="steps">${steps.map((s, i) => `<li class="${s.done ? "ok" : ""}"><input type="checkbox" data-step="${esc(a.id)}" data-sid="${esc(s.id)}" ${s.done ? "checked" : ""} ${a.done ? "disabled" : ""} /><span>${esc(s.text)}</span></li>`).join("")}</ul>` : ""}
+          <ol class="steps">${steps.map(s => `<li class="${s.done ? "ok" : ""}"><label><input type="checkbox" data-step="${esc(a.id)}" data-sid="${esc(s.id)}" ${s.done ? "checked" : ""} ${a.done ? "disabled" : ""} /><span>${esc(s.text)}</span></label></li>`).join("")}</ol>` : ""}
         <div class="ach-actions">
-          <button class="btn btn-sm btn-ghost" data-edit="${esc(a.id)}">✏️ Edit</button>
-          ${a.done ? `<button class="btn btn-sm btn-ghost" data-replay="${esc(a.id)}">🎉 Replay</button>` : ""}
-          <button class="btn btn-sm btn-ghost" data-del="${esc(a.id)}">🗑️</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-edit="${esc(a.id)}">${icon("pencil")}Edit</button>
+          ${a.done ? `<button type="button" class="btn btn-sm btn-ghost" data-replay="${esc(a.id)}">${icon("refresh-cw")}Replay</button>` : ""}
+          <button type="button" class="btn btn-sm btn-ghost trip-del" data-del="${esc(a.id)}" aria-label="Delete trip" title="Delete trip">${icon("trash-2")}</button>
         </div>
       </div>
       ${tracked // Q10: tracked ones complete by themselves; ✓ only shows the state
@@ -276,7 +306,7 @@ export async function renderAchievements(view, ctx) {
     const a = {
       title: "", description: "", category: "Food", dueDate: "", animation: "confetti", sound: true,
       ...structuredClone(base),
-      icon: { emoji: "🏆", shape: "circle", bg1: "#ff4f8b", bg2: "#ffc93c", border: "#ffffff", shine: true, ...(base.icon || {}) },
+      icon: { ...NEW_PATCH, ...(base.icon || {}) }, // D4: a starter's own colours, or the ink defaults
     };
     const startSteps = withStepIds(a.steps); // Q11: templates have plain strings
     const tracked0 = isTracked(a); // Q10
@@ -322,14 +352,14 @@ export async function renderAchievements(view, ctx) {
                   <div class="emoji-grid" id="ed-emoji">${EMOJIS.map(e => `<button type="button" data-e="${e}">${e}</button>`).join("")}</div>
                   <input id="ed-custom" placeholder="…or type/paste any emoji or 1–2 letters" />
                 </div>
-                <div class="field">Shape<div class="shape-grid" id="ed-shape">${SHAPES.map(s => `<button type="button" data-s="${s}" title="${s}">${iconHTML({ shape: s, emoji: "", shine: false, bg1: "#8b5cf6", bg2: "#ff4f8b" })}</button>`).join("")}</div></div>
+                <div class="field">Shape<div class="shape-grid" id="ed-shape">${SHAPES.map(s => `<button type="button" data-s="${s}" title="${s}">${iconHTML({ shape: s, emoji: "", shine: false, bg1: "#1d2b4f", bg2: "#2d6e73" })}</button>`).join("")}</div></div>
                 <div class="field">Colors
-                  <div class="swatches" id="ed-grad">${GRADIENTS.map(([c1, c2], i) => `<button type="button" class="swatch" data-g="${i}" style="background:linear-gradient(135deg,${c1},${c2})"></button>`).join("")}</div>
-                  <div class="row">
-                    <label class="field">From<input type="color" id="ed-bg1" /></label>
-                    <label class="field">To<input type="color" id="ed-bg2" /></label>
-                    <label class="field">Border<input type="color" id="ed-bd" /></label>
-                  </div>
+                  ${[["bg1", "From", "ed-bg1"], ["bg2", "To", "ed-bg2"], ["border", "Border", "ed-bd"]].map(([part, label, id]) => `
+                  <div class="patch-colours" role="group" aria-labelledby="${id}-name">
+                    <span class="patch-colours-name" id="${id}-name">${label}</span>
+                    <div class="swatches" data-part="${part}">${swatchesHTML(a.icon[part])}${part === "border" ? creamSwatch(a.icon[part]) : ""}
+                      <input type="color" id="${id}" class="swatch-custom" aria-label="${label}: custom colour" title="Custom colour" /></div>
+                  </div>`).join("")}
                 </div>
                 <label class="field" style="display:flex;flex-direction:row;gap:.5rem;align-items:center"><input type="checkbox" id="ed-shine" /> ✨ Shiny</label>
               </div>
@@ -346,7 +376,13 @@ export async function renderAchievements(view, ctx) {
           $("#ip", body).innerHTML = iconHTML(a.icon, "lg");
           $$("[data-e]", body).forEach(b => b.classList.toggle("on", b.dataset.e === a.icon.emoji));
           $$("[data-s]", body).forEach(b => b.classList.toggle("on", b.dataset.s === a.icon.shape));
-          $$("[data-g]", body).forEach(b => { const [c1, c2] = GRADIENTS[+b.dataset.g]; b.classList.toggle("on", c1 === a.icon.bg1 && c2 === a.icon.bg2); });
+          // D4: in each colour row the matching swatch is chosen; a colour no swatch has shows as the custom one
+          $$("[data-part]", body).forEach(row => {
+            const cur = String(a.icon[row.dataset.part] || "").toLowerCase();
+            const hit = $$("[data-col]", row).find(x => x.dataset.col.toLowerCase() === cur) || null;
+            pickSwatch($$("[data-col]", row), hit);
+            $(".swatch-custom", row).classList.toggle("on", !hit);
+          });
           $$("[data-an]", body).forEach(b => b.classList.toggle("on", b.dataset.an === a.animation));
           $("#ed-bg1", body).value = a.icon.bg1; $("#ed-bg2", body).value = a.icon.bg2; $("#ed-bd", body).value = a.icon.border;
           $("#ed-shine", body).checked = !!a.icon.shine;
@@ -356,7 +392,7 @@ export async function renderAchievements(view, ctx) {
         limitGraphemes($("#ed-custom", body), 2);
         $("#ed-custom", body).addEventListener("input", (e) => { const v = firstGraphemes(e.target.value, 2); if (v) { a.icon.emoji = v; paint(); } });
         $$("[data-s]", body).forEach(b => b.onclick = () => { a.icon.shape = b.dataset.s; paint(); });
-        $$("[data-g]", body).forEach(b => b.onclick = () => { [a.icon.bg1, a.icon.bg2] = GRADIENTS[+b.dataset.g]; paint(); });
+        $$("[data-part] [data-col]", body).forEach(b => b.onclick = () => { a.icon[b.closest("[data-part]").dataset.part] = b.dataset.col; paint(); });
         $("#ed-bg1", body).oninput = (e) => { a.icon.bg1 = e.target.value; paint(); };
         $("#ed-bg2", body).oninput = (e) => { a.icon.bg2 = e.target.value; paint(); };
         $("#ed-bd", body).oninput = (e) => { a.icon.border = e.target.value; paint(); };

@@ -355,7 +355,7 @@ def _(h: Harness):
     go(p, "#/achievements"); reload(p)
     p.click(".check")
     p.wait_for_selector(".unlock")
-    p.wait_for_function("() => document.querySelector('#trips-done').textContent.includes('1 of 1 trip complete')")  # F09: was the points total
+    p.wait_for_function("() => document.querySelector('#trips-done').textContent === 'Trips complete 1 / 1'")  # F09: was the points total; D4: the boarding-pass strip (was "✈️ 1 of 1 trip complete")
     check(my_achievements(p)[0]["done"] is True, "achievement not saved as done")
 
 
@@ -838,7 +838,7 @@ def _(h: Harness):
     add_achievement(p, "Due Today", dueDate="2026-12-10")
     add_achievement(p, "Due Yesterday", dueDate="2026-12-09")
     go(p, "#/achievements"); reload(p)
-    red = lambda t: p.locator(f".ach-card:has-text('{t}') .chip[style*='--danger']").count()
+    red = lambda t: p.locator(f".ach-card:has-text('{t}') .trip-lands.is-late").count()  # D4: the landing line in red ink (was a chip styled --danger)
     check(red("Due Today") == 0, "a goal due today shows as overdue at 8:30 pm")
     check(red("Due Yesterday") == 1, "a goal due yesterday isn't marked overdue")
 
@@ -3564,7 +3564,7 @@ def _(h: Harness):
 
     # Trips: every tab, the editor (tracking on shows its help text), a preview and a real completion
     go(p, "#/achievements"); p.wait_for_selector(".ach-card")
-    soft(first("#trips-done") == "✈️ 1 of 3 trips complete", f"trips header: {first('#trips-done')!r}")  # not inner_text: headings are uppercased
+    soft(first("#trips-done") == "Trips complete 1 / 3", f"trips header: {first('#trips-done')!r}")  # not inner_text: headings are uppercased; D4: was "✈️ 1 of 3 trips complete"
     for tab in ("active", "done", "soon", "all"):
         p.click(f"[data-tab={tab}]"); p.wait_for_selector(f"[data-tab={tab}].active")
         retired_words(p, f"trips tab {tab}", hits)
@@ -4455,6 +4455,283 @@ def _(h: Harness):
     check(24 <= box["width"] <= 34, f"the form's pin is {box['width']} px")
     p.wait_for_timeout(200)
     check(not h.errors, f"console errors: {h.errors}")
+
+
+# ---- D4 · Wishlist, Trips and Souvenirs ---------------------------------------- #
+
+D4_LOCAL_DAY = "n => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }"
+D4_INK = "v => { const d = document.createElement('div'); d.style.color = `var(${v})`; document.querySelector('#view').append(d); const c = getComputedStyle(d).color; d.remove(); return c; }"
+D4_EMOJI = re.compile(r"[\U0001F000-\U0001FFFF☀-➿️]")
+
+
+@test("D4 Wishlist rows are visa pages: a Want to try stamp and a From line; Been there presses a Been there stamp first")
+def _(h: Harness):
+    p = h.page(viewport={"width": 390, "height": 844})
+    h.signup(p, name="Wisher")
+    add_place(p, "Mine To Try", status="wishlist")
+    add_place(p, "Mayas Pick", status="wishlist", fromUid="demo-maya", fromName="Maya")
+    reload(p); go(p, "#/wishlist"); p.wait_for_selector(".wish-row")
+    for name, src in (("Mine To Try", "Added by you"), ("Mayas Pick", "From Maya")):
+        row = p.locator(f".wish-row:has-text('{name}')")
+        st = row.locator(".stamp")
+        check(st.count() == 1, f"{name}: {st.count()} stamps")
+        check("stamp-wishlist" in (st.get_attribute("class") or "").split(), f"{name}: stamp classes {st.get_attribute('class')}")
+        check("Want to try" in (st.text_content() or ""), f"{name}: the stamp reads {st.text_content()!r}")
+        c, s = row.bounding_box(), st.bounding_box()
+        check(s["x"] + s["width"] / 2 > c["x"] + c["width"] / 2 and s["y"] < c["y"] + c["height"] / 2,
+              f"{name}: the stamp isn't at the row's top right (row {c}, stamp {s})")
+        line = " ".join((row.locator(".wish-from").text_content() or "").split())
+        check(line == src, f"{name}: source line {line!r}")
+        font = row.locator(".wish-from").evaluate("e => [getComputedStyle(e).fontFamily, getComputedStyle(e).fontVariantCaps]")
+        check("Mono" in font[0] and "small-caps" in font[1], f"{name}: source line font {font}")
+        for act in ("map", "been", "remove"):
+            b = row.locator(f"[data-act={act}]")
+            check(b.locator("svg.icon").count() == 1 and not D4_EMOJI.search(b.inner_text()), f"{name}: {act} button {b.inner_text()!r}")
+    check(p.locator(".wish-row:has-text('Mayas Pick') .wish-from a").inner_text().strip() == "Maya", "the From link isn't Maya")
+    count = p.locator("#wish-count").evaluate("e => [getComputedStyle(e).fontFamily, getComputedStyle(e).fontVariantCaps]")
+    check("Mono" in count[0] and "small-caps" in count[1], f"count line font {count}")
+    # Been there: the stamp is on the row before it leaves, and the save starts at once
+    p.evaluate("""() => {
+        const s = tq.store, upd = s.update.bind(s);
+        s.update = (...a) => { window.__savedAt ??= performance.now(); return upd(...a); };
+        document.addEventListener('click', () => { window.__tappedAt ??= performance.now(); }, true);
+    }""")
+    row = ".wish-row:has-text('Mine To Try')"
+    p.click(f"{row} [data-act=been]")
+    check(p.locator(f"{row} .stamp.stamp-visited").count() == 1, "no Been there stamp on the row after the tap")
+    p.wait_for_selector(row, state="detached")
+    gap = p.evaluate("window.__savedAt - window.__tappedAt")
+    check(gap < 150, f"the save started {gap:.0f} ms after the tap; the stamp must not delay it")
+    check(next(x for x in my_places(p) if x["name"] == "Mine To Try")["status"] == "visited", "the place isn't Been there")
+    check(p.locator(".toast:has-text('Been there') .toast-action:has-text('Undo')").count() == 1, "no Undo toast")
+    # Reduced motion: no press animation and no wait; the row still leaves and saves
+    r = h.page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    h.signup(r, name="Still")
+    add_place(r, "Calm Wish", status="wishlist")
+    reload(r); go(r, "#/wishlist"); r.wait_for_selector(".wish-row")
+    r.click(".wish-row:has-text('Calm Wish') [data-act=been]")
+    r.wait_for_selector(".wish-row:has-text('Calm Wish')", state="detached")
+    check(my_places(r)[0]["status"] == "visited", "reduced motion: the place isn't Been there")
+    check(not h.errors, f"console errors: {h.errors}")
+
+
+@test("D4 trip cards are itinerary pages: legs as a dotted route that still saves, LATE in red, a TRIP COMPLETE stamp")
+def _(h: Harness):
+    p = h.page(viewport={"width": 390, "height": 844})
+    h.signup(p, name="Router")
+    yday, tmrw = p.evaluate(f"({D4_LOCAL_DAY})(-1)"), p.evaluate(f"({D4_LOCAL_DAY})(1)")
+    legs = [{"id": "a", "text": "Leg One", "done": True}, {"id": "b", "text": "Leg Two", "done": False}, {"id": "c", "text": "Leg Three", "done": False}]
+    add_achievement(p, "Route Trip", steps=legs)
+    add_achievement(p, "Late Trip", dueDate=yday)
+    add_achievement(p, "Soon Trip", dueDate=tmrw)
+    done_at = int(datetime(2026, 12, 9, 18, tzinfo=timezone.utc).timestamp() * 1000)
+    add_achievement(p, "Finished Trip", done=True, doneAt=done_at, firstUnlockedAt=done_at)
+    go(p, "#/achievements"); reload(p)
+    p.click("[data-tab=all]"); p.wait_for_selector(".ach-card:has-text('Route Trip') .steps")
+    card = ".ach-card:has-text('Route Trip')"
+    check(p.locator(f"{card} .steps li").count() == 3, "not one stop per leg")
+    marks = p.eval_on_selector_all(f"{card} .steps [data-step]", """els => els.map(e => { const s = getComputedStyle(e), r = e.getBoundingClientRect();
+        return { w: r.width, h: r.height, radius: s.borderRadius, look: s.appearance, checked: e.checked }; })""")
+    check(len(marks) == 3, f"{len(marks)} markers for 3 legs")
+    for m in marks:
+        round_ = m["radius"] == "50%" or (m["radius"].endswith("px") and float(m["radius"][:-2]) >= m["w"] / 2 - 1)
+        check(m["look"] == "none" and abs(m["w"] - m["h"]) <= 1 and round_, f"a leg marker isn't a circle: {m}")
+    check([m["checked"] for m in marks] == [True, False, False], f"markers checked: {[m['checked'] for m in marks]}")
+    line = p.locator(f"{card} .steps li").first.evaluate("li => getComputedStyle(li, '::after').borderLeftStyle")
+    check(line == "dotted", f"the route between legs is {line!r}, not dotted")
+    struck = p.locator(f"{card} .steps li.ok span").evaluate("e => getComputedStyle(e).textDecorationLine")
+    check("line-through" in struck, f"a done leg isn't struck through: {struck}")
+    check(p.locator(card).get_by_role("checkbox", name="Leg Two").count() == 1, "a leg's checkbox has no name")
+    # Toggle a leg from the keyboard; it saves (still there after a reload)
+    p.focus(f"{card} [data-sid=b]"); p.keyboard.press("Space")
+    p.wait_for_function("() => Object.values(tq.store.db.achievements).find(a => a.title === 'Route Trip').steps[1].done === true")
+    reload(p); p.click("[data-tab=all]"); p.wait_for_selector(f"{card} [data-sid=b]")
+    check(p.locator(f"{card} [data-sid=b]").is_checked(), "the leg wasn't saved")
+    check(p.locator(f"{card} .steps li").nth(1).get_attribute("class") == "ok", "the saved leg isn't drawn as done")
+    # Landing time: mono, month-name; LATE in red ink once it's past
+    red = p.evaluate(D4_INK, "--stamp-red-ink")
+    late = p.locator(".ach-card:has-text('Late Trip') .trip-lands")
+    check(late.count() == 1, "no landing line on the late trip")
+    want = p.evaluate("d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })", yday)
+    txt = " ".join(late.inner_text().split())
+    check(txt == f"LANDS {want.upper()} · LATE", f"late line reads {txt!r}")
+    st = late.evaluate("e => [getComputedStyle(e).color, getComputedStyle(e).fontFamily]")
+    check(st[0] == red, f"the late line is {st[0]}, not stamp red ink {red}")
+    check("Mono" in st[1], f"the landing line font: {st[1]}")
+    soon = p.locator(".ach-card:has-text('Soon Trip') .trip-lands")
+    check("LATE" not in soon.inner_text().upper() and soon.evaluate("e => getComputedStyle(e).color") != red, "a trip landing tomorrow shows as late")
+    # Complete: a TRIP COMPLETE stamp with its date, no ✅ chip
+    fin = p.locator(".ach-card:has-text('Finished Trip')")
+    st = fin.locator(".stamp")
+    check(st.count() == 1 and "stamp-complete" in (st.get_attribute("class") or ""), f"done trip stamps: {st.count()}")
+    words = " ".join(st.inner_text().split())
+    check(words.startswith("TRIP COMPLETE") and re.search(r"[A-Z]{3} \d{1,2}, \d{4}", words), f"stamp reads {words!r}")
+    check("✅" not in (fin.text_content() or ""), "the ✅ chip is still there")
+    check(not h.errors, f"console errors: {h.errors}")
+
+
+@test("D4 the trip delete button has the accessible name Delete trip")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Deleter")
+    add_achievement(p, "Doomed Trip")
+    add_achievement(p, "Kept Trip")
+    go(p, "#/achievements"); reload(p); p.wait_for_selector(".ach-card")
+    dels = p.get_by_role("button", name="Delete trip", exact=True)
+    check(dels.count() == 2, f"{dels.count()} buttons named Delete trip for 2 trips")
+    btn = p.locator(".ach-card:has-text('Doomed Trip')").get_by_role("button", name="Delete trip", exact=True)
+    check(btn.locator("svg.icon").count() == 1 and not D4_EMOJI.search(btn.inner_text()), "the delete button isn't a drawn trash icon")
+    b = btn.bounding_box()
+    check(b["width"] >= 44 and b["height"] >= 44, f"the delete button is {b['width']}x{b['height']}")
+    btn.click(); p.click(".modal-back [data-yes]")
+    p.wait_for_selector(".ach-card:has-text('Doomed Trip')", state="detached")
+    check([a["title"] for a in my_achievements(p)] == ["Kept Trip"], "the wrong trip was deleted")
+
+
+@test("D4 starter trips and the patch designer use the ink palette; a saved off-palette patch keeps its colours")
+def _(h: Harness):
+    p = h.page()
+    h.signup(p, name="Patcher")
+    go(p, "#/achievements"); p.wait_for_selector("[data-tpl]")
+    ink = p.evaluate("() => import('./js/ui.js').then(m => m.INK_COLOURS.map(([c]) => c.toLowerCase()))")
+    n = p.locator("[data-tpl]").count()
+    check(n == 5, f"{n} starter trips")
+    for i in range(n):
+        p.click(f"[data-tpl='{i}']"); p.wait_for_selector("#ach-form")
+        cols = [p.input_value(s).lower() for s in ("#ed-bg1", "#ed-bg2")]
+        check(all(c in ink for c in cols), f"starter {i} uses {cols}, not the ink palette")
+        for part in ("bg1", "bg2"):
+            on = p.locator(f"#ach-form [data-part={part}] .swatch.on")
+            check(on.count() == 1 and (on.get_attribute("data-col") or "").lower() in ink, f"starter {i} {part}: no ink swatch chosen")
+        p.keyboard.press("Escape"); p.wait_for_selector("#ach-form", state="detached")
+    # A new trip: ink defaults, and each colour row offers the named inks plus a custom picker
+    p.click("#a-new"); p.wait_for_selector("#ach-form")
+    check(p.input_value("#ed-bg1").lower() in ink and p.input_value("#ed-bg2").lower() in ink, "the new-trip patch isn't in ink colours")
+    for part in ("bg1", "bg2", "border"):
+        got = p.eval_on_selector_all(f"#ach-form [data-part={part}] [data-col]", "els => els.map(e => [e.dataset.col.toLowerCase(), e.getAttribute('aria-label')])")
+        check([g[0] for g in got][:len(ink)] == ink, f"{part} swatches: {got}")
+        check(all(g[1] and not g[1].startswith("#") for g in got), f"{part} swatches aren't named: {got}")
+        check(p.locator(f"#ach-form [data-part={part}] input[type=color]").count() == 1, f"{part}: no custom colour picker")
+    p.click("#ach-form [data-part=bg1] [aria-label=Teal]")
+    style = p.get_attribute("#ip .ach-icon", "style") or ""
+    check("--bg1:#2d6e73" in style.replace(" ", ""), f"picking Teal didn't change the patch: {style!r}")
+    check(p.input_value("#ed-bg1").lower() == "#2d6e73", "the custom picker doesn't follow the swatch")
+    p.keyboard.press("Escape"); p.wait_for_selector(".modal-back:has-text('Discard changes?')")
+    p.click(".modal-back:has-text('Discard changes?') [data-yes]"); p.wait_for_selector("#ach-form", state="detached")
+    # An old candy-coloured patch: shown as the custom colour, and saved unchanged
+    add_achievement(p, "Candy Patch")  # bg1 #ff4f8b, bg2 #ffc93c, border #ffffff
+    reload(p); p.wait_for_selector(".ach-card:has-text('Candy Patch')")
+    style = (p.get_attribute(".ach-card:has-text('Candy Patch') .ach-icon", "style") or "").replace(" ", "")
+    check("--bg1:#ff4f8b" in style and "--bg2:#ffc93c" in style, f"the card's patch lost its colours: {style!r}")
+    p.click(".ach-card:has-text('Candy Patch') [data-edit]"); p.wait_for_selector("#ach-form")
+    check(p.input_value("#ed-bg1").lower() == "#ff4f8b", f"custom picker shows {p.input_value('#ed-bg1')}")
+    check(p.locator("#ach-form [data-part=bg1] .swatch.on").count() == 0, "an ink swatch is marked for an off-palette colour")
+    check("on" in (p.get_attribute("#ed-bg1", "class") or "").split(), "the custom colour isn't marked as chosen")
+    p.fill("#ach-form [name=title]", "Candy Patch Renamed"); p.click("#ach-form button[type=submit]")
+    p.wait_for_selector(".ach-card:has-text('Candy Patch Renamed')")
+    icon_ = next(a for a in my_achievements(p) if a["title"] == "Candy Patch Renamed")["icon"]
+    check((icon_["bg1"], icon_["bg2"], icon_["border"]) == ("#ff4f8b", "#ffc93c", "#ffffff"), f"saved colours changed: {icon_}")
+    # Every shape gets a stitched edge inside its outline
+    shapes = p.evaluate("""() => import('./js/fx.js').then(m => m.SHAPES.map(shape => {
+        const box = document.createElement('div'); box.innerHTML = m.iconHTML({ shape, emoji: 'A' }); document.querySelector('#view').append(box);
+        const patch = box.firstElementChild, line = patch.querySelector('svg.stitch > *');
+        const r = patch.getBoundingClientRect(), s = line && line.getBoundingClientRect(), cs = line && getComputedStyle(line);
+        const out = { shape, has: !!line, dash: cs && cs.strokeDasharray, width: cs && cs.strokeWidth,
+          inset: s && Math.min(s.left - r.left, s.top - r.top, r.right - s.right, r.bottom - s.bottom) };
+        box.remove(); return out; }))""")
+    check(len(shapes) == 6, f"{len(shapes)} shapes")
+    for s in shapes:
+        check(s["has"] and s["dash"] not in (None, "none"), f"{s['shape']}: no dashed stitch {s}")
+        check(s["inset"] is not None and s["inset"] >= 2, f"{s['shape']}: the stitch isn't inside the edge: {s}")
+    check(not h.errors, f"console errors: {h.errors}")
+
+
+D4_ROWS = """() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect();
+    return { mid: Math.round(b.top + b.height / 2), top: b.top, bottom: b.bottom, left: b.left, right: b.right, w: b.width, h: b.height,
+             shown: b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden' }; };
+  return { tabs: [...document.querySelectorAll('[data-tab]')].map(e => { const b = e.getBoundingClientRect(); return { mid: Math.round(b.top + b.height / 2), right: b.right, h: b.height, text: e.textContent.trim() }; }),
+           q: r('#a-q'), f: r('#a-filters'), cat: r('#a-cat'), sort: r('#a-sort'), add: r('#a-new'), bar: r('#sidebar'), vw: innerWidth,
+           sw: document.documentElement.scrollWidth }; }"""
+
+
+@test("D4 Trips controls: one row of tabs at 390 and 320, a round New trip button, Filters opens Category and Sort; inline at 1280")
+def _(h: Harness):
+    for w, ht in ((390, 844), (320, 640)):
+        p = h.page(viewport={"width": w, "height": ht})
+        h.signup(p, name="Tabber")
+        add_achievement(p, "Any Trip")
+        go(p, "#/achievements"); reload(p); p.wait_for_selector(".ach-card")
+        g = p.evaluate(D4_ROWS)
+        mids = [t["mid"] for t in g["tabs"]]
+        check([t["text"] for t in g["tabs"]] == ["In progress", "Complete", "Landing soon", "All"], f"{w}px tabs: {[t['text'] for t in g['tabs']]}")
+        check(max(mids) - min(mids) <= 2, f"{w}px: the tabs wrap: middles {mids}")
+        check(max(t["right"] for t in g["tabs"]) <= g["vw"], f"{w}px: the tabs run off the screen")
+        check(min(t["h"] for t in g["tabs"]) >= 40, f"{w}px: a tab is under 40 px tall")
+        check(g["sw"] <= g["vw"], f"{w}px: {g['sw']} px wide in a {g['vw']} px window")
+        new = p.get_by_role("button", name="New trip", exact=True)
+        check(new.count() == 1 and new.get_attribute("id") == "a-new", f"{w}px: no round button named New trip")
+        a = g["add"]
+        check(48 <= a["w"] <= 64 and abs(a["w"] - a["h"]) <= 1, f"{w}px: New trip isn't round: {a}")
+        check(a["bottom"] <= g["bar"]["top"] - 4 and a["right"] > w - 40, f"{w}px: New trip isn't above the tab bar at the right: {a}, bar {g['bar']['top']}")
+        check(not g["cat"]["shown"] and not g["sort"]["shown"], f"{w}px: Category/Sort show before Filters is opened")
+        f = p.get_by_role("button", name="Filters", exact=True)
+        check(f.count() == 1 and f.get_attribute("id") == "a-filters" and f.get_attribute("aria-expanded") == "false", f"{w}px: no Filters button")
+        check(abs(g["q"]["mid"] - g["f"]["mid"]) <= 2 and g["f"]["w"] >= 44 and g["f"]["h"] >= 44, f"{w}px: search and Filters aren't one row of 44 px targets: {g['q']}, {g['f']}")
+        check(g["q"]["top"] > max(t["mid"] for t in g["tabs"]), f"{w}px: search isn't under the tabs")
+        f.click()
+        g = p.evaluate(D4_ROWS)
+        check(g["cat"]["shown"] and g["sort"]["shown"] and f.get_attribute("aria-expanded") == "true", f"{w}px: Filters didn't open Category and Sort")
+        check(g["cat"]["top"] > g["q"]["bottom"], f"{w}px: the panel isn't under the search row")
+        check(p.locator("#a-fcount").is_hidden(), f"{w}px: a count with nothing chosen")
+        p.select_option("#a-cat", "Food")
+        check(p.locator("#a-fcount").is_visible() and p.inner_text("#a-fcount") == "1", f"{w}px: no count after choosing a category")
+        check(p.evaluate("document.documentElement.scrollWidth") <= w, f"{w}px: sideways scroll with Filters open")
+        f.click()
+        check(p.locator("#a-cat").is_hidden(), f"{w}px: Filters didn't close")
+        new.click(); p.wait_for_selector("#ach-form")
+        p.keyboard.press("Escape"); p.wait_for_selector("#ach-form", state="detached")
+    d = h.page(viewport={"width": 1280, "height": 800})
+    h.signup(d, name="Desk")
+    add_achievement(d, "Any Trip")
+    go(d, "#/achievements"); reload(d); d.wait_for_selector(".ach-card")
+    g = d.evaluate(D4_ROWS)
+    check([t["text"] for t in g["tabs"]] == ["In progress", "Complete", "Landing soon", "All"], f"1280px tabs: {[t['text'] for t in g['tabs']]}")
+    check(not g["f"]["shown"], "1280px: the Filters button shows")
+    for k in ("q", "cat", "sort", "add"):
+        check(g[k]["shown"], f"1280px: {k} isn't shown")
+    mids = [g["tabs"][0]["mid"], g["q"]["mid"], g["cat"]["mid"], g["sort"]["mid"], g["add"]["mid"]]
+    check(max(mids) - min(mids) <= 4, f"1280px: the controls aren't inline: middles {mids}")
+    check("New trip" in d.inner_text("#a-new") and g["add"]["w"] > 2 * g["add"]["h"], f"1280px: New trip isn't a text button: {g['add']}")
+    check(d.locator("#a-cat").evaluate("e => !!e.closest('label')"), "1280px: Category has no label")
+    check(not h.errors, f"console errors: {h.errors}")
+
+
+@test("D4 no sideways scroll at 320 px on Wishlist and Trips, light and dark")
+def _(h: Harness):
+    for scheme in ("light", "dark"):
+        p = h.page(color_scheme=scheme, viewport={"width": 320, "height": 640})
+        h.signup(p, name="Narrow")
+        long = "Supercalifragilistic Neighbourhood Expedition Across Town"
+        add_place(p, "An Extraordinarily Long Destination Name For A Taqueria", status="wishlist",
+                  address="12345 Extraordinarily Long Boulevard Name, Austin, Texas", fromUid="demo-maya", fromName="Maya")
+        add_place(p, "Pinless", status="wishlist", lat=None, lng=None, address="")
+        add_achievement(p, long, description="A very long description that goes on and on about tacos.", dueDate="2026-01-01",
+                        steps=[{"id": "x", "text": "A long leg name that keeps going past the edge", "done": True}, {"id": "y", "text": "Short", "done": False}])
+        add_achievement(p, "Tracked Long Goal", track={"by": "category", "value": "Restaurant", "goal": 40})
+        add_achievement(p, "Tracked Short Goal", track={"by": "tag", "value": "patio", "goal": 12})
+        add_achievement(p, "Done One", done=True, doneAt=int(time.time() * 1000), firstUnlockedAt=int(time.time() * 1000))
+        reload(p)
+        for route in ("#/wishlist", "#/achievements"):
+            go(p, route); p.wait_for_timeout(250)
+            w = p.evaluate(D3_WIDTH)
+            check(w[0] <= w[1], f"{scheme} {route}: {w[0]} px wide in a {w[1]} px window")
+        for tab in ("done", "soon", "all"):
+            p.click(f"[data-tab={tab}]"); p.wait_for_timeout(100)
+            w = p.evaluate(D3_WIDTH)
+            check(w[0] <= w[1], f"{scheme} trips {tab}: {w[0]} px wide in a {w[1]} px window")
+        p.click("#a-filters")
+        w = p.evaluate(D3_WIDTH)
+        check(w[0] <= w[1], f"{scheme} trips with Filters open: {w[0]} px wide in a {w[1]} px window")
 
 
 # --------------------------------------------------------------------------- #

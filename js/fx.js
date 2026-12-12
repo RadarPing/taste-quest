@@ -16,11 +16,45 @@ export const ANIMATIONS = {
 
 export const SHAPES = ["circle", "square", "hexagon", "shield", "star", "diamond"];
 
-/** HTML for an achievement icon. */
+/* D4: every patch has an embroidered edge: a dashed cream stitch just inside its outline. The clip-path
+   shapes (css/styles.css .ach-icon.hexagon…) can't carry a dashed border, so the stitch is an SVG line
+   drawn on a 100×100 box: the same polygon as the clip-path, moved inward by a fixed amount (each edge
+   shifted along its inner normal, corners where the shifted edges meet). The circle and square have a
+   4 px border (--bd), so their stitch sits inside it. Sizes are in box units (64 px patch: 1 unit = .64 px). */
+const CLIP_SHAPES = {
+  hexagon: [[25, 3], [75, 3], [100, 50], [75, 97], [25, 97], [0, 50]],
+  shield: [[50, 0], [100, 15], [92, 65], [50, 100], [8, 65], [0, 15]],
+  star: [[50, 0], [63, 35], [100, 38], [71, 60], [81, 97], [50, 76], [19, 97], [29, 60], [0, 38], [37, 35]],
+  diamond: [[50, 0], [100, 50], [50, 100], [0, 50]],
+};
+function insetPolygon(pts, d) {
+  const n = pts.length;
+  const area = pts.reduce((sum, [x, y], i) => { const [x2, y2] = pts[(i + 1) % n]; return sum + x * y2 - x2 * y; }, 0);
+  const sgn = area > 0 ? 1 : -1;
+  const lines = pts.map(([x, y], i) => {
+    const [x2, y2] = pts[(i + 1) % n], dx = x2 - x, dy = y2 - y, len = Math.hypot(dx, dy);
+    return { x: x + (-dy / len) * d * sgn, y: y + (dx / len) * d * sgn, dx, dy }; // shifted along the inner normal
+  });
+  return lines.map((b, i) => {
+    const a = lines[(i - 1 + n) % n], den = a.dx * b.dy - a.dy * b.dx;
+    const t = ((b.x - a.x) * b.dy - (b.y - a.y) * b.dx) / den;
+    return [a.x + a.dx * t, a.y + a.dy * t];
+  });
+}
+const fmtPts = (pts) => pts.map(([x, y]) => `${+x.toFixed(2)},${+y.toFixed(2)}`).join(" ");
+const STITCH = {
+  circle: '<circle cx="50" cy="50" r="40"/>',
+  square: '<rect x="10" y="10" width="80" height="80" rx="12"/>',
+  ...Object.fromEntries(Object.entries(CLIP_SHAPES).map(([k, pts]) => [k, `<polygon points="${fmtPts(insetPolygon(pts, k === "star" ? 4.5 : 6))}"/>`])),
+};
+const stitchSVG = (shape) => Object.hasOwn(STITCH, shape)
+  ? `<svg class="stitch" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">${STITCH[shape]}</svg>` : "";
+
+/** HTML for an achievement icon (a trip's patch). D4: with its stitched edge; default colours are inks. */
 export function iconHTML(icon = {}, size = "", locked = false) {
-  const i = { emoji: "🏆", shape: "circle", bg1: "#ff4f8b", bg2: "#ffc93c", border: "#ffffff", shine: true, ...icon };
+  const i = { emoji: "🏆", shape: "circle", bg1: "#1d2b4f", bg2: "#2d6e73", border: "#fbf6ea", shine: true, ...icon };
   return `<span class="ach-icon ${esc(i.shape)} ${size} ${locked ? "locked" : ""} ${i.shine && !locked ? "shine" : ""}"
-    style="--bg1:${safeColor(i.bg1)};--bg2:${safeColor(i.bg2, "#ffc93c")};--bd:${safeColor(i.border, "#ffffff")}">${esc(i.emoji)}</span>`;
+    style="--bg1:${safeColor(i.bg1, "#1d2b4f")};--bg2:${safeColor(i.bg2, "#2d6e73")};--bd:${safeColor(i.border, "#fbf6ea")}">${esc(i.emoji)}${stitchSVG(i.shape)}</span>`;
 }
 
 /* ---------------- particles ---------------- */

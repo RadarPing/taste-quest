@@ -131,12 +131,31 @@ a { color: var(--ink); text-underline-offset: 2px; }
 /* F06: a name-search match: its name, then its address */
 .geo-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; white-space: normal; text-align: left; margin: 0 0 6px; }
 .geo-pick .muted { font-weight: 600; }
-/* F07: a Wishlist row: where it came from, then its buttons (they wrap on a narrow phone) */
+/* F07: a Wishlist row: where it came from, then its buttons (they wrap on a narrow phone).
+   D4: each row is a visa page like a Logbook card (see "D3: a Logbook card is a visa page" below):
+   the name in Fraunces, a mono meta line, a red Want to try stamp at the top right, the source line
+   in mono small caps. */
 .wish-list { display: grid; gap: 12px; }
-.wish-row h3 { overflow-wrap: anywhere; }
-.wish-row .meta { overflow-wrap: anywhere; }
-.wish-from { font-size: .85rem; margin: .3rem 0 .5rem; }
-.wish-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.wish-count { margin: 0 0 10px; font: 600 .85rem var(--font-mono); font-variant-caps: all-small-caps; letter-spacing: .12em; color: var(--ink-2); }
+.wish-row { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px 14px 12px 16px; border-radius: 3px; }
+.wish-row .visa-emoji { margin-right: 0; }
+.wish-row .visa-meta { display: block; overflow-wrap: anywhere; }
+.wish-addr .icon { width: 13px; height: 13px; margin-right: 3px; vertical-align: -2px; }
+.wish-from { margin: 0; font: 600 .85rem/1.3 var(--font-mono); font-variant-caps: all-small-caps; letter-spacing: .1em; color: var(--ink-2); overflow-wrap: anywhere; }
+.wish-from a { color: var(--ink); }
+.wish-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; padding-top: 10px; border-top: 1px dashed var(--line-strong); }
+.wish-actions .btn { min-height: 44px; padding-left: .7em; padding-right: .7em; }
+.wish-actions .icon { width: 17px; height: 17px; }
+.wish-nopin { font: 600 .72rem var(--font-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); padding: 0 4px; }
+/* D4: the Been there stamp pressed onto the row before it leaves (reduced motion: no press, no wait) */
+.wish-press { position: absolute; right: 12px; top: 10px; pointer-events: none; z-index: 1; } /* over the Want to try stamp */
+.wish-press .stamp-lg { font-size: 12px; background: color-mix(in srgb, var(--page) 55%, transparent); }
+.wish-press.is-pressing { animation: stamp-press .25s cubic-bezier(.3, 1.4, .6, 1) both; }
+@keyframes stamp-press {
+  from { transform: scale(1.4) rotate(-9deg); opacity: 0; }
+  55% { opacity: 1; }
+  to { transform: scale(1) rotate(0); opacity: 1; }
+}
 .btn-block { width: 100%; }
 .icon-btn {
   width: 44px; height: 44px; border-radius: var(--radius-sm); border: 0; background: var(--page);
@@ -431,18 +450,18 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
 .food-tools .btn-add { flex: none; height: 44px; }
 .food-tools .icon { width: 20px; height: 20px; }
 @media (max-width: 767px) {
-  .food-tools .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .food-tools .tool-label, .trip-tools .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .seg-icons button, .tool-btn { width: 44px; padding: 0; }
   .tool-btn .badge { position: absolute; top: -7px; right: -7px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; justify-content: center; font-size: .68rem; }
   /* the round stamp-red Add button, above the tab bar: a red disc with a thin cream ring inside its edge */
-  .food-tools .add-fab {
+  .food-tools .add-fab, .trip-tools .add-fab { /* D4: Trips' New trip too */
     position: fixed; z-index: 800; right: calc(16px + env(safe-area-inset-right)); bottom: var(--fab-bottom);
     width: var(--fab-size); height: var(--fab-size); padding: 0; border: 0; border-radius: 50%;
     background: var(--red-fill); color: var(--cream);
     box-shadow: inset 0 0 0 3px var(--red-fill), inset 0 0 0 4.5px rgba(251, 246, 234, .7), var(--shadow-lg);
   }
-  .food-tools .add-fab .icon { width: 28px; height: 28px; stroke-width: 2.25; }
-  .food-tools .add-fab:focus-visible { outline-offset: 3px; box-shadow: inset 0 0 0 3px var(--red-fill), inset 0 0 0 4.5px rgba(251, 246, 234, .7), 0 0 0 7px var(--ink); }
+  .add-fab .icon { width: 28px; height: 28px; stroke-width: 2.25; }
+  .food-tools .add-fab:focus-visible, .trip-tools .add-fab:focus-visible { outline-offset: 3px; box-shadow: inset 0 0 0 3px var(--red-fill), inset 0 0 0 4.5px rgba(251, 246, 234, .7), 0 0 0 7px var(--ink); }
   /* the Logbook's last card can scroll clear of it */
   .food-page:not(.food-map-mode) { padding-bottom: calc(var(--fab-size) + 8px); }
   /* toasts sit above the round Add button while it's on screen */
@@ -597,32 +616,122 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
 .price-input button { flex: 1; border: 1.5px solid var(--line-strong); background: var(--field); border-radius: var(--radius-sm); font: 700 1rem var(--font-mono); color: var(--ink-2); padding: .4em; cursor: pointer; }
 .price-input button.on { border-color: var(--stamp-green-ink); color: var(--stamp-green-ink); background: color-mix(in srgb, var(--stamp-green) 12%, var(--page)); }
 
-/* ============ Achievements ============ */
-.progress { height: 10px; background: var(--paper-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
-.progress > div { height: 100%; background: var(--stamp-green); border-radius: 999px; transition: width .6s; }
-.ach-card { display: flex; gap: 14px; align-items: flex-start; position: relative; overflow: hidden; }
-.ach-card.done { background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 22%, var(--page)), var(--page)); }
-.ach-card h3 { font-size: 1.1rem; margin: 0 0 .15rem; }
-.ach-card .desc { color: var(--ink-2); font-size: .9rem; margin: 0 0 .4rem; }
+/* ============ Achievements (Trips) ============ */
+
+/* D4: the summary is a slim boarding-pass strip: mono "TRIPS COMPLETE 1 / 3", then a dotted route with
+   the flown part in green ink and a plane at the progress point (#bar's width) */
+.trip-pass {
+  display: flex; align-items: center; gap: 14px; margin: 0 0 12px; padding: 6px 2px;
+  border-top: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink);
+}
+#trips-done { margin: 0; flex: none; display: flex; align-items: baseline; gap: .6em; white-space: nowrap;
+  font: 600 .72rem/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: .12em; color: var(--ink-2); }
+#trips-done .tp-count { font-size: 1.15rem; letter-spacing: .02em; color: var(--ink); }
+.trip-route { position: relative; flex: 1; min-width: 60px; height: 24px; margin: 0 14px 0 6px; }
+/* the whole route, dotted, with a small pin at each end */
+.trip-route::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px dotted var(--line-strong); }
+.trip-route::after { content: ""; position: absolute; right: -4px; top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: var(--stamp-red); }
+#bar { position: absolute; left: 0; top: 50%; height: 0; max-width: 100%; border-top: 2px solid var(--stamp-green-ink); transition: width .6s; }
+#bar::before { content: ""; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--stamp-green-ink); }
+#bar .icon { position: absolute; right: 0; top: 0; width: 22px; height: 22px; transform: translate(50%, -50%) rotate(45deg); color: var(--ink); background: var(--paper); border-radius: 50%; }
+
+/* D4: Trips controls (like the Food Map's). Phones: tabs on one row, then search and a Filters icon
+   button whose ruled panel holds Category and Sort; New trip is the round button (.add-fab above).
+   768 px and up: one inline row as before, the selects without their labels showing. */
+.trip-tools { gap: 8px; margin-bottom: 12px; }
+.trip-tools #a-q { height: 44px; flex: 1 1 140px; min-width: 0; }
+.trip-tools .icon { width: 20px; height: 20px; }
+.trip-filters .field { margin: 0; }
+@media (min-width: 768px) {
+  .trip-tools .btn-add { flex: none; height: 44px; }
+  .trip-filter-btn { display: none; }
+  .trip-filters { display: contents; }
+  .trip-filters .tf-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .trip-filters select { width: auto; height: 44px; }
+}
+@media (max-width: 767px) {
+  .trip-tabs { display: flex; flex-wrap: nowrap; width: 100%; flex: 1 1 100%; }
+  .trip-tabs button { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: .4em .45em; font-size: .8rem; white-space: nowrap; }
+  .trip-tools #a-q { flex: 1 1 120px; min-width: 0; }
+  .trip-filter-btn { width: 44px; padding: 0; }
+  .trip-filters { display: none; flex: 1 1 100%; }
+  .trip-filters.is-open {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px 12px;
+    background: var(--page); padding: 12px; border-radius: 2px; border-top: 3px double var(--ink); border-bottom: 1.5px solid var(--ink); box-shadow: var(--shadow);
+  }
+  .trip-filters .field { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; }
+  .trip-filters select { text-transform: none; letter-spacing: 0; }
+  /* the last card scrolls clear of the round New trip button */
+  .trips-page { padding-bottom: calc(var(--fab-size) + 8px); }
+}
+
+/* D4: a trip card is an itinerary page: the visa-page base (cream page, fine border, small radius), the
+   patch on the left, the title in Fraunces, the description in italic serif, mono meta */
+.ach-card { position: relative; overflow: hidden; border-radius: 3px; padding: 14px 14px 12px; }
+.ach-card h3 { font: 800 1.15rem/1.2 var(--font-display); margin: 0 0 .15rem; overflow-wrap: break-word; }
+.ach-card .desc { margin: 0 0 .45rem; font: italic 600 .95rem/1.35 var(--font-display); color: var(--ink); overflow-wrap: break-word; }
+/* the ✓ sits under the patch, so the itinerary gets the rest of the card's width */
+.ach-card { display: grid; grid-template-columns: 64px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 12px; row-gap: 12px; }
+.ach-card > .ach-icon { grid-column: 1; grid-row: 1; }
+.ach-card > .ach-body { grid-column: 2; grid-row: 1 / span 2; }
+.ach-card > .check { grid-column: 1; grid-row: 2; justify-self: center; align-self: start; }
+.ach-card .meta { display: flex; gap: 6px 8px; flex-wrap: wrap; align-items: center; }
 .ach-body { flex: 1; min-width: 0; }
-.ach-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+/* the landing time: a mono line; red ink once it's past, with LATE */
+.trip-lands { font: 600 .72rem/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-2); }
+.trip-lands.is-late { color: var(--stamp-red-ink); }
+/* Trip complete: a green round stamp, its date in mono inside */
+.stamp-complete { --tilt: -4deg; flex-direction: column; color: var(--stamp-green-ink); border: 3px double currentColor; border-radius: 999px; padding: 3px 12px; margin: 2px 0; line-height: 1.15; }
+.stamp-complete .stamp-date { font-size: .85em; letter-spacing: .06em; }
+.ach-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line-strong); }
+.ach-actions .btn { min-height: 44px; padding-left: .65em; padding-right: .65em; }
+.ach-actions .icon { width: 17px; height: 17px; }
+.ach-actions .trip-del { min-width: 44px; padding: 0; margin-left: auto; }
 .check {
   width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--page);
   cursor: pointer; flex: none; display: grid; place-items: center; font-size: 1.1rem; color: transparent; transition: all .2s;
 }
 @media (hover: hover) { .check:hover { border-color: var(--stamp-green-ink); color: var(--stamp-green-ink); } } /* UX5 */
 .done .check { background: var(--stamp-green); border-color: var(--stamp-green); color: var(--cream); }
-.steps { list-style: none; padding: 0; margin: .3rem 0; }
-.steps li { display: flex; gap: .4rem; align-items: center; font-size: .9rem; }
+
+/* D4: legs are a dotted route: one circle per leg (the real checkbox, drawn as a circle: green when done),
+   joined by a dotted line that turns green where you've already been; done legs are struck through */
+.steps { list-style: none; padding: 0; margin: .5rem 0 .1rem; }
+.steps li { position: relative; }
+.steps label { display: flex; gap: 10px; align-items: center; min-height: 40px; padding: 4px 0; font-size: .9rem; cursor: pointer; }
+.steps li::before, .steps li::after { content: ""; position: absolute; left: 8px; border-left: 2px dotted var(--line-strong); pointer-events: none; }
+.steps li::before { top: 0; bottom: calc(50% + 9px); }
+.steps li::after { top: calc(50% + 9px); bottom: 0; }
+.steps li:first-child::before, .steps li:last-child::after { content: none; }
+.steps li.ok::after, .steps li.ok + li::before { border-left-color: var(--stamp-green-ink); }
+.steps input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; flex: none; margin: 0; padding: 0; width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid var(--ink-2); background: var(--page); cursor: pointer; display: grid; place-items: center;
+}
+.steps input[type="checkbox"]:checked { background: var(--stamp-green); border-color: var(--stamp-green); box-shadow: inset 0 0 0 2.5px var(--page); }
+.steps input[type="checkbox"]:disabled, .steps input[type="checkbox"]:disabled + span { cursor: default; }
+.steps label:has(:disabled) { cursor: default; }
+.steps li.ok span { text-decoration: line-through; color: var(--ink-2); }
 /* Q11: step editor rows */
 #step-list { display: grid; gap: 6px; margin: 4px 0 6px; }
 .step-row { display: flex; gap: 6px; align-items: center; }
 .step-row input { flex: 1; }
-.steps li.ok span { text-decoration: line-through; color: var(--ink-2); }
 
-/* the icon itself (its colours are the trip's own; these are only the fallback) */
+/* D4 / Q10: a tracked trip's route: a dot per destination up to the goal (green once counted) on a
+   dotted line; past 12 a dotted bar with a marker at the progress point */
+.trip-dots { position: relative; display: flex; justify-content: space-between; gap: 4px; margin: 10px 0 6px; max-width: 320px; }
+.trip-dots::before { content: ""; position: absolute; left: 6px; right: 6px; top: 50%; border-top: 2px dotted var(--line-strong); }
+.trip-dots span { position: relative; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink-2); background: var(--page); flex: none; }
+.trip-dots span.on { background: var(--stamp-green); border-color: var(--stamp-green); }
+.trip-bar { position: relative; height: 12px; margin: 10px 8px 6px 0; max-width: 320px; }
+.trip-bar::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px dotted var(--line-strong); }
+.trip-bar-done { position: absolute; left: 0; top: 50%; border-top: 2px solid var(--stamp-green-ink); }
+.trip-bar-mark { position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%; background: var(--stamp-green); border: 2px solid var(--page); box-shadow: 0 0 0 1.5px var(--stamp-green-ink); transform: translate(-50%, -50%); }
+.track-line { font: 600 .78rem/1.35 var(--font-mono); letter-spacing: .01em; color: var(--ink-2); } /* not in capitals: a tag keeps its own spelling */
+
+/* the icon itself (a trip's patch; its colours are the trip's own, these are only the fallback) */
 .ach-icon {
-  --s: 64px; --bg1: #c8432f; --bg2: #e8c872; --bd: #ffffff;
+  --s: 64px; --bg1: #1d2b4f; --bg2: #2d6e73; --bd: #fbf6ea;
   width: var(--s); height: var(--s); flex: none; display: grid; place-items: center;
   font-size: calc(var(--s) * .5); background: linear-gradient(135deg, var(--bg1), var(--bg2));
   position: relative; filter: drop-shadow(0 4px 8px rgba(0,0,0,.2));
@@ -641,6 +750,11 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
   background: linear-gradient(120deg, transparent 30%, rgba(255,255,255,.65) 50%, transparent 70%);
   background-size: 250% 100%; animation: shine 2.6s infinite;
 }
+/* D4: the embroidered edge (an SVG from iconHTML in js/fx.js): a dashed cream stitch, 1.5 px, just inside the outline */
+.ach-icon .stitch { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ach-icon .stitch > * { fill: none; stroke: rgba(251, 246, 234, .85); stroke-width: 1.5; stroke-dasharray: 3.5 2.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.ach-icon.lg .stitch > *, .ach-icon.xl .stitch > * { stroke-width: 2; stroke-dasharray: 5 3.5; }
+.shape-grid .ach-icon .stitch { display: none; }
 .icon-designer { display: grid; gap: 16px; grid-template-columns: 1fr; }
 @media (min-width: 640px) { .icon-designer { grid-template-columns: 180px 1fr; } }
 .icon-preview { display: grid; place-items: center; gap: 10px; background: var(--paper-2); border-radius: var(--radius); padding: 16px; align-content: center; }
@@ -649,6 +763,13 @@ input[type="checkbox"] { width: auto; accent-color: var(--ink); }
 .swatch { width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--page); box-shadow: 0 0 0 1.5px var(--line-strong); cursor: pointer; padding: 0; }
 .swatch.on { box-shadow: 0 0 0 3px var(--ink); }
 .swatch:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+/* D4: the patch designer's colour rows (From, To, Border): ink swatches, then the custom picker, which
+   gets the chosen ring when the patch's colour isn't one of the swatches */
+.patch-colours { display: grid; gap: 4px; margin-bottom: 6px; }
+.patch-colours-name { font: 600 .72rem var(--font-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-2); }
+.patch-colours .swatches { align-items: center; margin-bottom: 4px; }
+.swatch-custom { width: 44px; height: 32px; padding: 2px; border-radius: var(--radius-sm); }
+.swatch-custom.on { box-shadow: 0 0 0 3px var(--ink); border-color: var(--page); }
 .emoji-grid button, .shape-grid button {
   border: 1.5px solid var(--line-strong); background: var(--field); border-radius: var(--radius-sm); font-size: 1.3rem;
   width: 42px; height: 42px; cursor: pointer; display: grid; place-items: center; padding: 0;
